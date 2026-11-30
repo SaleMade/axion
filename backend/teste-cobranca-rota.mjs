@@ -163,9 +163,17 @@ const depois = [];
 for (let i = 0; i < 3; i++) { r = await chama('', '/w/1'); depois.push((r.loc.match(/(\d{8,13})/) || [])[1] || ('st' + r.st)); }
 vale('com o vendedor desligado, a pressel continua sem mandar pro cobrador', depois.every((x) => !String(x).endsWith('88887777')), depois.join(' '));
 
-// 3) o interruptor
+// 3) o interruptor. Desde 30/11/2026 o numero do cobrador TEM chave, mas ela e outra: decide em qual
+//    numero dele chega o cliente novo do link de acompanhar pedido, e nunca grava em pressel (ver
+//    teste-cobranca-distribuicao.mjs, "O INTERRUPTOR DO COBRADOR"). O que este teste guarda continua:
+//    nada no nome dele nas pressels e nenhum clique de venda indo pra ele.
 r = await chama(TK.dir, '/api/pressel/num', { at: 'hay', num: NUM_HAY, on: true });
-vale('a direcao NAO liga o numero do cobrador (409)', r.st === 409 && /cobran/i.test(String(r.d.error || '')), r.st + ' ' + r.d.error);
+vale('a chave do numero do cobrador e a da cobranca, nao a da pressel', r.st === 200 && r.d.cobranca === true, r.st + ' ' + JSON.stringify(r.d));
+vale('e nao poe o cobrador em pressel nenhuma', !temEntradaDoHaynan(), JSON.stringify(ler().pressels[0].vendedores));
+const destCh = [];
+for (let i = 0; i < 4; i++) { r = await chama('', '/w/1'); destCh.push((r.loc.match(/(\d{8,13})/) || [])[1] || ('st' + r.st)); }
+vale('com a chave dele ligada, a pressel continua sem mandar pro cobrador', destCh.every((x) => !String(x).endsWith('88887777')), destCh.join(' '));
+r = await chama(TK.dir, '/api/pressel/num', { at: 'hay', num: NUM_HAY, on: false });
 r = await chama(TK.hay, '/api/pressel/meu-numero', { num: NUM_HAY, on: true });
 vale('o cobrador tambem nao liga pela tela dele (409)', r.st === 409 && /cobran/i.test(String(r.d.error || '')), r.st + ' ' + r.d.error);
 r = await chama(TK.hay, '/api/swweb/fechando', { por: 'fechou o app' }, 'mh');

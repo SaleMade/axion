@@ -21096,6 +21096,23 @@ async function handleSwWeb(req, env, path) {
         if (x && x.nk) conns[String(x.nk)] = { st: String(x.st || ''), esp: !!x.espontaneo, ts: Number(x.ts) || 0 };
       }
     } catch (_) { /* tabela nova: sem ela a tela so nao mostra o estado */ }
+    // O INTERRUPTOR DOS NUMEROS DE COBRANCA (30/11/2026, ver O INTERRUPTOR DO NUMERO DO COBRADOR). Por
+    // cobrador: quantos numeros dividem os clientes novos (`cob_rodizio`; o app so desenha a chave com 2
+    // ou mais) e quais podem receber cliente novo AGORA (`cob_recebe`), pela MESMA conta do link.
+    const cobLig = new Set(), cobRod = new Map(), cobRecebe = new Set();
+    const _cobDonos = [...new Set(meus.filter((c) => _chipDeCobranca(c)).map((c) => String(c.at || '')))];
+    if (_cobDonos.length) {
+      try {
+        for (const k of await _cobChavesLigadas(env)) cobLig.add(k);
+        const stDe = new Map(Object.entries(conns).map(([k, v]) => [k, v.st]));
+        for (const at of _cobDonos) {
+          const lista = _cobNumerosDe(data, at);
+          for (const x of lista) cobRod.set(x.nk, lista.length);
+          const q = _cobQuemRecebeNovos(lista, stDe, cobLig);
+          for (const x of (q.base.length ? q.base : lista)) cobRecebe.add(x.nk);
+        }
+      } catch (_) { /* sem a leitura o app mostra o numero sem chave, como antes */ }
+    }
     const numeros = meus.map((c) => {
       const nk = _swwebKey(c.num);
       const px = proxies[nk] || null;
@@ -21154,6 +21171,8 @@ async function handleSwWeb(req, env, path) {
         // NUMERO DE COBRANCA (31/10/2026, ver _cobIds): o dono e cobrador. Nao tem interruptor nem
         // contador de lead, e o app nao desenha nenhum dos dois nele.
         cobranca: _chipDeCobranca(c),
+        // So no numero de cobranca (30/11/2026): 0 = fora do rodizio (nao Em uso); a chave so existe com 2+.
+        ...(_chipDeCobranca(c) ? { cob_rodizio: cobRod.get(nk) || 0, cob_recebe: cobRecebe.has(nk) } : {}),
         // `_servConnOk` tem fail-open proprio: sem liveSet nenhum ele aprova, pra uma falha de
         // leitura nao apagar a operacao inteira da tela.
         vivo: _chipVivo(liveSet, c, 'ax_' + String(c.at || '')),
@@ -21161,7 +21180,8 @@ async function handleSwWeb(req, env, path) {
         // conexao: com o app fechado ele e falso mesmo ligado, e a chave do app que desenhava ele
         // voltava pra desligado sozinha depois do clique ("clico pra ligar e ele nao liga"). A chave
         // desenha ESTE campo, que e o que a pessoa escolheu; o porque de nao receber vai no rotulo.
-        ligado: !desligados.has(String(c.at || '') + ':' + _swwebK8(c.num)),
+        // NO NUMERO DE COBRANCA e a chave dele (30/11/2026): o cobrador nunca esta em pressel.
+        ligado: _chipDeCobranca(c) ? cobLig.has(nk) : !desligados.has(String(c.at || '') + ':' + _swwebK8(c.num)),
         // Desligado so ate a meia-noite: o dia em que o cron religa. Vazio = desligado de vez (ou ligado).
         volta: voltaDe[String(c.at || '') + ':' + _swwebK8(c.num)] || '',
         lim_dia: Number(c.lim_dia) || 0,
@@ -34406,15 +34426,15 @@ async function handlePresselNum(req, env) {
     const chip = dosVend.find((c) => String(c.num).replace(/\D/g, '').slice(-8) === nk);
     if (!chip) return err('Esse número não é desse vendedor (confira na Contingência)', 404);
     if (_meuAfl && String(chip.afl || '') !== _meuAfl) return err('Número não encontrado', 404);
+    // NUMERO DE COBRADOR TEM O INTERRUPTOR PROPRIO (30/11/2026): decide em qual numero dele chega o
+    // cliente novo do link de acompanhar pedido. Nao passa por pressel nenhuma (ver _cobChaveGrava).
+    if ((await _cobIds(env)).has(String(at))) return _cobChaveGrava(env, u, at, chip, ligar, data);
     const conta = _presselNaConta(u, data);
     const alvos = (Array.isArray(data.pressels) ? data.pressels : [])
       .filter((p) => p && _donoDe(p) === _donoDe(chip) && (_meuAfl ? String(p.afl || '') === _meuAfl : conta(p.id)));
     if (!alvos.length) return err('Nenhuma pressel dessa operação', 404);
-    // NUMERO DE COBRANCA NAO LIGA (31/10/2026, ver _cobIds): a roleta ja nao manda lead pra ele, e
-    // gravar a chave ligada so poria o cobrador na lista de vendedores da pressel.
-    if (ligar && tent === 0 && (await _cobIds(env)).has(String(at))) {
-      return err('Esse número é de cobrança: ele não recebe lead da pressel.', 409);
-    }
+    // (O "numero de cobranca nao liga" de 31/10/2026 morava aqui. Desde 30/11 o chip de cobrador nem
+    // chega neste ponto: desvia pro _cobChaveGrava logo acima, e NUNCA grava em pressel.)
     // LIGAR COM O APP DO DONO FECHADO NAO PEGA (31/10/2026, ver _desligaAppFechado). Recusa aqui, com
     // a frase, em vez de ligar e ver o cron desligar um minuto depois. So na casa e so na 1a volta.
     if (ligar && tent === 0 && !String(chip.afl || '')) {
@@ -40433,9 +40453,13 @@ async function handleCobRegra(req, env) {
     for (const i of ids) {
       const l = _cobNumerosDe(d, i);
       numeros[i] = l.length ? l[0].e164 : '';
-      rodizio[i] = l.map((x) => ({ num: x.e164, nk: x.nk, hoje: 0, chamaram: 0, fora: false }));
+      rodizio[i] = l.map((x) => ({ num: x.e164, nk: x.nk, hoje: 0, chamaram: 0, fora: false, ligado: false, recebe: true }));
       todos.push(...rodizio[i]);
     }
+    // O INTERRUPTOR (30/11/2026): `ligado` = a chave do numero; `recebe` = cliente novo pode cair nele
+    // agora (a mesma conta do link, _cobQuemRecebeNovos). A leitura das chaves sai ja, em paralelo com
+    // as contagens de baixo.
+    const _pLig = todos.length ? _cobChavesLigadas(env) : null;
     if (todos.length) {
       const nksJson = JSON.stringify(todos.map((x) => x.nk));
       const iniDiaS = Math.floor((Math.floor((Date.now() - _COB_BRT) / 86400000) * 86400000 + _COB_BRT) / 1000);
@@ -40471,11 +40495,19 @@ async function handleCobRegra(req, env) {
           } catch (_) { /* sem as conversas a tela mostra zero em chamaram */ }
         }
       } catch (_) { /* sem a contagem a tela mostra zero */ }
+      let st = new Map();
       try {
         const r = await env.DB.prepare('SELECT nk, st FROM swweb_conn WHERE nk IN (SELECT value FROM json_each(?))').bind(nksJson).all();
-        const st = new Map(((r && r.results) || []).map((x) => [String(x.nk), String(x.st || '')]));
+        st = new Map(((r && r.results) || []).map((x) => [String(x.nk), String(x.st || '')]));
         for (const x of todos) x.fora = _COB_NUM_FORA.has(st.get(x.nk) || '');
       } catch (_) { /* sem o estado do app ninguem aparece fora do ar */ }
+      const lig = (await _pLig) || new Set();
+      for (const i of ids) {
+        const q = _cobQuemRecebeNovos(rodizio[i], st, lig);
+        // todos fora do ar = o link usa qualquer um deles (o `lista` do passo 3), entao todos "recebem"
+        const recebem = new Set((q.base.length ? q.base : rodizio[i]).map((x) => x.nk));
+        for (const x of rodizio[i]) { x.ligado = lig.has(x.nk); x.recebe = recebem.has(x.nk); }
+      }
     }
     for (const i of ids) rodizio[i] = rodizio[i].map(({ nk, ...x }) => x);
   } catch (_) { carga = {}; }
@@ -40557,6 +40589,54 @@ async function _cobNumTabela(env) {
   try { await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_cob_num_cli_nk ON cob_num_cli (nk, criado)').run(); } catch (_) { /* sem indice so fica mais lento */ }
   _cobNumTabOk = true;
 }
+// O INTERRUPTOR DO NUMERO DO COBRADOR (30/11/2026). Pedido do Bruno: "eu gostaria que nossos
+// cobradores tambem tivessem ali um interruptorzinho para ligar e desligar o recebimento de novos
+// leads (...) apenas os numeros que estao de fato em uso e estao com o interruptor ligado recebam
+// (...) Caso todos eles estejam desligados no interruptor, ai segue o padrao que ja tem hoje (...)
+// para que os meus cobradores tenham autonomia de escolher em qual numero os leads vao chegar. Para
+// que, caso algum numero caia ou seja banido, o outro numero receba."
+//
+// SO MEXE NO CLIENTE NOVO (passo 3 do _cobNumeroDoCliente). Quem ja conversa num numero, ja clicou
+// antes ou foi passado a mao continua onde esta: mensagem de numero desconhecido derruba numero (a
+// decisao do rodizio, acima). Entre os numeros do rodizio:
+//   - algum LIGADO e de pe -> so os ligados recebem;
+//   - nenhum ligado de pe (todos desligados, ou o ligado caiu, pede QR ou foi bloqueado) -> o rodizio
+//     de sempre entre os de pe. Cliente nunca fica sem numero por causa da chave.
+// Mora em app_config, UMA CHAVE POR NUMERO (`cob_chave_<DDD+8>` = '1'; desligado = sem chave), fora do
+// estado: duas pessoas mexendo ao mesmo tempo nao se atropelam e o estado nao cresce. Quem mexe: o
+// dono (cobrador, pelo SellWave Web) ou a direcao (app e Pressels e Roleta > Cobradores), pelo mesmo
+// POST /api/pressel/num dos vendedores (ver _cobChaveGrava). Nao tem "fechou o app desliga" nem volta
+// a meia-noite: ele nao pediu, e o passo 3 ja prefere o numero aberto num app.
+const COB_CHAVE_PFX = 'cob_chave_';
+async function _cobChavesLigadas(env) {
+  try {
+    await _ensureConfigTable(env);
+    const r = await env.DB.prepare("SELECT key FROM app_config WHERE substr(key, 1, ?) = ? AND value = '1'").bind(COB_CHAVE_PFX.length, COB_CHAVE_PFX).all();
+    return new Set(((r && r.results) || []).map((x) => String(x.key).slice(COB_CHAVE_PFX.length)));
+  } catch (_) { return new Set(); }   // sem a leitura ninguem esta ligado: o rodizio de sempre
+}
+// QUEM PODE RECEBER CLIENTE NOVO entre os numeros do rodizio de UM cobrador. A mesma conta no link, na
+// lista do app e na tela da dash, pra nenhuma das tres dizer uma coisa e o link fazer outra.
+// `lista` = [{ nk }] (o _cobNumerosDe), `stDe` = Map nk -> swweb_conn.st, `ligados` = Set de nk.
+function _cobQuemRecebeNovos(lista, stDe, ligados) {
+  const dePe = (lista || []).filter((x) => !_COB_NUM_FORA.has((stDe && stDe.get(x.nk)) || ''));
+  const lig = dePe.filter((x) => ligados && ligados.has(x.nk));
+  return lig.length ? { base: lig, chave: true } : { base: dePe, chave: false };
+}
+// POST /api/pressel/num num chip de COBRADOR (o handlePresselNum desvia pra ca). Nao toca em pressel:
+// numero de cobranca nao recebe lead de venda (ver _cobIds). `data` = o que o handlePresselNum leu.
+async function _cobChaveGrava(env, u, at, chip, ligar, data) {
+  const nk = _waNumKey(_cobDig(chip.num));
+  if (!nk || nk.length !== 10) return err('Número inválido', 400);
+  if (ligar && !_cobNumerosDe(data, at).some((x) => x.nk === nk)) {
+    return err('Esse número não está Em uso na Contingência: ligado ou desligado, ele não recebe cliente novo.', 409);
+  }
+  try { await _writeConfig(env, COB_CHAVE_PFX + nk, ligar ? '1' : ''); }
+  catch (_) { return err('Não salvou. Tente de novo.', 500); }
+  console.log('COB_CHAVE por=' + String(u.id) + ' at=' + at + ' num=' + nk + ' on=' + (ligar ? 1 : 0));
+  await _presselNumLog(env, { por: u.id, por_nome: u.name || u.id, at, nk: nk.slice(-8), acao: ligar ? 'cob_liga' : 'cob_desliga', pids: '' });
+  return json({ ok: true, at, num: nk.slice(-8), on: ligar, cobranca: true, ts: Math.floor(Date.now() / 1000) });
+}
 // OS NUMEROS DO RODIZIO DE UMA PESSOA, na ordem da Contingencia: os chips ativos dela que estao "Em
 // uso" (a flag ou a tag, o mesmo _chipEmUso da roleta) e sem tag de restrito ou banido. Sem nenhum
 // Em uso vale UM numero ativo, como sempre foi. `data` = o estado (ou so a lista de chips).
@@ -40632,9 +40712,13 @@ async function _cobNumeroDoCliente(env, data, quem, fone, grava) {
       // 2. a marca dele
       if (!escolhido && marca && fica(String(marca.nk))) { escolhido = porNk.get(String(marca.nk)); porque = 'marcado'; }
     }
-    // 3. o rodizio
+    // 3. o rodizio. Com algum numero LIGADO e de pe, so entre os ligados (ver O INTERRUPTOR DO NUMERO
+    //    DO COBRADOR); senao entre todos os de pe, como era.
+    let viaChave = false;
     if (!escolhido) {
-      const dePe = lista.filter((x) => !_COB_NUM_FORA.has(stDe.get(x.nk) || ''));
+      const q = _cobQuemRecebeNovos(lista, stDe, await _cobChavesLigadas(env));
+      viaChave = q.chave;
+      const dePe = q.base;
       // NUMERO QUE NINGUEM ABRIU NO APP (25/11/2026). O segundo numero do Haynan ficou de 17/11 a
       // 25/11 sem abrir em app nenhum, mas o swweb_conn so muda quando o app manda estado novo: ficou
       // o "pronto" velho e o rodizio continuou mandando metade dos clientes novos pra ele (6 so na
@@ -40670,7 +40754,7 @@ async function _cobNumeroDoCliente(env, data, quem, fone, grava) {
         ).bind(cli, escolhido.nk, String(quem || ''), porque, agoraS, agoraS).run();
       } catch (_) { /* sem a marca o proximo clique sorteia de novo; o link nao cai por isso */ }
     }
-    return sai(escolhido, porque);
+    return sai(escolhido, porque + (viaChave ? '+chave' : ''));
   } catch (_) {
     return sai(lista[0], 'erro');   // banco fora: o primeiro numero, como era antes do rodizio
   }

@@ -361,6 +361,70 @@ t(r.j.simula && r.j.simula.num === '5515992860587' && /marcado/.test(r.j.simula.
 r = await req('GET', '/api/cob/regra?fone=5511970000099', TK.hay)
 t(r.st === 200 && !r.j.simula, 'o cobrador nao consulta', JSON.stringify(r.j && r.j.simula))
 
+// ══ O INTERRUPTOR DO NUMERO DO COBRADOR (30/11/2026) ═════════════════════════════════════════
+// Pedido do Bruno: "apenas os numeros que estao de fato em uso e estao com o interruptor ligado
+// recebam (...) caso todos eles estejam desligados no interruptor, ai segue o padrao que ja tem hoje
+// (...) para que, caso algum numero caia ou seja banido, o outro numero receba".
+console.log('\nO INTERRUPTOR DO COBRADOR: so os numeros ligados recebem cliente novo')
+const NUM_A = '(15) 99198-0514', NUM_B = '(15) 99286-0587'
+const chave = (tk, at, num, on) => req('POST', '/api/pressel/num', tk, { at, num, on })
+const chaveNoBanco = (nk) => (sq.prepare('SELECT value FROM app_config WHERE key = ?').get('cob_chave_' + nk) || {}).value || ''
+sq.exec('DELETE FROM swweb_conn'); sq.exec('DELETE FROM swweb_uso')
+const pressAntes = JSON.stringify(ler().pressels)
+r = await chave(TK.hay, 'cob_haynan', NUM_B, true)
+t(r.st === 200 && r.j.on === true && r.j.cobranca === true, 'o Haynan liga o segundo numero dele', r.st + ' ' + JSON.stringify(r.j))
+t(chaveNoBanco(NK_B) === '1' && JSON.stringify(ler().pressels) === pressAntes, 'grava a chave do numero e NAO toca em pressel nenhuma', chaveNoBanco(NK_B) + ' ' + JSON.stringify(ler().pressels))
+let sc = ''
+for (const f of ['5511970000061', '5511970000062', '5511970000063', '5511970000064']) sc += await clica(f)
+t(sc === 'BBBB', 'com so o segundo ligado, todos os clientes novos caem nele', sc)
+t(await clica('5511970000021') === 'A' && marcaDe('5511970000021').nk === NK_A, 'quem ja estava no primeiro continua nele (a chave e so pra cliente novo)', JSON.stringify(marcaDe('5511970000021')))
+r = await req('GET', '/api/cob/regra', TK.dir)
+const rc = (r.j.rodizio && r.j.rodizio.cob_haynan) || []
+t(rc.length === 2 && rc[0].ligado === false && rc[1].ligado === true && rc[0].recebe === false && rc[1].recebe === true, 'a tela da dash sabe qual esta ligado e qual recebe', JSON.stringify(rc))
+r = await req('GET', '/api/cob/regra?fone=5511970000098', TK.dir)
+t(r.j.simula && r.j.simula.num === '5515992860587' && /chave/.test(r.j.simula.porque), 'a consulta da direcao diz que foi pela chave', JSON.stringify(r.j.simula))
+
+sq.prepare("INSERT OR REPLACE INTO swweb_conn (nk, st, ts) VALUES (?, 'caiu', 0)").run(NK_B)
+let sq2 = ''
+for (const f of ['5511970000065', '5511970000066']) sq2 += await clica(f)
+t(sq2 === 'AA', 'o ligado CAIU: os clientes novos vao pro outro (nunca ficam sem numero)', sq2)
+r = await req('GET', '/api/cob/regra', TK.dir)
+t(r.j.rodizio.cob_haynan[0].recebe === true && r.j.rodizio.cob_haynan[1].recebe === false, 'e a tela mostra o outro recebendo', JSON.stringify(r.j.rodizio.cob_haynan))
+sq.exec('DELETE FROM swweb_conn')
+
+r = await chave(TK.dir, 'cob_haynan', NUM_A, true)
+t(r.st === 200 && chaveNoBanco(NK_A) === '1', 'a direcao tambem liga (agora os dois ligados)', r.st + ' ' + chaveNoBanco(NK_A))
+let s2l = ''
+for (const f of ['5511970000067', '5511970000068', '5511970000069']) s2l += await clica(f)
+t(s2l.includes('A') && s2l.includes('B'), 'os dois ligados: o rodizio de sempre entre eles', s2l)
+r = await chave(TK.hay, 'cob_haynan', NUM_A, false)
+r = await chave(TK.hay, 'cob_haynan', NUM_B, false)
+t(r.st === 200 && r.j.on === false && chaveNoBanco(NK_A) === '' && chaveNoBanco(NK_B) === '', 'desligar apaga a chave', JSON.stringify(r.j))
+const antesSemChave = marcas("origem = 'rodizio'").length
+let s0 = ''
+for (const f of ['5511970000070', '5511970000071', '5511970000072', '5511970000073']) s0 += await clica(f)
+t(s0.includes('A') && s0.includes('B') && marcas("origem = 'rodizio'").length === antesSemChave + 4, 'TODOS DESLIGADOS: volta o padrao (os dois dividem)', s0)
+
+r = await chave(TK.gui, 'cob_haynan', NUM_B, true)
+t(r.st === 403 && chaveNoBanco(NK_B) === '', 'vendedor nao mexe na chave do cobrador', String(r.st))
+r = await chave(TK.hay, 'cob_bryan', '(11) 92733-5679', true)
+t(r.st === 403, 'um cobrador nao mexe na chave do outro', String(r.st))
+mexe((d) => d.chips.forEach((c) => { if (c.id === 2) c.em_uso = false }))
+r = await chave(TK.hay, 'cob_haynan', NUM_B, true)
+t(r.st === 409 && chaveNoBanco(NK_B) === '' && /Em uso/.test(String(r.j && r.j.error)), 'numero que nao esta Em uso nao liga (e diz por que)', r.st + ' ' + JSON.stringify(r.j))
+r = await chave(TK.hay, 'cob_haynan', NUM_B, false)
+t(r.st === 200, 'mas desligar sempre pode', String(r.st))
+mexe((d) => d.chips.forEach((c) => { if (c.id === 2) c.em_uso = true }))
+r = await chave(TK.hay, 'cob_haynan', NUM_B, true)
+const lnk = await clica('5511970000074')
+t(lnk === 'B', 'e o link segue a chave no primeiro clique depois de ligar', lnk)
+r = await req('GET', '/api/swweb/numeros', TK.dir)
+const nH = ((r.j && r.j.numeros) || []).filter((n) => n.at === 'cob_haynan')
+const nB2 = nH.find((n) => String(n.numero).replace(/\D/g, '').endsWith('92860587')), nA2 = nH.find((n) => String(n.numero).replace(/\D/g, '').endsWith('91980514'))
+t(nA2 && nB2 && nA2.cob_rodizio === 2 && nB2.ligado === true && nA2.ligado === false && nB2.cob_recebe === true && nA2.cob_recebe === false,
+  'a lista do SellWave Web manda a chave, o rodizio e quem recebe', JSON.stringify(nH.map((n) => ({ n: n.numero, l: n.ligado, rod: n.cob_rodizio, rec: n.cob_recebe }))))
+r = await chave(TK.hay, 'cob_haynan', NUM_B, false)
+
 console.log('\nCOBRADOR COM UM NUMERO SO: nada muda, nada e gravado')
 await regra({ modo: 'fixo', alvo: 'cob_bryan' })
 const nB = marcas().length
