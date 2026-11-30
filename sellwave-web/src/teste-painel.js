@@ -2377,6 +2377,27 @@ app.whenReady().then(async () => {
   conta('cobranca: o topo diz que e a versao de cobranca', cb1.selo === true)
   conta('cobranca: numero do cobrador sem interruptor e sem contador de lead', cb1.chaves === 0 && cb1.contadores === 0, JSON.stringify(cb1))
   conta('cobranca: o grupo conta os conectados, nao "recebendo"', /1\/2 conectados/.test(cb1.grupo), cb1.grupo)
+  // A CHAVE DO NUMERO DE COBRANCA (30/11/2026): com 2+ numeros Em uso (`cob_rodizio`) cada um ganha a
+  // chave do cliente novo. Sem o campo (worker antigo) a linha fica sem chave: e o teste de cima.
+  const cbK = await js2('(() => { estado.numeros.forEach((n, i) => { n.cob_rodizio = 2; n.ligado = i === 0; n.cob_recebe = i === 0 }); desenhaLista();'
+    + ' return [...document.querySelectorAll(".lista .num")].map(l => { const s = l.querySelector(".sw");'
+    + ' return { tem: !!s, on: !!(s && s.classList.contains("on")), rec: l.classList.contains("recebendo"), dica: s ? s.title : "", frase: l.title } }) })()')
+  conta('cobranca com dois numeros Em uso: cada um ganha a chave do cliente novo', cbK.length === 2 && cbK.every((x) => x.tem), JSON.stringify(cbK))
+  conta('o ligado fica verde e destacado; o desligado diz que os novos vao pro ligado', cbK[0].on && cbK[0].rec && !cbK[1].on && !cbK[1].rec && /número ligado/.test(cbK[1].dica), JSON.stringify(cbK))
+  conta('e a frase da linha diz quem recebe cliente novo', /recebe cliente novo/.test(cbK[0].frase) && /não recebe cliente novo/.test(cbK[1].frase), cbK.map((x) => x.frase).join(' | '))
+  const cbK2 = await js2('(() => { estado.numeros.forEach(n => { n.ligado = false; n.cob_recebe = true }); desenhaLista();'
+    + ' return [...document.querySelectorAll(".lista .num .sw")].map(s => s.title) })()')
+  conta('todos desligados: a chave explica que os dois dividem os novos, como antes', cbK2.length === 2 && cbK2.every((t) => /Todos desligados/.test(t)), JSON.stringify(cbK2))
+  const cbK3 = await js2('(async () => { document.querySelectorAll(".lista .num .sw")[1].click(); await new Promise(r => setTimeout(r, 60));'
+    + ' const s = document.querySelectorAll(".lista .num .sw")[1]; const na = { on: s.classList.contains("on"), ocupado: s.classList.contains("ocupado") };'
+    + ' await new Promise(r => setTimeout(r, 500)); return { na, chamou: (window.__ver()).filter(c => c.nome === "roleta").pop() } })()')
+  conta('clicar liga na hora (travada enquanto grava) e manda ligar aquele numero', cbK3.na.on && cbK3.na.ocupado && cbK3.chamou && /77776666$/.test(String(cbK3.chamou.args[0])) && cbK3.chamou.args[1] === true, JSON.stringify(cbK3))
+  await espera(300)
+  const cbK4 = await js2('(() => { estado.numeros.forEach((n, i) => { n.cob_rodizio = i === 0 ? 1 : 0; n.ligado = false; n.cob_recebe = i === 0; n.status = i === 0 ? "Em uso" : "Disponível" }); desenhaLista();'
+    + ' return [...document.querySelectorAll(".lista .num")].map(l => ({ sw: (l.querySelector(".sw") || {}).title || "", selo: (l.querySelector(".sw-off") || {}).title || "", rec: l.classList.contains("recebendo") })) })()')
+  conta('um so Em uso: tem a chave e a dica diz que ele recebe de qualquer jeito; o que nao esta Em uso mostra o selo com o porque',
+    /Único número Em uso/.test(cbK4[0].sw) && cbK4[0].rec && !cbK4[1].sw && /Em uso na Contingência/.test(cbK4[1].selo) && /Disponível/.test(cbK4[1].selo) && !cbK4[1].rec, JSON.stringify(cbK4))
+  await js2('(async () => { await recarregaEstado(); desenhaLista() })()')
   conta('cobranca: a faixa conta so os dele (atrasado, hoje, sem retorno, chegando) e o recebido hoje',
     /Atrasados1/.test(cb1.mini) && /Hoje1/.test(cb1.mini) && /Sem retorno1/.test(cb1.mini) && /Chegando1/.test(cb1.mini) && /297,00/.test(cb1.mini), cb1.mini)
   conta('cobranca: a tela vazia oferece abrir a agenda', cb1.abreAgenda === true)

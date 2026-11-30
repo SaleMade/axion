@@ -342,7 +342,11 @@ function fraseEstado(n) {
   }
   // NUMERO DE COBRANCA (31/10/2026): o dono e cobrador, o numero nao recebe lead da pressel. O que
   // importa nele e so se esta conectado.
-  if (ehCobranca(n)) return 'número de cobrança · ' + String(seloConn(n).txt || '').toLowerCase()
+  if (ehCobranca(n)) {
+    return 'número de cobrança · ' + String(seloConn(n).txt || '').toLowerCase()
+      + (cobTemChave(n) ? (cobRecebeNovos(n) ? ' · recebe cliente novo' : ' · não recebe cliente novo')
+        : cobForaDaConta(n) ? ' · não recebe cliente novo (não está Em uso)' : '')
+  }
   if (!ligadoDe(n)) return n.volta ? 'desligado até a meia-noite' : 'desligado'
   if (!n.roleta) return 'ligado, mas nenhum computador está com ele aberto'
   if (n.dist !== 'limite' || !n.fila) return 'distribuindo'
@@ -442,6 +446,24 @@ const DISPONIVEIS = 'Disponíveis'
 // NUMERO DE COBRANCA (31/10/2026, versao de cobrador): o dono e cobrador. Vem decidido do servidor
 // (`cobranca`), e no app do cobrador vale pra lista inteira. Sem interruptor, contador nem fila.
 const ehCobranca = (n) => !!(n && (n.cobranca === true || estado.cobranca))
+// A CHAVE DO NUMERO DE COBRANCA (30/11/2026, pedido do Bruno: "eu gostaria que nossos cobradores
+// tambem tivessem ali um interruptorzinho para ligar e desligar o recebimento de novos leads (...)
+// para que os meus cobradores tenham autonomia de escolher em qual numero os leads vao chegar").
+// Nao e a roleta da pressel: decide em qual numero do cobrador cai o cliente NOVO que clica no link de
+// acompanhar o pedido. Quem ja conversa num numero continua nele. Algum ligado = so os ligados
+// recebem; todos desligados = os numeros dividem os clientes novos, como antes; o ligado caiu = o
+// outro recebe. Quem decide e o servidor (`cob_recebe`, a mesma conta do link). `cob_rodizio` = quantos
+// numeros do cobrador dividem os clientes novos: a chave aparece em todo numero que esta nessa conta
+// (com um so ela ja fica pronta pro dia do segundo, e a dica diz que hoje ele recebe de qualquer
+// jeito); 0 = nao esta Em uso, e no lugar da chave vai o selo que diz por que, igual ao do vendedor.
+// Worker antigo nao manda o campo e a linha fica como era, sem chave.
+const cobTemChave = (n) => ehCobranca(n) && Number(n && n.cob_rodizio) >= 1
+const cobForaDaConta = (n) => ehCobranca(n) && n && n.cob_rodizio === 0
+const cobRecebeNovos = (n) => cobTemChave(n) && n.cob_recebe === true
+// Outro numero do MESMO cobrador com a chave ligada (pelo que esta na tela, com o clique que ainda
+// esta gravando): muda o que a chave desligada quer dizer.
+const cobOutroLigado = (n) => (estado.numeros || []).some((x) => x && x !== n && cobTemChave(x)
+  && String(x.at || '') === String(n.at || '') && numKey(x.numero) !== numKey(n.numero) && ligadoDe(x))
 // FALTA CONECTAR? Conectado de verdade e ter sessao funcionando: "Conectado" ou "Fechado, mas
 // conectado" (ver CONN_TXT). Desconectado, caiu, banido e sem informacao sao todos "ainda precisa do
 // QR", que e exatamente o trabalho que ele vem fazer nesta prateleira.
@@ -465,7 +487,7 @@ function linhaFina(n) {
   const quatro = cheio(nk).replace(/\D/g, '').slice(-4)
   const leads = Number(n.leads_hoje) || 0
   const teto = tetoDe(n)
-  return '<button class="fino' + (recebendoAgora(n) ? ' recebendo' : '') + (nk === ativo ? ' ativo' : '') + (carregando.has(nk) ? ' carregando' : '') + '" data-nk="' + nk + '"'
+  return '<button class="fino' + ((ehCobranca(n) ? cobRecebeNovos(n) : recebendoAgora(n)) ? ' recebendo' : '') + (nk === ativo ? ' ativo' : '') + (carregando.has(nk) ? ' carregando' : '') + '" data-nk="' + nk + '"'
     + ' title="' + esc(bonito(cheio(nk))) + (n.dono ? ' · ' + esc(n.dono) : '') + ' · ' + esc(fraseEstado(n)) + '">'
     + sinal
     + '<span class="d">' + quatro + '</span>'
@@ -479,7 +501,8 @@ function linha(n) {
   const cls = ['num']
   // RECEBENDO AGORA = ligado na roleta E, no modo limite, sendo a vez dele. Sem a segunda parte,
   // os tres numeros do vendedor ficariam destacados ao mesmo tempo e o destaque nao diria nada.
-  if (recebendoAgora(n)) cls.push('recebendo')
+  // No de cobranca, o destaque e "cliente novo cai aqui" (so quando ha chave, ver cobTemChave).
+  if (ehCobranca(n) ? cobRecebeNovos(n) : recebendoAgora(n)) cls.push('recebendo')
   if (nk === ativo) cls.push('ativo')
   if (carregando.has(nk)) cls.push('carregando')
   if (semMotor.has(nk)) cls.push('sem-motor')
@@ -625,7 +648,25 @@ function linha(n) {
   const lig = ligadoDe(n)
   const limiteHoje = lig && n.dist === 'limite' && n.fila && n.fila.st === 'bateu' && !aquecendo(n)
   const ate0h = !lig && !!n.volta
-  const chave = ehCobranca(n) ? ''
+  // NO NUMERO DE COBRANCA, a chave e a do cliente novo (ver cobTemChave). Duas cores so: verde ligado,
+  // cinza desligado. A frase do passe de mouse diz o que vale agora, porque "desligado" quer dizer
+  // coisas diferentes com e sem outro numero ligado.
+  const cobLig = cobTemChave(n) && lig
+  const chave = ehCobranca(n)
+    ? (cobTemChave(n)
+      ? '<span class="sw' + (cobLig ? ' on' : '') + (mexendo.has(nk) ? ' ocupado' : '') + (erroChave.has(nk) ? ' erro' : '')
+        + '" data-nk="' + nk + '" role="switch" aria-checked="' + cobLig + '"'
+        + ' title="' + esc(erroChave.has(nk) ? 'Não salvou: ' + erroChave.get(nk)
+          : mexendo.has(nk) ? 'Salvando...'
+            : cobLig ? (cobRecebeNovos(n) ? 'Ligado: os clientes novos chegam neste número. Clique pra desligar.'
+              : 'Ligado, mas este número está fora do ar: enquanto isso os clientes novos vão pro outro. Clique pra desligar.')
+              : cobOutroLigado(n) ? 'Desligado: os clientes novos vão pro número ligado. Quem já conversa aqui continua aqui. Clique pra ligar.'
+                : Number(n.cob_rodizio) === 1 ? 'Único número Em uso: os clientes novos chegam nele mesmo desligado. Com outro número Em uso na Contingência, a chave escolhe onde eles chegam.'
+                  : 'Todos desligados: os clientes novos se dividem entre os números, como antes. Ligue um pra escolher onde eles chegam.') + '"></span>'
+      : cobForaDaConta(n)
+        ? '<span class="sw-off" title="Só recebe cliente novo o número que está Em uso na Contingência'
+          + (n.status ? '. Este está como ' + esc(n.status) : '') + '">—</span>'
+        : '')
     : podeReceber(n)
     ? '<span class="sw' + (lig && !limiteHoje ? ' on' : '') + (limiteHoje || ate0h ? ' pausa' : '')
       + (mexendo.has(nk) ? ' ocupado' : '') + (erroChave.has(nk) ? ' erro' : '')
