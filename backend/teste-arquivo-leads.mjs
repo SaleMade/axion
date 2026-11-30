@@ -32,7 +32,7 @@ const UPD = 'UPDATE dashboard_state SET data=?, version=?, updated_at=?, updated
 const bytes = (s) => Buffer.byteLength(s)
 const ORIG = fs.readFileSync(ESTADO, 'utf8')
 const origObj = JSON.parse(ORIG)
-const TERM = new Set(['Pago', 'Pagos', 'Cancelado', 'Cancelado sem Custo', 'Devolvido', 'Roubos', 'Frustrados'])
+const TERM = new Set(['Pago', 'Pagos', 'Cancelado', 'Cancelado sem Custo', 'Devolvido', 'Roubos', 'Frustrados', 'Devolvido com Reverso', 'Retornado', 'Frustrado'])
 
 function banco(dataStr = ORIG, ver = 100) {
   const d1 = criaD1()
@@ -105,6 +105,13 @@ console.log('2. RELOGIO DOS CARIMBOS')
   t('lixo, vazio e data no futuro = 0', A._arqTempo('', agora) === 0 && A._arqTempo('amanha', agora) === 0 && A._arqTempo(5, agora) === 0 && A._arqTempo('2031-01-01T00:00:00Z', agora) === 0)
   t('ultimo movimento = o carimbo mais novo entre historico, comentario e pagamento', A._arqUltimoMov({ id: 1, hist: [{ time: '01/10 10:00' }, { time: '2026-10-05T10:00:00Z' }], comments: [{ time: '07/10 09:00' }], pago_ts: 1 }, agora) === Date.UTC(2026, 9, 7, 12, 0))
   t('pedido sem carimbo nenhum cai no id (ms da criacao)', A._arqUltimoMov({ id: 1791051817671 }, 1791051817671 + 9e9) === 1791051817671)
+  // 30/11/2026: aviso automatico que nao muda a coluna nao segura o pedido na linha
+  const pagoDia7 = { from: 'Cobrança', to: 'Pagos', who: 'kanban:cob', time: '07/10 09:00' }
+  t('aviso da Payt no mesmo card (from == to) nao conta', A._arqUltimoMov({ id: 1, hist: [pagoDia7, { from: 'Pagos', to: 'Pagos', who: 'payt', time: '12/10 10:00', note: 'PAYT: abandono_checkout (lost_cart)' }] }, agora) === Date.UTC(2026, 9, 7, 12, 0))
+  t('aviso da Five no mesmo card (from == to) nao conta', A._arqUltimoMov({ id: 1, hist: [pagoDia7, { from: 'Pagos', to: 'Pagos', who: 'five', time: '2026-10-12T10:00:00Z', note: 'a plataforma disse Roubos' }] }, agora) === Date.UTC(2026, 9, 7, 12, 0))
+  t('Payt que MUDA a coluna conta', A._arqUltimoMov({ id: 1, hist: [pagoDia7, { from: 'Entregues', to: 'Pago', who: 'payt', time: '12/10 10:00' }] }, agora) === Date.UTC(2026, 9, 12, 13, 0))
+  t('pessoa da equipe no mesmo card conta (nota de quem trabalha o pedido)', A._arqUltimoMov({ id: 1, hist: [pagoDia7, { from: 'Pagos', to: 'Pagos', who: 'dir', time: '12/10 10:00', note: 'conferido' }] }, agora) === Date.UTC(2026, 9, 12, 13, 0))
+  t('comentario continua contando mesmo com aviso depois', A._arqUltimoMov({ id: 1, hist: [pagoDia7, { from: 'Pagos', to: 'Pagos', who: 'payt', time: '12/10 10:00' }], comments: [{ time: '10/10 08:00' }] }, agora) === Date.UTC(2026, 9, 10, 11, 0))
 }
 
 const AGORA = Date.now()

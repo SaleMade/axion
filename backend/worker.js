@@ -6628,7 +6628,10 @@ async function handleStatePulso(req, env) {
 //
 // SE FOR MEXER NO ESTADO POR FORA DO WORKER (script no D1): a linha nao tem mais todos os pedidos.
 // Leia junto a `leads_arquivo`, ou use GET /api/state. Ver a memoria `arquivo-de-leads`.
-const _ARQ_COLS = new Set(['Pago', 'Pagos', 'Cancelado', 'Cancelado sem Custo', 'Devolvido', 'Roubos', 'Frustrados']);
+// 30/11/2026: entraram 'Devolvido com Reverso', 'Retornado' e 'Frustrado'. Sao desfechos de perda do
+// Kanban (SAIDAS_DE_PAGOS no crm-leads.js; 'Devolvido' e 'Frustrado' sao os nomes antigos) e ficavam
+// na linha pra sempre. Medido no ar: 7 pedidos, 24 KB parados ali.
+const _ARQ_COLS = new Set(['Pago', 'Pagos', 'Cancelado', 'Cancelado sem Custo', 'Devolvido', 'Roubos', 'Frustrados', 'Devolvido com Reverso', 'Retornado', 'Frustrado']);
 const _ARQ_SQL_GRAVA = 'UPDATE dashboard_state SET data=?, version=?, updated_at=?, updated_by=? WHERE id=1 AND version=?';
 const _ARQ_FIM = '],"_fim":1}';
 const _ARQ_COND = ' (SELECT version FROM dashboard_state WHERE id = 1) = ?';
@@ -6859,10 +6862,18 @@ function _arqTempo(v, agoraMs) {
   if (!m[3] && x > agoraMs + 86400000) x = Date.UTC(ano - 1, Number(m[2]) - 1, Number(m[1]), Number(m[4]) + 3, Number(m[5]));
   return Number.isFinite(x) ? x : 0;
 }
+// AVISO AUTOMATICO QUE NAO MEXE NO PEDIDO NAO CONTA COMO MOVIMENTO (30/11/2026). A Payt manda
+// "abandono_checkout"/"refused"/"aguardando" a cada tentativa do cliente no link, inclusive em pedido
+// ja pago, e a Five repete "a plataforma disse Roubos; o card fica em Pago". Cada um desses entra no
+// historico com from == to e zerava o relogio: pedido pago dia 17 com aviso da Payt no dia 29 nunca
+// saia da linha. Mudanca de coluna (from != to), comentario e pessoa da equipe continuam contando.
+function _arqAvisoParado(h) {
+  return !!h && (h.who === 'payt' || h.who === 'five') && h.from != null && h.from === h.to;
+}
 function _arqUltimoMov(l, agoraMs) {
   let t = 0;
   const p = (v) => { const x = _arqTempo(v, agoraMs); if (x > t) t = x; };
-  for (const h of (Array.isArray(l.hist) ? l.hist : [])) p(h && h.time);
+  for (const h of (Array.isArray(l.hist) ? l.hist : [])) if (!_arqAvisoParado(h)) p(h && h.time);
   for (const c of (Array.isArray(l.comments) ? l.comments : [])) p(c && c.time);
   p(l.pago_ts); p(l.ship_ts); p(l.entrega_ts); p(l.aceito_em);
   if (!t) p(l.id);   // o id e o ms da criacao
