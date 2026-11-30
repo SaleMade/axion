@@ -3492,6 +3492,12 @@ function _seguraDecisaoDaEquipe(lead, basePlat, alvo) {
   const pago = _ehPago(lead);
   if (pago && _colCanon(col) === 'Pago') return 'pedido pago fica em Pagos';
   if (pago && FIVE_COL_FIM.includes(String(alvo || ''))) return 'pedido pago nao vai pra perda';
+  // PARTE PAGA TAMBEM E DINHEIRO QUE ENTROU (30/11/2026, queixa dos cobradores via Bruno: "pedidos que
+  // foram pagos e cairam em roubos"). O 'furtado' que a PayLog manda sozinha as 9h pro entregue ha ~11
+  // dias sem quitar levava pra Roubos pedido com pagamento parcial e o proximo ja combinado: 4 parados
+  // la em 30/11 (R$ 250, 250, 80 e 60 pagos) e o Daniel, que tinha R$ 130 e quitou no mesmo dia.
+  // Pedido com parte paga sai da fila da cobranca so pela mao da equipe.
+  if (!pago && _cobPagoReg(lead) > 0.005 && FIVE_COL_FIM.includes(String(alvo || ''))) return 'pedido com parte paga nao vai pra perda';
   if (FIVE_COL_FIM.includes(col) && col !== String(basePlat || '')) return 'encerrado pela equipe';
   return '';
 }
@@ -24186,6 +24192,21 @@ async function handlePaytWebhook(req, env, urlToken, ctx) {
         });
       }
     }
+  }
+
+  // PAGOU DEPOIS DE CAIR EM ROUBOS (30/11/2026, queixa dos cobradores via Bruno). A PayLog marca
+  // 'furtado' sozinha o entregue que passou ~11 dias sem pagar, e o card vai pra Roubos; o cliente
+  // paga depois pelo link da Payt e o pagamento entrava (spg Pago) com o card PARADO em Roubos, fora
+  // da coluna Pagos e da conta do cobrador. Medido no banco em 30/11: Valdecir pagou em 06/11 e ficou
+  // 24 dias la, Jose Leomar 10 dias, Selvina 9 horas (os tres o Haynan arrastou na mao) e o Jose Maria
+  // (pago em 04/11) ainda estava la. Pagamento confirmado e a prova mais forte que existe: so Roubos
+  // (pacote entregue que nao foi pago) volta. Frustrado, devolvido e cancelado nao: o produto nao
+  // ficou com o cliente, e la quem decide continua sendo a equipe.
+  for (const _pl of _pagosAgora) {
+    if (!_pl || String(_pl.spg || '') !== 'Pago' || _colCanon(_pl.col) !== 'Roubos') continue;
+    _pl.hist = Array.isArray(_pl.hist) ? _pl.hist : [];
+    _pl.hist.push({ from: _pl.col, to: 'Pago', who: 'payt', time: `${todayBR()} ${nowTimeBR()}`, note: 'pagou depois de ir pra Roubos: o card vai pra Pagos' });
+    _pl.col = 'Pago'; _pl.col_plat = 'Pago';
   }
 
   // Log do webhook (até 100 entradas pra não inflar)
