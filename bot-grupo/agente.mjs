@@ -29,11 +29,11 @@ import { fileURLToPath } from 'node:url'
 import pino from 'pino'
 import QRCode from 'qrcode'
 import qrterm from 'qrcode-terminal'
-import makeWASocket, { useMultiFileAuthState, fetchLatestBaileysVersion, Browsers, DisconnectReason, makeCacheableSignalKeyStore, isJidGroup } from '@whiskeysockets/baileys'
+import makeWASocket, { useMultiFileAuthState, fetchLatestBaileysVersion, fetchLatestWaWebVersion, Browsers, DisconnectReason, makeCacheableSignalKeyStore, isJidGroup } from '@whiskeysockets/baileys'
 import { textoDa, quemMandou, meusJidsDe, mencionaBot, marcouBot, idsDoBot, respondeBot, idadeS, pacoteDe } from './entrada.mjs'
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url))
-const VERSAO = '1.9.0'
+const VERSAO = '1.9.1'
 const CFG_ARQ = path.join(AQUI, 'bot-grupo.json')
 const SESSAO = path.join(AQUI, 'sessao')
 const LOCK = path.join(AQUI, 'agente.lock')
@@ -215,8 +215,17 @@ async function conectar() {
   try {
     mkdirSync(SESSAO, { recursive: true })
     const { state, saveCreds } = await useMultiFileAuthState(SESSAO)
+    // VERSAO DO WHATSAPP WEB, NAO A DO BAILEYS (30/11/2026, 1.9.1). As 21h16 o WhatsApp passou a recusar a versao
+    // que o Baileys publica no GitHub (2.3000.1043857760; o Web ja estava em 2.3000.1056616254) e o bot ficou
+    // preso em "Conexao caiu (405)" de minuto em minuto, fora dos dois grupos. A versao vem agora do proprio
+    // web.whatsapp.com; so se ele nao responder cai na do GitHub.
     let version
-    try { version = (await Promise.race([fetchLatestBaileysVersion(), dorme(8000).then(() => ({}))])).version } catch { version = undefined }
+    const versaoAtual = async () => {
+      try { const w = await fetchLatestWaWebVersion(); if (w && w.isLatest && Array.isArray(w.version)) return w } catch {}
+      return fetchLatestBaileysVersion()
+    }
+    try { version = (await Promise.race([versaoAtual(), dorme(8000).then(() => ({}))])).version } catch { version = undefined }
+    if (version) log('versao do WhatsApp Web: ' + version.join('.'))
     sock = makeWASocket({
       version,
       auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, logger) },
