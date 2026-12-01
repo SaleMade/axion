@@ -4,8 +4,8 @@
 //  A) a regra pura (_seguraDecisaoDaEquipe, tirada do worker de verdade): o 'furtado' que a PayLog
 //     manda sozinha nao leva pra perda o pedido com PARTE PAGA; sem pagamento nenhum continua indo;
 //  B) o worker inteiro (bundle do wrangler) contra um D1 de mentira, com o aviso da Payt no formato
-//     real: pedido em Roubos pago inteiro pelo link vai pra Pagos; em Frustrados fica (o produto nao
-//     ficou com o cliente); parte que fecha a conta de um pedido em Roubos tambem vai; parte que NAO
+//     real: pedido em Roubos pago inteiro pelo link vai pra Pagos; em Frustrados tambem (regra do
+//     Bruno, 30/11 a noite); parte que fecha a conta de um pedido em Roubos tambem vai; parte que NAO
 //     fecha nao mexe na coluna; pedido em Cobranca segue indo pra Pago como sempre.
 //
 // Uso:
@@ -45,6 +45,8 @@ const regra = new Function([
   pega('var _cobNum = ', '};\n'),
   pega('var _cobPagoReg = ', ';\n'),
   pega('function _seguraDecisaoDaEquipe(', '\n}\n'),
+  pega('var _SO_A_EQUIPE_DECIDE = ', ';\n'),
+  pega('var _soAEquipeDecide = ', ';\n'),
 ].join('\n') + '\nreturn _seguraDecisaoDaEquipe;')();
 
 _log('\nA) O FURTADO DA PAYLOG\n');
@@ -52,8 +54,9 @@ const parte = (col, valores) => ({ col, spg: 'Parcial', vl: 497, pagamentos: val
 vale('parte paga em Cobranca NAO vai pra Roubos', /parte paga/.test(regra(parte('Cobrança', [250]), 'Cobrança', 'Roubos')), regra(parte('Cobrança', [250]), 'Cobrança', 'Roubos'));
 vale('parte paga em Requer Atencao NAO vai pra Roubos', /parte paga/.test(regra(parte('Requer Atenção', [60]), 'Cobrança', 'Roubos')));
 vale('parte paga NAO vai pra Frustrados', /parte paga/.test(regra(parte('Cobrança', [80]), 'Cobrança', 'Frustrados')));
-vale('sem pagamento nenhum o furtado continua levando', regra({ col: 'Cobrança', spg: 'Pendente', vl: 497 }, 'Cobrança', 'Roubos') === '');
-vale('ficha de parcelas vazia nao segura', regra({ col: 'Cobrança', vl: 497, pagamentos: [] }, 'Cobrança', 'Roubos') === '');
+// 30/11, noite (regra do Bruno): sem pagamento nenhum a plataforma TAMBEM nao leva; ver teste-so-a-equipe-perda.mjs
+vale('sem pagamento nenhum: so a equipe leva pra Roubos', /so a equipe leva pra Roubos/.test(regra({ col: 'Cobrança', spg: 'Pendente', vl: 497 }, 'Cobrança', 'Roubos')));
+vale('ficha de parcelas vazia nao conta como parte paga', !/parte paga/.test(regra({ col: 'Cobrança', vl: 497, pagamentos: [] }, 'Cobrança', 'Roubos')));
 vale('parte paga continua andando nas etapas de entrega', regra(parte('Enviado', [100]), 'Enviado', 'Retirada') === '');
 vale('pago inteiro continua segurado como antes', /pago nao vai pra perda/.test(regra({ col: 'Cobrança', spg: 'Pago', vl: 497 }, 'Cobrança', 'Roubos')));
 vale('pago em Pagos continua segurado como antes', /fica em Pagos/.test(regra({ col: 'Pagos', spg: 'Pago', vl: 497 }, 'Cobrança', 'Roubos')));
@@ -150,7 +153,8 @@ _log('\nPAGOU EM FRUSTRADOS\n');
 r = await payt(F1, 2, 49700, 'TX2');
 l = lead(F1);
 vale('vira Pago', l.spg === 'Pago', l.spg);
-vale('mas o card FICA em Frustrados (o produto nao ficou com o cliente)', l.col === 'Frustrados', l.col);
+// 30/11, noite (regra do Bruno: "pedidos que foram pagos e estao em frustrados volte para pago")
+vale('e o card SAI de Frustrados pra Pago', l.col === 'Pago', l.col);
 
 _log('\nPARTE QUE FECHA A CONTA DE UM PEDIDO EM ROUBOS\n');
 r = await payt(R3, 3, 24700, 'TX3');

@@ -3498,9 +3498,25 @@ function _seguraDecisaoDaEquipe(lead, basePlat, alvo) {
   // la em 30/11 (R$ 250, 250, 80 e 60 pagos) e o Daniel, que tinha R$ 130 e quitou no mesmo dia.
   // Pedido com parte paga sai da fila da cobranca so pela mao da equipe.
   if (!pago && _cobPagoReg(lead) > 0.005 && FIVE_COL_FIM.includes(String(alvo || ''))) return 'pedido com parte paga nao vai pra perda';
+  // PAGO SAI DE ROUBOS E FRUSTRADOS (30/11/2026, regra do Bruno): mesmo que a equipe tenha posto la,
+  // pagamento confirmado leva pra Pagos. E o caminho da PayLog ('concluido'); a Payt tem o dela no fim
+  // do handlePayt. Devolvido e Cancelado continuam segurando (produto voltou / venda desfeita).
+  if (pago && _colCanon(alvo) === 'Pago' && _soAEquipeDecide(col)) return '';
   if (FIVE_COL_FIM.includes(col) && col !== String(basePlat || '')) return 'encerrado pela equipe';
+  // Rede de seguranca: o webhook ja desvia antes de chegar aqui (ver _fiveUpsertLead) e o selo do cron
+  // nao tem Roubos nem Frustrados. Caminho novo de plataforma que pedir essas colunas para aqui.
+  if (_soAEquipeDecide(alvo)) return 'so a equipe leva pra ' + _colCanon(alvo);
   return '';
 }
+// SO A EQUIPE LEVA PRA ROUBOS E FRUSTRADOS (30/11/2026, regra do Bruno: "apenas nos podemos mover para
+// roubados e frustrados, pois e algo que nenhuma automacao sabe se o cliente realmente roubou ou
+// aconteceu algo (...) quem deve decidir isso e eu ou meus cobradores"). O 'furtado' que a PayLog manda
+// sozinha as 9h e so "entregue ha ~11 dias e nao quitou": em novembro levou 103 pedidos pra Roubos, 47
+// com retorno marcado pelo cobrador e 17 que o cobrador tinha posto em Requer Atencao. O 'frustrado'
+// dela e o pacote que voltou. Os dois agora ficam so no historico do card e em `perda_plat` (o que a
+// plataforma disse); a coluna fica onde estava e quem leva pra perda e a pessoa.
+const _SO_A_EQUIPE_DECIDE = new Set(['Roubos', 'Frustrados']);
+const _soAEquipeDecide = (c) => _SO_A_EQUIPE_DECIDE.has(_colCanon(c));
 // PRA ONDE O CARD VOLTA no reparo unico (_reparoDecisaoEquipe). '' = fica onde esta.
 //  A) o ULTIMO movimento do card foi a plataforma passando por cima de uma decisao final da equipe;
 //  B) pedido pago parado numa coluna de perda pra onde a PLATAFORMA levou (3 dos 13 de 16-17/10 nao
@@ -3527,6 +3543,28 @@ function _destinoDoReparo(l) {
     if (entrou && daPlataforma(entrou.who)) return (entrou.from && _colCanon(entrou.from) === 'Pago') ? String(entrou.from) : 'Pagos';
   }
   return '';
+}
+// PRA ONDE O CARD VOLTA no reparo de 30/11/2026 (_reparoPerdaAutomacao). null = fica onde esta.
+//  - pedido PAGO (spg Pago) parado em Roubos ou Frustrados vai pra Pagos, quem quer que tenha posto
+//    la ("pedidos que foram pagos e estao em frustrados volte para pago");
+//  - pedido que a PLATAFORMA levou pra Roubos ou Frustrados (o ULTIMO movimento pra dentro da coluna
+//    foi dela) volta pra coluna de onde saiu. Se alguem da equipe pos de novo depois, fica.
+// `colPlat` = a etapa que a plataforma tinha dito antes da perda (o selo do card), pra o card voltar a
+// andar com os sinais novos: perda no col_plat e FIM e trava tudo.
+function _destinoReparoPerda(l) {
+  if (!l || !_soAEquipeDecide(l.col)) return null;
+  const c = _colCanon(l.col);
+  if (String(l.spg || '') === 'Pago') return { col: 'Pagos', colPlat: '', perda: '' };
+  const h = Array.isArray(l.hist) ? l.hist : [];
+  let entrou = null;
+  for (let i = h.length - 1; i >= 0; i--) {
+    const e = h[i];
+    if (e && _colCanon(e.to) === c && _colCanon(e.from) !== c) { entrou = e; break; }
+  }
+  if (!entrou || !(entrou.who === 'five' || entrou.who === 'paylog')) return null;
+  const de = String(entrou.from || '');
+  if (!de || de === '—' || de === '-' || FIVE_COL_FIM.includes(de)) return null;
+  return { col: de, colPlat: _COL_DO_SELO[String(l.ship || '').toUpperCase()] || de, perda: c };
 }
 // VENDA CANCELADA NAO E VENDA (21/09/2026, pedido do Bruno: "se ele fez 7 no dia e uma cancelou, fez
 // 6"). Quando um pedido cai numa destas colunas, a venda detectada pela frase "Pedido Concluido"
@@ -4098,7 +4136,17 @@ async function _fiveUpsertLead(env, p, ctx) {
       // A trava do reenvio continua de pe: so desce quando `_shipMudou`, isto e quando o status
       // que chegou e DIFERENTE do que o lead ja tinha. Evento velho reenviado traz o mesmo
       // status, nao muda nada, e nao mexe no card. Terminal (FIM) segue absorvendo.
-      if (!jaAcabou && (tgt > cur || _shipMudou || FIVE_COL_FIM.includes(targetCol))) {
+      if (!jaAcabou && (tgt > cur || _shipMudou || FIVE_COL_FIM.includes(targetCol)) && _soAEquipeDecide(targetCol)) {
+        // SO A EQUIPE LEVA PRA ROUBOS E FRUSTRADOS (30/11/2026, ver _soAEquipeDecide). O col_plat NAO
+        // vira a perda de proposito: perda e FIM, e com ela no col_plat o card nao andaria mais com
+        // nenhum sinal novo (o 'concluido' da PayLog nao levaria pra Pagos, a devolucao nao chegaria).
+        // A nota entra uma vez so por perda: a PayLog repete o aviso.
+        if (_colCanon(lead.perda_plat) !== _colCanon(targetCol)) {
+          lead.perda_plat = _colCanon(targetCol);
+          lead.perda_plat_ts = now;
+          if (Array.isArray(lead.hist)) lead.hist.push({ from: lead.col || '—', to: lead.col || '—', who: 'five', time: nowISO, note: 'a plataforma disse ' + _colCanon(targetCol) + '; so a equipe leva pra ' + _colCanon(targetCol) + ': o card fica em ' + (lead.col || '—') });
+        }
+      } else if (!jaAcabou && (tgt > cur || _shipMudou || FIVE_COL_FIM.includes(targetCol))) {
         lead.col_plat = targetCol;
         const _alvoCol = (targetCol === 'Cobrança' && String(lead.spg || '') === 'Pago') ? 'Pago' : targetCol;
         // A DECISAO DA EQUIPE E A ULTIMA PALAVRA (17/10/2026): ver _seguraDecisaoDaEquipe. O col_plat
@@ -18942,11 +18990,16 @@ function _cobAutoMonta(tpl, vars, ms) {
 // (o Requer Atencao das 8h, que volta sozinho). Sem historico, vale a hora do ultimo evento da
 // transportadora quando ele e exatamente o dessa etapa.
 const _COB_AUTO_SHIP = { 'Entregues': 'DELIVERED', 'Retirar nos Correios': 'READY_FOR_PICKUP', 'Saiu para Entrega': 'IN_TRANSIT_TO_DELIVERY' };
+// VOLTAR DE UMA PERDA NAO E CHEGAR DE NOVO (30/11/2026). Card que sai de Roubos/Frustrados pra Cobranca
+// ou Requer Atencao (a mao, ou o reparo de 30/11 que desfez o 'furtado' da PayLog em 103 pedidos) nao
+// foi entregue agora: sem isto o cliente recebia "seu pedido foi entregue" ou "o entregador nao achou
+// ninguem" semanas depois da entrega.
+const _COB_PERDA_IDS = new Set(_COB_PERDA.map((c) => c.id));
 function _cobAutoEntrou(l, colId, ignora) {
   let t0 = 0;
   for (const h of (Array.isArray(l && l.hist) ? l.hist : [])) {
     const para = _cobColId(h && h.to), de = _cobColId(h && h.from);
-    if (para !== colId || de === colId || (ignora && de === ignora)) continue;
+    if (para !== colId || de === colId || (ignora && de === ignora) || _COB_PERDA_IDS.has(de)) continue;
     const t = _cobTs(h && h.time);
     if (t) t0 = t;
   }
@@ -24197,15 +24250,16 @@ async function handlePaytWebhook(req, env, urlToken, ctx) {
   // PAGOU DEPOIS DE CAIR EM ROUBOS (30/11/2026, queixa dos cobradores via Bruno). A PayLog marca
   // 'furtado' sozinha o entregue que passou ~11 dias sem pagar, e o card vai pra Roubos; o cliente
   // paga depois pelo link da Payt e o pagamento entrava (spg Pago) com o card PARADO em Roubos, fora
-  // da coluna Pagos e da conta do cobrador. Medido no banco em 30/11: Valdecir pagou em 06/11 e ficou
-  // 24 dias la, Jose Leomar 10 dias, Selvina 9 horas (os tres o Haynan arrastou na mao) e o Jose Maria
-  // (pago em 04/11) ainda estava la. Pagamento confirmado e a prova mais forte que existe: so Roubos
-  // (pacote entregue que nao foi pago) volta. Frustrado, devolvido e cancelado nao: o produto nao
-  // ficou com o cliente, e la quem decide continua sendo a equipe.
+  // da coluna Pagos e da conta do cobrador. Medido no banco em 30/11: um pagou em 06/11 e ficou 24 dias
+  // la, outro 10 dias, outro 9 horas (os tres o Haynan arrastou na mao) e um pago em 04/11 ainda estava
+  // la. Pagamento confirmado e a prova mais forte que existe.
+  // FRUSTRADOS TAMBEM (30/11/2026, noite, regra do Bruno: "pedidos que foram pagos e estao em
+  // frustrados volte para pago"). Devolvido e cancelado continuam onde a equipe pos.
   for (const _pl of _pagosAgora) {
-    if (!_pl || String(_pl.spg || '') !== 'Pago' || _colCanon(_pl.col) !== 'Roubos') continue;
+    if (!_pl || String(_pl.spg || '') !== 'Pago' || !_soAEquipeDecide(_pl.col)) continue;
+    const _de = _colCanon(_pl.col);
     _pl.hist = Array.isArray(_pl.hist) ? _pl.hist : [];
-    _pl.hist.push({ from: _pl.col, to: 'Pago', who: 'payt', time: `${todayBR()} ${nowTimeBR()}`, note: 'pagou depois de ir pra Roubos: o card vai pra Pagos' });
+    _pl.hist.push({ from: _pl.col, to: 'Pago', who: 'payt', time: `${todayBR()} ${nowTimeBR()}`, note: 'pagou depois de ir pra ' + _de + ': o card vai pra Pagos' });
     _pl.col = 'Pago'; _pl.col_plat = 'Pago';
   }
 
@@ -41152,6 +41206,63 @@ async function _reparoDecisaoEquipe(env) {
   }
   return { n: 0, conflito: true };
 }
+// REPARO UNICO (30/11/2026, regra do Bruno: "tudo que foi movido por automacao quero que volte a
+// coluna que ele estava, ou pedidos que foram pagos e estao em frustrados volte para pago"). Ver
+// _destinoReparoPerda. Roda uma vez: grava `reparo_perda_automacao` no app_config. Medido antes no
+// banco: 103 em Roubos levados pelo 'furtado' da PayLog (86 de Cobranca, 17 de Requer Atencao) e 1 pago
+// em Frustrados. O comentario no card explica pro cobrador por que o pedido reapareceu na fila.
+async function _reparoPerdaAutomacao(env) {
+  if (await _readConfig(env, 'reparo_perda_automacao')) return { feito: true };
+  for (let tent = 0; tent < 4; tent++) {
+    const row = await env.DB.prepare('SELECT data, version FROM dashboard_state WHERE id = 1').first();
+    if (!row) return { n: 0 };
+    let data; try { data = JSON.parse(row.data); } catch (_) { return { n: 0 }; }
+    const leads = Array.isArray(data.leads) ? data.leads : [];
+    const nowISO = new Date().toISOString();
+    const quando = todayBR().slice(0, 5) + ' ' + nowTimeBR().slice(0, 5);
+    const voltaram = [];
+    let soPlat = 0;
+    for (const l of leads) {
+      const dst = _destinoReparoPerda(l);
+      if (!dst) {
+        // Card ABERTO com a perda no col_plat (a equipe tirou de Roubos na mao, ou parte paga que o
+        // reparo da tarde devolveu): perda ali e FIM e nenhum sinal novo da plataforma mexeria mais
+        // nele. Volta a ser a etapa do selo, sem nota (o card nao muda de lugar).
+        // (Pagos fica de fora: e fim de linha, 313 pedidos pagos la tem Roubos no col_plat e regravar o
+        // arquivo deles nao muda nada.)
+        if (l && !FIVE_COL_FIM.includes(String(l.col || '')) && _colCanon(l.col) !== 'Pago' && _soAEquipeDecide(l.col_plat)) {
+          const p = _COL_DO_SELO[String(l.ship || '').toUpperCase()];
+          if (p) { l.col_plat = p; soPlat++; }
+        }
+        continue;
+      }
+      const de = String(l.col || '');
+      l.col = dst.col;
+      if (dst.colPlat) l.col_plat = dst.colPlat;
+      if (dst.perda) { l.perda_plat = dst.perda; if (!l.perda_plat_ts) l.perda_plat_ts = Math.floor(Date.now() / 1000); }
+      if (!Array.isArray(l.hist)) l.hist = [];
+      l.hist.push({ from: de || '—', to: dst.col, who: 'regra', time: nowISO, note: dst.perda
+        ? 'so a equipe leva pra ' + dst.perda + ': voltou pra ' + dst.col + ' (a plataforma tinha levado)'
+        : 'pedido pago: saiu de ' + de + ' pra Pagos' });
+      if (!Array.isArray(l.comments)) l.comments = [];
+      l.comments.unshift({ who: 'SellWave', time: quando, tx: dst.perda
+        ? 'Voltou de ' + dst.perda + ': a PayLog tinha marcado sozinha. Agora só a equipe leva pedido pra Roubos ou Frustrados.'
+        : 'Foi pra Pagos: o pedido está pago e estava em ' + de + '.' });
+      voltaram.push(l);
+    }
+    const marca = String(Math.floor(Date.now() / 1000));
+    if (!voltaram.length && !soPlat) { await _writeConfig(env, 'reparo_perda_automacao', marca); return { n: 0 }; }
+    const r = await env.DB.prepare('UPDATE dashboard_state SET data=?, version=?, updated_at=?, updated_by=? WHERE id=1 AND version=?')
+      .bind(JSON.stringify(data), (row.version || 0) + 1, Math.floor(Date.now() / 1000), 'reparo:perda-automacao', row.version).run();
+    if (r && r.meta && r.meta.changes > 0) {
+      await _writeConfig(env, 'reparo_perda_automacao', marca);
+      console.error('[reparo] perda da automacao: ' + voltaram.length + ' pedido(s), ' + soPlat + ' so no col_plat: ' + voltaram.map((l) => String(l.id) + '->' + l.col).join(', '));
+      return { n: voltaram.length, soPlat, ids: voltaram.map((l) => String(l.id)) };
+    }
+    await new Promise((res) => setTimeout(res, 20 * (tent + 1)));   // outra escrita ganhou: rele e refaz
+  }
+  return { n: 0, conflito: true };
+}
 async function _cronEnxugarLeads(env) {
   for (let tent = 0; tent < 4; tent++) {
     const row = await env.DB.prepare('SELECT data, version FROM dashboard_state WHERE id = 1').first();
@@ -41450,6 +41561,8 @@ export default {
         try { await _cronContaSimples(env); } catch (e) { console.error('[cron] contasimples falhou: ' + String((e && e.message) || e)); }
         // reparo unico da decisao da equipe (17/10/2026); depois da primeira vez e so uma leitura de config
         try { await _reparoDecisaoEquipe(env); } catch (e) { console.error('[cron] reparo decisao falhou: ' + String((e && e.message) || e)); }
+        // reparo unico de 30/11/2026: o que a plataforma levou pra Roubos/Frustrados volta (ver _reparoPerdaAutomacao)
+        try { await _reparoPerdaAutomacao(env); } catch (e) { console.error('[cron] reparo perda falhou: ' + String((e && e.message) || e)); }
         // Arquivo de leads: desligado sai na primeira linha (uma leitura de config); ligado, move ate
         // `lote` pedidos encerrados por batida de manutencao (de 5 em 5 minutos).
         try { const _ra = await _arqCron(env); if (_ra && _ra.n) console.error('[arquivo] ' + _ra.n + ' pedido(s) arquivado(s), restam ' + (_ra.restam || 0)); } catch (e) { console.error('[cron] arquivo de leads falhou: ' + String((e && e.message) || e)); }
