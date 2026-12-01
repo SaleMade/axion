@@ -205,11 +205,13 @@ r = await move(TK.dir, '101', { col: 'A Enviar' })
 t(r.st === 200 && naLinha('101').col === 'A Enviar' && leuInteiro === 0, 'sair do cancelamento vai pelo curto', JSON.stringify(r.j) + ' inteiras: ' + leuInteiro)
 t(canc('+5511777770000') === 0, 'e a venda volta a contar (cancelado = 0)', String(canc('+5511777770000')))
 
-console.log('\n6. PEDIDO DO ARQUIVO vai pelo caminho de sempre')
+// 01/12/2026: o pedido do arquivo nao cai mais no caminho de sempre. O _leadRapidoLe traz ele pra linha
+// numa instrucao (_arqTrazDeVolta) e o arrasto segue curto. Quem prova o trazer em si e o teste-arquivo-leads.
+console.log('\n6. PEDIDO DO ARQUIVO volta pra linha numa instrucao e o arrasto segue curto')
 leuInteiro = 0
 r = await move(TK.dir, '900', { col: 'Cobrança' })
 t(r.st === 200 && r.j.ok === true, 'reabrir um Pagos arquivado responde 200', JSON.stringify(r.j))
-t(leuInteiro >= 1, 'pelo caminho de sempre', String(leuInteiro))
+t(leuInteiro === 0, 'sem ler o estado inteiro', String(leuInteiro))
 t(naLinha('900') && naLinha('900').col === 'Cobrança' && noArquivo('900') === null, 'ele VOLTOU pra linha e saiu do arquivo', JSON.stringify({ linha: naLinha('900') && naLinha('900').col, arquivo: noArquivo('900') }))
 t((naLinha('900').hist || []).some((h) => h.from === 'Pagos' && h.to === 'Cobrança' && h.who === 'dir'), 'com historico da reabertura')
 t(naLinha('900').spg === 'Pago' && Number(naLinha('900').pago_ts) > 1.5e12, 'continua pago pelo spg (so a coluna mudou), e o carimbo que faltava entrou', JSON.stringify({ spg: naLinha('900').spg, pago_ts: naLinha('900').pago_ts }))
@@ -218,9 +220,9 @@ r = await move(TK.dir, '900', { col: 'Frustrados' })
 t(r.st === 200 && naLinha('900').col === 'Frustrados' && leuInteiro === 0, 'agora na linha, o proximo arrasto ja e curto', JSON.stringify(r.j) + ' inteiras: ' + leuInteiro)
 leuInteiro = 0
 r = await move(TK.dir, '901', { col: 'Devolvido' })
-t(r.st === 200 && leuInteiro >= 1, 'Frustrados arquivado -> Devolvido: caminho de sempre', JSON.stringify(r.j))
-t(!naLinha('901') && noArquivo('901') && noArquivo('901').col === 'Devolvido', 'segue SO no arquivo, com a coluna nova', JSON.stringify({ linha: !!naLinha('901'), arquivo: noArquivo('901') && noArquivo('901').col }))
-t(sq.prepare('SELECT col FROM leads_arquivo WHERE id=?').get('901').col === 'Devolvido', 'e a coluna indexada do arquivo tambem')
+t(r.st === 200 && leuInteiro === 0, 'Frustrados arquivado -> Devolvido: curto tambem', JSON.stringify(r.j) + ' inteiras: ' + leuInteiro)
+t(naLinha('901') && naLinha('901').col === 'Devolvido' && noArquivo('901') === null, 'agora na linha (o cron devolve pro arquivo quando parar), com a coluna nova, e so num lugar', JSON.stringify({ linha: naLinha('901') && naLinha('901').col, arquivo: noArquivo('901') }))
+t(!sq.prepare('SELECT col FROM leads_arquivo WHERE id=?').get('901'), 'e saiu da tabela do arquivo')
 
 console.log('\n8. GATES')
 const col100 = naLinha('100').col

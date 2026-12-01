@@ -4187,9 +4187,7 @@ async function _fiveUpsertLead(env, p, ctx) {
       // Retrocompativel de proposito: movimento antigo so tem order_id e continua casando no
       // primeiro ramo; o `lead_id` abaixo so existe nos movimentos novos.
       const _lid = String((lead && lead.id) || '');
-      const jaBaixou = data.estoque_movs.some((m) => m && m.tipo === 'saida_pedido' && (
-        String(m.order_id) === String(oid) || (!!_lid && String(m.lead_id || '') === _lid)
-      ));
+      const jaBaixou = _estoqueJaBaixou(data.estoque_movs, oid, _lid);
       if (!jaBaixou) {
         const fr = _frascosDoPedido(data, offer, prod.name);
         if (fr > 0) {
@@ -6673,6 +6671,8 @@ async function handleStatePulso(req, env) {
 //            gravacao foi apagado por quem gravou. Tudo no MESMO lote do UPDATE (transacao), com a
 //            mesma trava de versao: ou grava a linha e o arquivo juntos, ou nao grava nada.
 // Quem decide ARQUIVAR e so o _arqCron (encerrado + parado ha `dias`), nunca a gravacao comum.
+// Desde 01/12/2026, com `abertos` no app_config, tambem o pedido EM ANDAMENTO parado ha `abertos` dias
+// (ver o comentario do _arqCron), e os caminhos curtos trazem o pedido de volta sozinhos (_arqTrazDeVolta).
 //
 // COMO A LINHA FICA. '{"_arq":<geracao>, ...chaves..., "leads":[...],"_fim":1}'. A geracao sobe a
 // cada mudanca no arquivo e e a chave do cache por isolate (o arquivo so e relido do banco quando
@@ -6831,7 +6831,8 @@ async function _arqGrava(real, sql, binds, opts, db) {
       if (_arqTerminal(l)) { stmts.push(upd(id, js, l)); novoMap.set(id, js); nArq++; continue; }   // mudou e segue encerrado
       stmts.push(del(id)); novoMap.delete(id); blob.push(js); nBlobId++; continue;     // reabriu: volta pra linha
     }
-    if (opts && opts.arquivar && opts.arquivar.has(id) && _arqTerminal(l)) { stmts.push(ins(id, js, l)); novoMap.set(id, js); nArq++; continue; }
+    // quem escolhe e o _arqCron (encerrado parado ha `dias` ou, com `abertos`, qualquer um parado); aqui so cumpre
+    if (opts && opts.arquivar && opts.arquivar.has(id)) { stmts.push(ins(id, js, l)); novoMap.set(id, js); nArq++; continue; }
     blob.push(js); nBlobId++;
   }
   // Arquivado que nao veio na gravacao = quem gravou apagou. Um ou dois, apaga (e o que a exclusao
@@ -6896,6 +6897,45 @@ function _arqEnvolve(env) {
   };
   return { ...env, DB: db };
 }
+// PEDIDO DO ARQUIVO QUE ALGUEM VAI MEXER VOLTA PRA LINHA NUMA INSTRUCAO SO (01/12/2026).
+//
+// Os caminhos curtos (_comentarioRapido, _leadRapidoLe, que servem comentar, salvar e arrastar) acham
+// o pedido por json_each na LINHA e gravam por json_set nela. Pedido no arquivo eles nao acham, e caem
+// no caminho longo: ler e regravar o estado inteiro, 1,7 s no meio do dia e 409 em rajada. Enquanto so
+// encerrado ia pro arquivo isso era raro; com o pedido em andamento parado indo tambem, e o primeiro
+// toque do cobrador no retorno marcado pra hoje. Entao, antes de desistir, eles chamam isto, que tira
+// o pedido do arquivo e poe no fim da `leads` da linha DENTRO do banco, sem o estado passar pelo Worker:
+//   UPDATE: so pega se o arquivo ainda tem EXATAMENTE aquele texto e a linha ainda nao tem o pedido;
+//           sobe a geracao (`_arq`, os caches de todos os isolates releem) e a versao (quem leu antes e
+//           grava depois perde a trava e rele: senao gravaria o pedido de volta no arquivo).
+//   DELETE: so apaga do arquivo se o pedido JA esta na linha. Se o UPDATE nao pegou, o DELETE nao
+//           acha o pedido na linha e nao faz nada: nunca fica em lugar nenhum.
+// Os dois no mesmo lote (transacao). Devolve true se trouxe. Linha fora do formato canonico (sem
+// `_arq`) nao e mexida aqui: o caminho longo sabe lidar.
+async function _arqTrazDeVolta(env, leadId, quem) {
+  const real = (env.DB && env.DB.__real) || env.DB;
+  const id = String(leadId == null ? '' : leadId);
+  if (!real || !id) return false;
+  let a = null;
+  try { a = await real.prepare('SELECT json FROM leads_arquivo WHERE id = ?').bind(id).first(); } catch (_) { return false; }
+  if (!a || typeof a.json !== 'string' || a.json[0] !== '{') return false;
+  const naLinha = " EXISTS (SELECT 1 FROM json_each(json_extract(s.data, '$.leads')) j WHERE CAST(json_extract(j.value, '$.id') AS TEXT) = ?)";
+  try {
+    const rs = await real.batch([
+      real.prepare(
+        "UPDATE dashboard_state AS s SET data = json_insert(json_set(s.data, '$._arq', json_extract(s.data, '$._arq') + 1), '$.leads[#]', json(?)),"
+        + ' version = s.version + 1, updated_at = ?, updated_by = ?'
+        + " WHERE s.id = 1 AND json_extract(s.data, '$._arq') > 0"
+        + ' AND (SELECT json FROM leads_arquivo WHERE id = ?) = ? AND NOT' + naLinha
+      ).bind(a.json, Math.floor(Date.now() / 1000), String(quem || 'arquivo:volta'), id, a.json, id),
+      real.prepare('DELETE FROM leads_arquivo WHERE id = ? AND json = ? AND EXISTS (SELECT 1 FROM dashboard_state s WHERE s.id = 1 AND' + naLinha + ')').bind(id, a.json, id),
+    ]);
+    // O _arqCache deste isolate fica como esta, de proposito: a geracao andou no banco e a proxima
+    // leitura ja rele o arquivo por ela. Zerar aqui faria o _arqPassouDoTeto de uma gravacao em curso
+    // no mesmo isolate achar que o estado inteiro (4 MB) esta na linha e cortar historico de encerrado.
+    return !!(rs && rs[0] && rs[0].meta && rs[0].meta.changes > 0);
+  } catch (e) { console.error('[arquivo] trazer de volta ' + id + ': ' + String((e && e.message) || e)); return false; }
+}
 // O que mora no arquivo nao pesa na linha: o corte de emergencia (1,6 MB) olha so o que vai ser gravado.
 function _arqPassouDoTeto(dataStr) {
   const fora = (_arqCache && _arqCache.gen > 0) ? _arqCache.bytes : 0;
@@ -6936,10 +6976,24 @@ function _arqUltimoMov(l, agoraMs) {
 function _arqConfig(txt) {
   let c = {}; try { c = JSON.parse(txt || '{}') || {}; } catch (_) { c = {}; }
   const num = (v, pad, min, max) => { const n = Number(v); return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : pad; };
-  return { on: c.on === 1 || c.on === true, dias: num(c.dias, 7, 2, 365), lote: num(c.lote, 25, 1, 60) };
+  // `abertos` = dias parado pra pedido EM ANDAMENTO ir pro arquivo tambem; 0 (ou ausente) = so encerrado.
+  const ab = Number(c.abertos);
+  return { on: c.on === 1 || c.on === true, dias: num(c.dias, 7, 2, 365), lote: num(c.lote, 25, 1, 60), abertos: (Number.isFinite(ab) && ab > 0) ? Math.min(365, Math.max(2, Math.round(ab))) : 0 };
 }
 // O PASSO DO CRON: arquiva ate `lote` pedidos encerrados e parados ha `dias`, os mais antigos antes.
 // Desligado (app_config leads_arq sem on:1) sai na primeira linha.
+//
+// PEDIDO EM ANDAMENTO TAMBEM (01/12/2026). O aviso de 80% voltou duas vezes em dois dias: em 30/11 a
+// linha estava em 80% e em 01/12, depois de 103 pedidos voltarem de Roubos pra Cobranca, em 86%. Medido
+// em 01/12: 1,2 MB da linha eram pedidos, 183 so em Cobranca, e 182 pedidos ABERTOS (385 KB) estavam
+// parados ha mais de 3 dias - em transito esperando a transportadora, retorno marcado pra semana que
+// vem, Requer Atencao esperando alguem. Encerrado so sai da linha depois de encerrar, e o que pesa hoje
+// e a fila que nao encerra. Com `abertos` > 0 o pedido parado ha esse tanto vai pro arquivo de qualquer
+// coluna. Pra quem le nada muda (a leitura junta tudo). Quando alguem mexe nele, a gravacao comum ja
+// sabe o que fazer: pedido do arquivo que mudou e nao esta encerrado VOLTA pra linha (a regra do
+// estorno, la no _arqGrava). Mudanca sem movimento (aviso, marca de agenda) volta e o cron devolve pro
+// arquivo na batida seguinte; medido em 32 h: 9 de 274 pedidos parados mudaram assim, nada que pese.
+// Os caminhos curtos (comentario, salvar, arrastar) chamam _arqTrazDeVolta antes de desistir.
 async function _arqCron(env, forca) {
   if (!env.DB || !env.DB.__arq) return { ok: false, error: 'sem envelope' };
   const cfg = { ..._arqConfig(await _readConfig(env, 'leads_arq')), ...(forca || {}) };
@@ -6947,6 +7001,7 @@ async function _arqCron(env, forca) {
   await _arqGaranteTabela(env.DB.__real);
   const agoraMs = Date.now();
   const corte = agoraMs - cfg.dias * 86400000;
+  const corteAberto = cfg.abertos > 0 ? agoraMs - cfg.abertos * 86400000 : 0;
   for (let tent = 0; tent < 3; tent++) {
     const row = await env.DB.prepare('SELECT data, version FROM dashboard_state WHERE id = 1').first();
     if (!row || !row.data) return { ok: true, n: 0 };
@@ -6954,9 +7009,11 @@ async function _arqCron(env, forca) {
     const ja = (row.__arq && row.__arq.map) || new Map();
     const cand = [];
     for (const l of (Array.isArray(data.leads) ? data.leads : [])) {
-      if (!l || l.id == null || l.id === '' || ja.has(String(l.id)) || !_arqTerminal(l)) continue;
+      if (!l || l.id == null || l.id === '' || ja.has(String(l.id))) continue;
+      const lim = _arqTerminal(l) ? corte : corteAberto;
+      if (!lim) continue;
       const t = _arqUltimoMov(l, agoraMs);
-      if (t > 0 && t <= corte) cand.push({ id: String(l.id), t });
+      if (t > 0 && t <= lim) cand.push({ id: String(l.id), t });
     }
     if (!cand.length) return { ok: true, n: 0, arquivados: ja.size };
     cand.sort((a, b) => a.t - b.t);
@@ -6987,8 +7044,8 @@ async function handleStateArquivo(req, env) {
   const acao = String((b && b.acao) || '');
   if (acao === 'ligar' || acao === 'desligar') {
     const atual = _arqConfig(await _readConfig(env, 'leads_arq'));
-    const novo = _arqConfig(JSON.stringify({ ...atual, ...(b.dias != null ? { dias: b.dias } : {}), ...(b.lote != null ? { lote: b.lote } : {}), on: acao === 'ligar' ? 1 : 0 }));
-    await _writeConfig(env, 'leads_arq', JSON.stringify({ on: novo.on ? 1 : 0, dias: novo.dias, lote: novo.lote }));
+    const novo = _arqConfig(JSON.stringify({ ...atual, ...(b.dias != null ? { dias: b.dias } : {}), ...(b.lote != null ? { lote: b.lote } : {}), ...(b.abertos != null ? { abertos: b.abertos } : {}), on: acao === 'ligar' ? 1 : 0 }));
+    await _writeConfig(env, 'leads_arq', JSON.stringify({ on: novo.on ? 1 : 0, dias: novo.dias, lote: novo.lote, abertos: novo.abertos }));
     return json(await situacao());
   }
   if (acao === 'rodar') {
@@ -7992,7 +8049,9 @@ async function _comentarioRapido(env, u, leadId, patch) {
         + " WHERE s.id = 1 AND CAST(json_extract(j.value,'$.id') AS TEXT) = ?"
       ).bind(alvo).first();
     } catch (_) { return null; }
-    if (!row) return null;
+    // Nao esta na linha: se estiver no arquivo de leads, traz pra linha e tenta de novo (01/12/2026,
+    // ver _arqTrazDeVolta). Uma vez so; se nao trouxer, o caminho de sempre resolve.
+    if (!row) { if (tentativa === 0 && await _arqTrazDeVolta(env, alvo, 'arquivo:volta:coment')) continue; return null; }
     // MESMO GATE DE MUNDO do caminho normal. Comentario e campo livre pra quem esta logado, mas
     // NUNCA de outro mundo: sem isto o afiliado comentaria em pedido da casa.
     if (afiliadoSemVinculo(u)) return err('Lead não encontrado', 404);
@@ -8145,7 +8204,7 @@ async function handleLeadComments(req, env, leadId) {
 // link de cobranca velho em silencio: _linkCheckoutDoLead le data.afl_checkout, achava {} e devolvia
 // '', e o bloco "trocou o kit, troca o link" nao rodava. E o caso da Caroline (04/09) de novo, so que
 // pelo caminho curto. O mapa e pequeno (um objeto por afiliado).
-async function _leadRapidoLe(env, leadId, u) {
+async function _leadRapidoLe(env, leadId, u, jaTrouxe) {
   const sfx = _sufMundoAfl(u);
   const chTags = sfx ? 'tags' + sfx : 'tags';
   if (!/^[A-Za-z0-9_]+$/.test(chTags)) return null;   // nao monto caminho JSON com chave estranha
@@ -8159,7 +8218,11 @@ async function _leadRapidoLe(env, leadId, u) {
       + " WHERE s.id = 1 AND CAST(json_extract(j.value, '$.id') AS TEXT) = ?"
     ).bind('$.' + chTags, String(leadId)).first();
   } catch (_) { return null; }
-  if (!row || row.lead == null) return null;
+  if (!row || row.lead == null) {
+    // pedido no arquivo de leads: traz pra linha e le de novo (01/12/2026, ver _arqTrazDeVolta)
+    if (!jaTrouxe && await _arqTrazDeVolta(env, leadId, 'arquivo:volta:lead')) return _leadRapidoLe(env, leadId, u, true);
+    return null;
+  }
   const idx = Number(row.idx);
   if (!isFinite(idx) || idx < 0 || Math.floor(idx) !== idx) return null;
   const pj = (t, pad) => { if (t == null) return pad; try { return JSON.parse(t); } catch (_) { return pad; } };
@@ -38981,6 +39044,106 @@ async function _cronResgates(env) {
   } catch (_) {}
 }
 
+// ESTOQUE: SAIDA POR PEDIDO COM MAIS DE 35 DIAS VIRA UMA LINHA POR MES (01/12/2026).
+//
+// O extrato (data.estoque_movs) e um livro-caixa que mora na linha do estado e so crescia: em 01/12
+// eram 1.219 movimentos, 270 KB, 14% do teto de 2 MB, e +105 KB por mes (cada pedido despachado e uma
+// linha). 1.217 deles eram "Saida por pedido". Ninguem olha linha a linha o que saiu ha mais de um mes:
+// a tela de Estoque mostra os 300 mais recentes (uns 20 dias) e o consumo diario usa 30 dias.
+//
+// Aqui a saida por pedido mais velha que 35 dias vira UM movimento por mes (e por afiliado, que a tela
+// mostra separado), com a MESMA quantidade somada: o saldo e as somas por tipo nao mudam nem um frasco.
+// O resumo guarda quais pedidos ele cobre (`resumo.pedidos` / `resumo.leads`), porque a baixa do
+// despacho nao pode lancar de novo um pedido que ja saiu (ver o jaBaixou no webhook). O detalhe de cada
+// movimento resumido fica inteiro na tabela `estoque_movs_arquivo` (id, json, ts), gravado ANTES da
+// linha: se a linha nao gravar, o INSERT OR IGNORE repetido na proxima tentativa nao duplica nada.
+// Movimento com `ref` (o que nasce de devolucao, que a tela regrava por ref) e qualquer outro tipo
+// (entrada, ajuste, perda) ficam como estao. Roda no maximo de 12 em 12 horas.
+const _ESTQ_DETALHE_DIAS = 35;
+// Ja existe saida deste pedido no extrato? Pelo order_id OU pelo lead (ver a baixa no despacho), e
+// tambem dentro dos resumos do mes, que guardam os pedidos que cobrem.
+function _estoqueJaBaixou(movs, oid, lid) {
+  const o = String(oid == null ? '' : oid), l = String(lid || '');
+  return (Array.isArray(movs) ? movs : []).some((m) => m && m.tipo === 'saida_pedido' && (
+    (!m.resumo && String(m.order_id) === o) || (!!l && String(m.lead_id || '') === l)
+    || (!!m.resumo && ((!!o && Array.isArray(m.resumo.pedidos) && m.resumo.pedidos.includes(o))
+      || (!!l && Array.isArray(m.resumo.leads) && m.resumo.leads.includes(l))))
+  ));
+}
+const _ESTQ_MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+function _estoqueResumeLista(movs, corte) {
+  const fica = [], velhos = [];
+  for (const m of (Array.isArray(movs) ? movs : [])) {
+    const ts = Number(m && m.ts);
+    if (m && m.tipo === 'saida_pedido' && !m.resumo && !m.ref && Number.isFinite(ts) && ts > 1.5e12 && ts < corte) velhos.push(m);
+    else fica.push((m && m.resumo) ? JSON.parse(JSON.stringify(m)) : m);   // resumo que vai crescer: copia, a lista de entrada fica intacta
+  }
+  if (!velhos.length) return { movs: Array.isArray(movs) ? movs : [], velhos };
+  const porId = new Map();
+  for (const m of fica) {
+    if (!(m && m.resumo && m.id)) continue;
+    if (typeof m.resumo !== 'object') m.resumo = {};
+    m.resumo.n = Number(m.resumo.n) || 0;
+    if (!Array.isArray(m.resumo.pedidos)) m.resumo.pedidos = [];
+    if (!Array.isArray(m.resumo.leads)) m.resumo.leads = [];
+    porId.set(String(m.id), m);
+  }
+  const novos = [];
+  for (const m of velhos) {
+    const dt = new Date(Number(m.ts) - 3 * 3600000);   // mes de Brasilia
+    const ano = dt.getUTCFullYear(), mi = dt.getUTCMonth();
+    const afl = m.afl ? String(m.afl) : '';
+    const id = 'mvres-' + ano + '-' + String(mi + 1).padStart(2, '0') + (afl ? '-' + afl : '');
+    let r = porId.get(id);
+    if (!r) {
+      r = { id, ts: 0, tipo: 'saida_pedido', qtd: 0, motivo: '', obs: afl ? 'Pedidos de afiliado' : '', ref: '', resumo: { n: 0, pedidos: [], leads: [] }, ...(afl ? { afl } : {}) };
+      porId.set(id, r); novos.push(r);
+    }
+    r.qtd += Number(m.qtd) || 0;
+    r.ts = Math.max(Number(r.ts) || 0, Number(m.ts));
+    r.resumo.n += 1;
+    if (m.order_id) r.resumo.pedidos.push(String(m.order_id));
+    if (m.lead_id) r.resumo.leads.push(String(m.lead_id));
+    r.motivo = 'Resumo de ' + _ESTQ_MESES[mi] + '/' + ano + ': ' + r.resumo.n + (r.resumo.n === 1 ? ' pedido despachado' : ' pedidos despachados');
+  }
+  novos.sort((a, b) => b.ts - a.ts);
+  return { movs: fica.concat(novos), velhos };
+}
+async function _estoqueResume(env, forca) {
+  if (!forca) {
+    const ult = Number(await _readConfig(env, 'estoque_resumo_ts')) || 0;
+    if (Date.now() - ult < 12 * 3600000) return { ok: true, cedo: true };
+  }
+  const real = (env.DB && env.DB.__real) || env.DB;
+  await real.prepare('CREATE TABLE IF NOT EXISTS estoque_movs_arquivo (id TEXT PRIMARY KEY, json TEXT NOT NULL, ts INTEGER)').run();
+  const corte = Date.now() - _ESTQ_DETALHE_DIAS * 86400000;
+  for (let tent = 0; tent < 4; tent++) {
+    const row = await env.DB.prepare('SELECT data, version FROM dashboard_state WHERE id = 1').first();
+    if (!row || !row.data) return { ok: true, n: 0 };
+    let data; try { data = JSON.parse(row.data); } catch (_) { return { ok: false, error: 'estado invalido' }; }
+    const antes = Array.isArray(data.estoque_movs) ? data.estoque_movs : [];
+    const { movs, velhos } = _estoqueResumeLista(antes, corte);
+    if (!velhos.length) { await _writeConfig(env, 'estoque_resumo_ts', String(Date.now())); return { ok: true, n: 0 }; }
+    // A CONTA TEM QUE FECHAR: mesma soma por tipo antes e depois, senao nao grava nada
+    const soma = (L) => { const t = {}; for (const m of L) if (m) t[m.tipo] = (t[m.tipo] || 0) + (Number(m.qtd) || 0); return JSON.stringify(Object.keys(t).sort().map((k) => k + ':' + t[k])); };
+    if (soma(antes) !== soma(movs)) { console.error('[estoque-resumo] soma nao fechou; nada gravado'); return { ok: false, error: 'soma' }; }
+    const agora = Date.now();
+    for (let i = 0; i < velhos.length; i += 80) {
+      await real.batch(velhos.slice(i, i + 80).map((m, k) => real.prepare('INSERT OR IGNORE INTO estoque_movs_arquivo (id, json, ts) VALUES (?, ?, ?)')
+        .bind(String(m.id || ('semid-' + m.ts + '-' + (i + k))), JSON.stringify(m), Math.floor(Number(m.ts) / 1000))));
+    }
+    data.estoque_movs = movs;
+    const r = await env.DB.prepare('UPDATE dashboard_state SET data=?, version=?, updated_at=?, updated_by=? WHERE id=1 AND version=?')
+      .bind(JSON.stringify(data), (row.version || 0) + 1, Math.floor(agora / 1000), 'cron:estoque-resumo', row.version).run();
+    if (r && r.meta && r.meta.changes > 0) {
+      await _writeConfig(env, 'estoque_resumo_ts', String(agora));
+      return { ok: true, n: velhos.length, antes: antes.length, depois: movs.length };
+    }
+    await new Promise((res) => setTimeout(res, 20 * (tent + 1)));
+  }
+  return { ok: false, error: 'conflito' };
+}
+
 // Limpeza das tabelas quentes + reenvio pro TikTok do que falhou.
 // AVISO DE ESTOQUE BAIXO. O saldo cai sozinho a cada pedido despachado, entao o Bruno so ia
 // descobrir que acabou abrindo a tela. Aqui o proprio cron olha o extrato e manda pro sino quando
@@ -39189,7 +39352,9 @@ async function _wpChaves(env) {
 async function _wpJwt(env, aud) {
   const k = await _wpChaves(env);
   if (!k) return null;
-  const sub = (env && env.VAPID_SUBJECT) || 'mailto:brunomc1416@gmail.com';
+  // O contato de verdade vem do VAPID_SUBJECT (wrangler.toml). O reserva e o site, que o padrao do
+  // web push aceita como contato (https:), em vez de um e-mail pessoal escrito num fonte publico.
+  const sub = (env && env.VAPID_SUBJECT) || 'https://sellwave.com.br';
   const cab = _b64u(_wpTexto(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
   const carga = _b64u(_wpTexto(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub })));
   const base = cab + '.' + carga;
@@ -41586,6 +41751,8 @@ export default {
         else if (volta === 2) await _cronResgates(env);           // venda/lead que ficaram sem dono
         else {
           await _cronEstoque(env); // avisa quando o saldo de frascos cruza os limites
+          // saida por pedido com mais de 35 dias vira uma linha por mes (12 em 12 h; ver _estoqueResume)
+          try { const _re = await _estoqueResume(env); if (_re && _re.n) console.error('[estoque-resumo] ' + _re.n + ' movimento(s) resumido(s): ' + _re.antes + ' -> ' + _re.depois); } catch (e) { console.error('[cron] resumo do estoque falhou: ' + String((e && e.message) || e)); }
           await _cronPurga(env);   // limpeza (o reenvio do pixel saiu daqui: roda no passo 'agenda')
           await _cronEnxugarLeads(env);   // tira o `raw` redundante dos leads (nao inchar o blob de 1MB)
           // SESSAO EXPIRADA NAO E APAGADA POR NINGUEM. Conferido em 18/08/2026: 227 linhas em

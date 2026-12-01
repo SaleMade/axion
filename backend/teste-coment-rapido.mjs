@@ -57,6 +57,8 @@ const monta = (leads, { mudaIndice = false, semJsonEach = false, mentirNaConfere
     + 'const _SO_VER_PEDIDO = "so ver";\n'
     + mSoVe[0] + '\n'
     + 'const _comentarioLimpo = (c, u) => ({ who: String((c && c.who) || u.id), tx: String((c && c.tx) || ""), time: String((c && c.time) || "01/01 00:00") });\n'
+    // pedido fora da linha: aqui o arquivo de leads e vazio (trazer de volta e provado no teste-arquivo-leads)
+    + 'const _arqTrazDeVolta = async () => false;\n'
     + fonteLog + '\n' + fonte + '\nreturn _comentarioRapido;';
   const fn = new Function(mod)();
   const env = {

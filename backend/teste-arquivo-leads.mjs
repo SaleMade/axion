@@ -13,7 +13,7 @@ const dir = path.dirname(W)
 const src = fs.readFileSync(W, 'utf8').replace(/^import\s*\{([^}]*)\}\s*from\s*['"]cloudflare:[^'"]+['"];?/gm,
   (m, nomes) => nomes.split(',').map((x) => x.trim()).filter(Boolean)
     .map((x) => { const [a, b] = x.split(/\s+as\s+/); return 'const ' + (b || a) + ' = class {};' }).join(' ')) + `
-export { _arqEnvolve, _arqCron, _arqTempo, _arqUltimoMov, _arqPassouDoTeto, _arqGenDe, _arqJunta, _arqTipoSql, handleStateArquivo, handleStateTrim, _cronEnxugarLeads, _trimBlobData, _readConfig, _writeConfig };
+export { _arqEnvolve, _arqCron, _arqTempo, _arqUltimoMov, _arqPassouDoTeto, _arqGenDe, _arqJunta, _arqTipoSql, handleStateArquivo, handleStateTrim, _cronEnxugarLeads, _trimBlobData, _readConfig, _writeConfig, _arqConfig, _arqTrazDeVolta, _leadRapidoLe, _estoqueResumeLista, _estoqueResume, _estoqueJaBaixou };
 export function __arqZera() { _arqCache = null; _arqVerGen.clear(); _arqVazioAte = 0; _arqTabelaOk = false; }
 export function __arqEspia() { return { cache: _arqCache, verGen: _arqVerGen }; }
 export function __set(o) { for (const k of Object.keys(o)) { switch (k) { case 'authUser': authUser = o[k]; break; case 'isDirector': isDirector = o[k]; break; default: throw new Error('sem __set pra ' + k); } } }
@@ -59,14 +59,15 @@ async function rmw(e, muda, quem = 'prova') {
   return false
 }
 // o banco por dentro: nenhum pedido em dois lugares, linha no formato, arquivo so com encerrado
-function confere(d1, nome) {
+// (`aberto` = o arquivo pode ter pedido em andamento: secao 9, com `abertos` ligado)
+function confere(d1, nome, aberto) {
   const r = cru(d1)
   const linhas = arqLinhas(d1)
   const gen = A._arqGenDe(r.data)
   let blob; try { blob = JSON.parse(r.data) } catch { t(nome + ': linha e JSON', false); return null }
   const idsBlob = new Set((blob.leads || []).map((l) => String(l.id)))
   const dup = linhas.filter((x) => idsBlob.has(String(x.id))).length
-  const naoTerm = linhas.filter((x) => !TERM.has(JSON.parse(x.json).col)).length
+  const naoTerm = aberto ? 0 : linhas.filter((x) => !TERM.has(JSON.parse(x.json).col)).length
   const canon = gen === 0 ? !('_arq' in blob) : (r.data.startsWith('{"_arq":' + gen + ',') && r.data.endsWith('],"_fim":1}'))
   const okk = dup === 0 && naoTerm === 0 && canon && bytes(r.data) < 2000000 && (gen > 0 || linhas.length === 0)
   if (!okk) t(nome + ': banco coerente', false, { dup, naoTerm, canon, gen, bytes: bytes(r.data), arq: linhas.length })
@@ -266,7 +267,8 @@ console.log('8. OPERACOES AO ACASO CONTRA UM ESTADO DE REFERENCIA (sem arquivo)'
     else if (x < 0.58) { const id = pick(ids), col = pick(COLS); muda = (d) => { const l = d.leads.find((q) => String(q.id) === id); if (l) { l.col = col; l.spg = col.startsWith('Pag') ? 'Pago' : 'Pendente' } }; ops.move++ }
     else if (x < 0.64) { const id = pick(ids); muda = (d) => { d.leads = d.leads.filter((q) => String(q.id) !== id) }; ops.apaga++ }
     else if (x < 0.74) { const k = pick(['notifs', 'gastos', 'fuzz_chave']); muda = (d) => { d[k] = (Array.isArray(d[k]) ? d[k] : []).concat([{ id: 'f' + i }]).slice(-200) }; ops.outra++ }
-    else if (x < 0.86) { await mod._arqCron(e, { dias: 2 + Math.floor(rnd() * 9), lote: 1 + Math.floor(rnd() * 40) }); ops.cron++ }
+    // FUZZ_ABERTOS=1: o cron tambem arquiva pedido em andamento parado (01/12/2026)
+    else if (x < 0.86) { await mod._arqCron(e, { dias: 2 + Math.floor(rnd() * 9), lote: 1 + Math.floor(rnd() * 40), ...(process.env.FUZZ_ABERTOS ? { abertos: 2 + Math.floor(rnd() * 9) } : {}) }); ops.cron++ }
     else if (x < 0.90) { mod.__arqZera(); ops.frio++ }
     else if (x < 0.94) {
       const row = await le(e); const d = JSON.parse(row.data); const id = pick(ids); const l = d.leads.find((q) => String(q.id) === id); if (l) { l.obs = 'NAO PODE GRAVAR'; l.col = pick(COLS) }
@@ -279,7 +281,9 @@ console.log('8. OPERACOES AO ACASO CONTRA UM ESTADO DE REFERENCIA (sem arquivo)'
     }
     else if (x < 0.97) {
       const row = await le(e); const mapa = row.__arq ? [...row.__arq.map.keys()] : []
-      if (mapa.length) { const quais = new Set(mapa.filter(() => rnd() < 0.2).slice(0, 30)); if (quais.size) await e.DB.__arqGrava([row.data, row.version + 1, 1, 'volta', row.version], { voltar: quais }) }
+      // metade das vezes pelo caminho curto (01/12/2026): um pedido volta por instrucao, sem o estado passar pelo Worker
+      if (mapa.length && process.env.FUZZ_ABERTOS && rnd() < 0.5) await mod._arqTrazDeVolta(e, pick(mapa))
+      else if (mapa.length) { const quais = new Set(mapa.filter(() => rnd() < 0.2).slice(0, 30)); if (quais.size) await e.DB.__arqGrava([row.data, row.version + 1, 1, 'volta', row.version], { voltar: quais }) }
       ops.volta++
     }
     else {
@@ -299,11 +303,117 @@ console.log('8. OPERACOES AO ACASO CONTRA UM ESTADO DE REFERENCIA (sem arquivo)'
     if (dif) divergiu = 'pedidos divergem na op ' + i + ': ' + dif
     else if (d.leads.length !== ref.leads.length) divergiu = 'pedido em dobro na op ' + i
     else if (resto(d) !== resto(ref)) divergiu = 'resto do estado diverge na op ' + i
-    else { const r = cru(f); const linhas = arqLinhas(f); const b = JSON.parse(r.data); const sb = new Set(b.leads.map((l) => String(l.id))); if (linhas.some((q) => sb.has(String(q.id)))) divergiu = 'pedido nos dois lugares na op ' + i; else if (linhas.some((q) => !TERM.has(JSON.parse(q.json).col))) divergiu = 'pedido aberto no arquivo na op ' + i }
+    else { const r = cru(f); const linhas = arqLinhas(f); const b = JSON.parse(r.data); const sb = new Set(b.leads.map((l) => String(l.id))); if (linhas.some((q) => sb.has(String(q.id)))) divergiu = 'pedido nos dois lugares na op ' + i; else if (!process.env.FUZZ_ABERTOS && linhas.some((q) => !TERM.has(JSON.parse(q.json).col))) divergiu = 'pedido aberto no arquivo na op ' + i }
   }
-  const fim = confere(f, 'fuzz')
+  const fim = confere(f, 'fuzz', !!process.env.FUZZ_ABERTOS)
   t(N + ' operacoes (' + Object.entries(ops).map(([k, v]) => k + ' ' + v).join(', ') + '): leitura sempre igual a referencia', divergiu === '', divergiu)
   if (fim) console.log('     no fim: ' + ref.leads.length + ' pedidos (' + fim.nBlob + ' na linha, ' + fim.nArq + ' no arquivo), geracao ' + fim.gen + ', linha ' + fim.bytes + ' bytes')
+}
+
+console.log('9. PEDIDO EM ANDAMENTO PARADO TAMBEM VAI PRO ARQUIVO (01/12/2026)')
+{
+  const f = banco(); const fa = env(A, f), fb = env(B, f)
+  A.__arqZera(); B.__arqZera()
+  const ids9 = () => arqLinhas(f).map((x) => String(x.id))
+  const leitura = async (e) => porId(JSON.parse((await le(e)).data).leads)
+  t('config: `abertos` vem do app_config; 0, ausente ou lixo = desligado; minimo 2', A._arqConfig('{"abertos":3}').abertos === 3 && A._arqConfig('{}').abertos === 0 && A._arqConfig('{"abertos":"x"}').abertos === 0 && A._arqConfig('{"abertos":1}').abertos === 2 && A._arqConfig('{"abertos":0}').abertos === 0 && A._arqConfig('{"on":1,"dias":3,"lote":25}').abertos === 0)
+  let voltas = 0
+  while (voltas++ < 80) { const x = await A._arqCron(fa, { dias: 3, lote: 60 }); if (!x.n) break }
+  t('sem `abertos`, o cron continua arquivando so encerrado (o de antes)', arqLinhas(f).length > 0 && arqLinhas(f).every((x) => TERM.has(JSON.parse(x.json).col)))
+  const bytesSoEnc = bytes(cru(f).data)
+  voltas = 0; let nAb = 0
+  while (voltas++ < 80) { const x = await (voltas % 2 ? B : A)._arqCron(voltas % 2 ? fb : fa, { dias: 3, lote: 60, abertos: 3 }); if (!x.n) break; nAb += x.n }
+  const esperadoAb = origObj.leads.filter((l) => !TERM.has(l.col) && A._arqUltimoMov(l, AGORA) > 0 && A._arqUltimoMov(l, AGORA) <= AGORA - 3 * 86400000).length
+  const c9 = confere(f, 'abertos drenado', true)
+  t('com `abertos: 3`: ' + nAb + ' pedidos em andamento parados ha 3+ dias foram pro arquivo (esperado ' + esperadoAb + ')', nAb === esperadoAb && esperadoAb > 0, { nAb, esperadoAb })
+  const arqAb = arqLinhas(f).map((x) => JSON.parse(x.json)).filter((l) => !TERM.has(l.col))
+  t('  ...nenhum em andamento mexido ha menos de 3 dias foi junto', arqAb.length === nAb && arqAb.every((l) => A._arqUltimoMov(l, AGORA) <= AGORA - 3 * 86400000))
+  console.log('     linha: ' + bytesSoEnc + ' bytes (so encerrado no arquivo) -> ' + c9.bytes + ' com os em andamento parados (' + (c9.bytes / 20000).toFixed(1) + '% de 2 MB)')
+  const d9 = JSON.parse((await le(fb)).data)
+  t('leitura: mesmos pedidos e mesmo resto, igual nos dois isolates', mesmoConjunto(porId(d9.leads), porId(origObj.leads)) === '' && resto(d9) === resto(origObj) && (await le(fa)).data === (await le(fb)).data)
+  const idsAb = arqAb.map((l) => String(l.id))
+
+  const ida = idsAb[0]
+  await rmw(fa, (d) => { const l = d.leads.find((x) => String(x.id) === ida); l.comments = [{ time: new Date().toISOString(), who: 'cob', tx: 'liguei' }].concat(l.comments || []) })
+  t('comentario em pedido em andamento arquivado: volta pra linha', !ids9().includes(ida) && JSON.parse(cru(f).data).leads.some((l) => String(l.id) === ida))
+  t('  ...e o cron nao devolve pro arquivo (mexido agora)', (await A._arqCron(fa, { dias: 3, lote: 60, abertos: 3 })).n === 0 && !ids9().includes(ida))
+  const idb = idsAb[1]
+  await rmw(fb, (d) => { d.leads.find((x) => String(x.id) === idb).agend_avisado = 'x' })
+  const voltouB = !ids9().includes(idb)
+  const r9 = await A._arqCron(fa, { dias: 3, lote: 60, abertos: 3 })
+  const lb = arqLinhas(f).find((x) => String(x.id) === idb)
+  t('mudanca sem movimento: volta pra linha e o cron devolve pro arquivo na batida seguinte, com a mudanca', voltouB && r9.n === 1 && !!lb && JSON.parse(lb.json).agend_avisado === 'x', { voltouB, r9 })
+  const idc = idsAb[2]
+  await rmw(fa, (d) => { const l = d.leads.find((x) => String(x.id) === idc); l.hist = (l.hist || []).concat([{ from: l.col, to: 'Pagos', who: 'kanban:cob', time: new Date().toISOString() }]); l.col = 'Pagos'; l.spg = 'Pago' })
+  const lc = arqLinhas(f).find((x) => String(x.id) === idc)
+  t('em andamento arquivado que vira Pagos: fica no arquivo, ja como Pagos', !!lc && JSON.parse(lc.json).col === 'Pagos')
+  confere(f, 'apos gravacoes comuns com abertos', true)
+
+  const idd = idsAb[3]
+  const jsD = arqLinhas(f).find((x) => String(x.id) === idd).json
+  const antesLeit = await leitura(fb)
+  const antesD = cru(f), genD = A._arqGenDe(antesD.data)
+  const trouxe = await A._arqTrazDeVolta(fa, idd, 'prova')
+  const depD = cru(f); const blobD = JSON.parse(depD.data)
+  t('_arqTrazDeVolta: tira do arquivo e poe no fim da linha, geracao +1, versao +1', trouxe === true && !ids9().includes(idd) && String(blobD.leads[blobD.leads.length - 1].id) === idd && A._arqGenDe(depD.data) === genD + 1 && depD.version === antesD.version + 1 && depD.updated_by === 'prova', { trouxe, gen: A._arqGenDe(depD.data), genD })
+  t('  ...a linha segue no formato canonico (comeca com _arq, termina com _fim)', depD.data.startsWith('{"_arq":' + (genD + 1) + ',') && depD.data.endsWith('],"_fim":1}'))
+  t('  ...o pedido na linha e o mesmo que estava no arquivo', JSON.stringify(blobD.leads[blobD.leads.length - 1]) === JSON.stringify(JSON.parse(jsD)))
+  t('  ...e a leitura nao muda nada, nos dois isolates (cache velho rele pela geracao)', mesmoConjunto(await leitura(fb), antesLeit) === '' && mesmoConjunto(await leitura(fa), antesLeit) === '')
+  const fotoD = cru(f).data
+  t('  ...chamar de novo, ou com pedido que nao esta no arquivo: false e nada muda', (await A._arqTrazDeVolta(fa, idd)) === false && (await A._arqTrazDeVolta(fa, 'nao-existe')) === false && cru(f).data === fotoD)
+  confere(f, 'apos trazer de volta', true)
+
+  const ide = idsAb[4]
+  const velha = await le(fb)
+  t('  ...quem leu ANTES e grava DEPOIS perde a trava (0 linhas), e ao reler grava sem duplicar', (await A._arqTrazDeVolta(fa, ide)) === true
+    && (await fb.DB.prepare(UPD).bind(velha.data, velha.version + 1, 1, 'velha', velha.version).run()).meta.changes === 0
+    && (await rmw(fb, (d) => { d.leads.find((x) => String(x.id) === ide).obs = 'depois' }))
+    && JSON.parse(cru(f).data).leads.filter((l) => String(l.id) === ide).length === 1 && !ids9().includes(ide)
+    && JSON.parse((await le(fa)).data).leads.filter((l) => String(l.id) === ide).length === 1)
+
+  const idf = idsAb[5]
+  const antesF = await leitura(fa)
+  const lido = await A._leadRapidoLe(fa, idf, { id: 'dir', user_id: 'dir', role: 'diretor' })
+  t('_leadRapidoLe (salvar/arrastar) com pedido no arquivo: traz pra linha e devolve o pedido', !!lido && String(lido.data.leads[0].id) === idf && !ids9().includes(idf) && JSON.parse(cru(f).data).leads[lido.idx] && String(JSON.parse(cru(f).data).leads[lido.idx].id) === idf, lido && { idx: lido.idx })
+  t('  ...e a leitura continua igual', mesmoConjunto(await leitura(fb), antesF) === '')
+  t('_leadRapidoLe com pedido que nao existe: null, sem mexer', (await A._leadRapidoLe(fa, 'nao-existe', { id: 'dir', role: 'diretor' })) === null)
+  confere(f, 'fim da secao 9', true)
+}
+
+console.log('10. ESTOQUE: SAIDA VELHA VIRA UMA LINHA POR MES (01/12/2026)')
+{
+  const movs = origObj.estoque_movs || []
+  const fotoMovs = JSON.stringify(movs)
+  const corte = AGORA - 35 * 86400000
+  const soma = (L) => { const t2 = {}; for (const m of L) t2[m.tipo] = (t2[m.tipo] || 0) + (Number(m.qtd) || 0); return JSON.stringify(Object.keys(t2).sort().map((k) => k + ':' + t2[k])) }
+  const consumo = (L) => L.filter((m) => m.tipo === 'saida_pedido' && Number(m.ts) >= AGORA - 30 * 86400000).reduce((a, m) => a + (Number(m.qtd) || 0), 0)
+  const { movs: res, velhos } = A._estoqueResumeLista(movs, corte)
+  const nVelhos = movs.filter((m) => m.tipo === 'saida_pedido' && !m.ref && Number(m.ts) < corte).length
+  t('resume ' + velhos.length + ' saidas com mais de 35 dias (esperado ' + nVelhos + '): ' + movs.length + ' -> ' + res.length + ' movimentos, ' + Buffer.byteLength(fotoMovs) + ' -> ' + Buffer.byteLength(JSON.stringify(res)) + ' bytes', velhos.length === nVelhos && nVelhos > 0 && res.length < movs.length)
+  t('  ...a soma por tipo (o saldo) e a mesma, frasco por frasco', soma(res) === soma(movs))
+  t('  ...a lista de entrada nao foi mexida', JSON.stringify(movs) === fotoMovs)
+  const resumos = res.filter((m) => m.resumo)
+  t('  ...um resumo por mes e afiliado, cobrindo cada pedido resumido', new Set(resumos.map((m) => m.id)).size === resumos.length && resumos.reduce((a, m) => a + m.resumo.n, 0) === velhos.length
+    && resumos.reduce((a, m) => a + m.resumo.pedidos.length, 0) === velhos.filter((m) => m.order_id).length && resumos.every((m) => !('order_id' in m) && m.tipo === 'saida_pedido' && m.qtd > 0 && /^Resumo de [a-zç]+\/\d{4}: \d+ pedidos? despachados?$/.test(m.motivo)))
+  t('  ...nada de 35 dias pra ca mudou, e o consumo de 30 dias da tela e o mesmo', JSON.stringify(res.filter((m) => !m.resumo)) === JSON.stringify(movs.filter((m) => !velhos.includes(m))) && consumo(res) === consumo(movs))
+  t('  ...rodar de novo nao acha nada', A._estoqueResumeLista(res, corte).velhos.length === 0)
+  const r2 = A._estoqueResumeLista(res, corte + 10 * 86400000)
+  const r2res = r2.movs.filter((m) => m.resumo)
+  t('  ...dez dias depois: os novos velhos entram no resumo do mes (sem resumo repetido) e a soma segue igual', r2.velhos.length > 0 && soma(r2.movs) === soma(movs) && new Set(r2res.map((m) => m.id)).size === r2res.length && r2res.reduce((a, m) => a + m.resumo.n, 0) === velhos.length + r2.velhos.length && JSON.stringify(res) === JSON.stringify(A._estoqueResumeLista(movs, corte).movs))
+  const v0 = velhos.find((m) => m.order_id && m.lead_id) || velhos[0]
+  t('baixa do despacho: pedido que esta num resumo conta como ja baixado, pelo pedido e pelo lead', A._estoqueJaBaixou(res, v0.order_id, '') && A._estoqueJaBaixou(res, 'PL-OUTRO', v0.lead_id))
+  t('  ...pedido novo nao conta; order_id vazio nao casa com resumo', !A._estoqueJaBaixou(res, 'PL-NAOEXISTE', '999') && !A._estoqueJaBaixou(resumos, '', ''))
+  t('  ...e o detalhado de antes continua valendo como sempre', A._estoqueJaBaixou(movs, v0.order_id, '') && !A._estoqueJaBaixou(movs, 'PL-NAOEXISTE', ''))
+  const f = banco(ORIG); const fe = env(A, f)
+  f.__db.exec('CREATE TABLE IF NOT EXISTS app_config (key TEXT PRIMARY KEY, value TEXT, updated_at INTEGER)')   // o _ensureConfigTable ja marcou "feito" noutro banco deste processo
+  const r = await A._estoqueResume(fe, true)
+  const st = JSON.parse((await le(fe)).data)
+  const det = f.__db.prepare('SELECT COUNT(*) n FROM estoque_movs_arquivo').get().n
+  t('_estoqueResume no banco: detalhe na tabela, resumo na linha, saldo igual', r.ok && r.n === velhos.length && det === velhos.length && st.estoque_movs.length === res.length && soma(st.estoque_movs) === soma(movs), r)
+  t('  ...o resto do estado nao mudou', resto({ ...st, estoque_movs: 0 }) === resto({ ...origObj, estoque_movs: 0 }) && mesmoConjunto(porId(st.leads), porId(origObj.leads)) === '')
+  t('  ...segunda vez (forcada): nada a fazer; sem forcar, espera as 12 horas', (await A._estoqueResume(fe, true)).n === 0 && (await A._estoqueResume(fe)).cedo === true)
+  const um = f.__db.prepare('SELECT json FROM estoque_movs_arquivo LIMIT 1').get()
+  t('  ...o detalhe guardado e o movimento inteiro', !!um && velhos.some((m) => JSON.stringify(m) === um.json))
 }
 
 console.log(`\n${ok} ok, ${falha} falha(s)`)
