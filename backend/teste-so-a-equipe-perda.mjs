@@ -64,6 +64,8 @@ const C = new Function([
   pega('var _cobTs = ', '};\n'),
   pega('var _COB_AUTO_SHIP = {', '};'),
   pega('var _COB_PERDA_IDS = ', ';\n'),
+  pega('var _HIST_DA_PLATAFORMA = ', ';\n'),
+  pega('var _histDeGente = ', ';\n'),
   pega('function _cobAutoEntrou(', '\n}\n'),
 ].join('\n') + '\nreturn { _cobAutoEntrou };')();
 
@@ -101,7 +103,8 @@ const e1 = ent({ hist: hE }, 'Entregues');
 vale('voltar de Roubos pra Cobranca NAO e entregue agora (nada de "seu pedido chegou")', Math.abs(e1 - ms(20)) < 120000, new Date(e1).toISOString());
 const hR = [{ from: 'Cobrança', to: 'Requer Atenção', who: 'bry', time: iso(12) }, { from: 'Requer Atenção', to: 'Roubos', who: 'five', time: iso(9) }, { from: 'Roubos', to: 'Requer Atenção', who: 'regra', time: iso(0) }];
 const e2 = ent({ hist: hR }, 'Requer Atenção');
-vale('voltar de Roubos pra Requer Atencao NAO e "o entregador nao achou ninguem"', Math.abs(e2 - ms(12)) < 120000, new Date(e2).toISOString());
+// o 'bry' (cobrador) que pos em Requer Atencao tambem nao e a transportadora (03/12/2026, _histDeGente)
+vale('voltar de Roubos pra Requer Atencao NAO e "o entregador nao achou ninguem"', e2 === 0, String(e2));
 const e3 = ent({ hist: [{ from: 'Rota de Entrega', to: 'Cobrança', who: 'five', time: iso(0) }] }, 'Entregues');
 vale('entrega de verdade continua contando', Math.abs(e3 - Date.now()) < 120000);
 

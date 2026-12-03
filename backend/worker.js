@@ -3457,14 +3457,57 @@ const _COL_CANON = {
   'Roubo': 'Roubos',
 };
 const _colCanon = (c) => _COL_CANON[String(c || '')] || String(c || '');
-// Pra onde o COBRADOR pode levar um pedido (03/11/2026, ver handleUpdateLead): Pagos e as perdas.
-// REQUER ATENCAO TAMBEM (12/11/2026, pedido do Bruno): o Bryan queria tirar da fila o pedido em que o
-// lead nao responde e nao conseguia arrastar. Nao e etapa de entrega que a plataforma decide, e o
-// desvio de "precisa de alguem olhar"; a proxima atualizacao NOVA da PayLog/Five passa por cima, como
-// em qualquer arrasto (col_plat).
-const _COB_PODE_IR = new Set(['Pago', 'Requer Atenção', 'Frustrados', 'Roubos', 'Devolvido', 'Retornado', 'Cancelado']);
-// Saindo de Pagos o cobrador so vai pra perda (como a dash): Pagos e dinheiro que entrou.
-const _COB_SAI_DE_PAGO = new Set(['Frustrados', 'Roubos', 'Devolvido', 'Retornado', 'Cancelado']);
+// ══ O COBRADOR LEVA O PEDIDO DE QUALQUER ETAPA PRA QUALQUER ETAPA (03/12/2026, pedido do Bruno) ══
+//
+// "Gostaria que os cobradores pudessem mover os leads de qualquer etapa para qualquer etapa (...) quando
+// o lead se torna pago, caso ele mova para outro lugar, eu seja notificado e apareca na tela um pop-up
+// dele falando que vai ser notificado ali a direcao. O mesmo vale para pedidos roubados (...) para a gente
+// tambem ter uma seguranca. Principalmente o Heynan, meu socio, que cuida mais dessa parte."
+// Antes (03/11 e 12/11) ele so ia pra Pagos, Requer Atencao e perda. Agora nao ha destino proibido; a
+// seguranca e o AVISO: sair de Pagos ou de Roubos chama _avisaSaidaDeEtapa (sino, celular e, pra quem da
+// direcao nao tem o aviso no celular, WhatsApp pelo bot). O aviso sai daqui, e nao da tela, entao vale pra
+// dash, pro app do celular e pro SellWave Web de qualquer versao. O pop-up e da tela (a dash em
+// saidaAvisada, lib/crm-leads.js; o app em saidaAvisada, cob-comum.js): mudou aqui, muda nos dois.
+// A plataforma continua passando por cima das etapas de ENTREGA quando chega evento novo (col_plat).
+// O que segue barrado: pedido cadastrado a mao que ninguem aceitou. Ele mora nas Aceitacoes (que so
+// mostra "A Enviar"); levado pra "Enviado" sumiria de la sem nunca ter saido.
+const _COB_SEM_ACEITE = new Set(['Pago', 'Requer Atenção', 'Frustrados', 'Roubos', 'Devolvido', 'Retornado', 'Cancelado']);
+const _COLS_DO_QUADRO = new Set(['A Enviar', 'Preparando', 'Enviado', 'Rota de Entrega', 'Cobrança', 'Retirada', 'Requer Atenção', 'Pago', 'Frustrados', 'Roubos', 'Devolvido', 'Retornado', 'Cancelado']);
+const _COLS_PERDA_CANON = new Set(['Frustrados', 'Roubos', 'Devolvido', 'Retornado', 'Cancelado']);
+// De onde o pedido saiu, quando e saida que a direcao precisa saber: 'Pagos', 'Roubos' ou ''. `antes` e
+// `depois` = { col, spg }. Deixar de ser pago sem mudar de coluna (o "desfazer" num pedido pago que ainda
+// esta a caminho) conta como sair de Pagos.
+function _saidaAvisada(antes, depois) {
+  const de = _colCanon(antes && antes.col), para = _colCanon(depois && depois.col);
+  if (de === 'Pago' && para !== 'Pago') return 'Pagos';
+  if (de === 'Roubos' && para !== 'Roubos') return 'Roubos';
+  if (String((antes && antes.spg) || '') === 'Pago' && String((depois && depois.spg) || '') !== 'Pago') return 'Pagos';
+  return '';
+}
+// SAIU DE PAGOS PRO CAMINHO = NAO ESTA PAGO (03/12/2026). Pagos e dinheiro que entrou; se o card vai pra
+// Cobranca (ou qualquer etapa antes dela), o pagamento foi marcado por engano e o pedido volta a dever,
+// senao ele ficaria na fila do cobrador contando como receita e como comissao. Vale o que o "desfazer" da
+// ficha ja fazia (spg Pendente) mais a ficha de parcelas: se a soma delas cobre o valor, a ULTIMA anotada
+// por gente sai (foi ela que fechou a conta) e o pedido fica com o que sobrou. Parcela que a Payt
+// confirmou nao se apaga na mao. Devolve null quando nao da pra desfazer (so ha parcela da Payt) ou a
+// frase pro historico.
+function _reabrePagamento(lead) {
+  const lista = Array.isArray(lead.pagamentos) ? lead.pagamentos.slice() : [];
+  const alvo = _cobValorCobrar(lead);
+  const soma = (l) => l.reduce((t, p) => t + _cobNum(p && p.valor), 0);
+  let saiu = 0;
+  if (_reenvioSemCobranca(lead)) return '';   // reenvio de quem ja pagou: nao ha o que cobrar, segue Pago
+  while (soma(lista) > 0 && soma(lista) + 0.005 >= alvo) {
+    let i = -1;
+    for (let k = lista.length - 1; k >= 0; k--) if (lista[k] && !lista[k].payt && _cobNum(lista[k].valor) > 0) { i = k; break; }
+    if (i < 0) return null;
+    saiu += _cobNum(lista[i].valor);
+    lista.splice(i, 1);
+  }
+  if (saiu > 0) lead.pagamentos = lista;
+  lead.spg = soma(lista) > 0.005 ? 'Parcial' : 'Pendente';
+  return 'pagamento desfeito' + (saiu > 0 ? ': saiu da ficha a parcela de R$ ' + saiu.toFixed(2).replace('.', ',') : '');
+}
 // ══ A DECISAO DA EQUIPE E A ULTIMA PALAVRA (17/10/2026, regra do Bruno) ══════════════════════════
 //
 // "Se a gente marcou como pago e a plataforma esta falando que esse pedido foi furtado, a resposta que
@@ -8392,7 +8435,68 @@ async function _leadMoveRapido(env, u, leadId, col) {
   }
   return null;   // 3 recusas seguidas: o caminho longo de hoje resolve
 }
-async function handleUpdateLead(req, env, leadId) {
+// A DIRECAO FICA SABENDO (03/12/2026, ver _saidaAvisada). Tres caminhos, do mais calmo pro mais direto:
+//  1) o SINO da dash (data.notifs, pra 'diretor'): todo mundo da direcao ve, e fica guardado;
+//  2) o AVISO NO CELULAR de quem instalou o app;
+//  3) quem da direcao nao tem nenhum aparelho recebendo (o Heynan, em 03/12) recebe no WHATSAPP, no
+//     privado, pela fila do bot do PC. Sem isto o aviso dele esperaria ele abrir a dash.
+// Pedido de afiliado avisa o dono daquele mundo, nunca a casa. Nunca derruba a gravacao: o pedido ja mudou.
+const _ETAPA_LBL = { 'Cobrança': 'Cobrança', 'Enviado': 'Enviado', 'Rota de Entrega': 'Saiu para Entrega', 'Retirada': 'Retirar nos Correios', 'A Enviar': 'A enviar', 'Pago': 'Pagos' };
+const _etapaLbl = (c) => _ETAPA_LBL[_colCanon(c)] || _colCanon(c) || 'sem etapa';
+async function _avisaSaidaDeEtapa(env, u, lead, saiu, deCol) {
+  try {
+    const quem = String((u && u.name) || 'O cobrador').trim().split(/\s+/).slice(0, 2).join(' ');
+    const cliente = String(lead.nome || 'Cliente').trim().slice(0, 60);
+    const valor = _cobValorCobrar(lead);
+    const titulo = quem + ' tirou um pedido de ' + saiu;
+    const para = _etapaLbl(lead.col);
+    const corpo = cliente + (valor > 0 ? ' · ' + _wpBRL(valor) : '') + ' · ' + (_colCanon(deCol) === _colCanon(lead.col) ? 'continua em ' + para + ', sem o pagamento' : 'agora em ' + para);
+    const afl = String(lead.afl || '');
+    let destino = 'diretor', alvos = [];
+    if (afl) {
+      const dono = await _donoDoMundo(env, afl);
+      if (!dono) return;
+      destino = dono; alvos = [{ id: dono, nome: '' }];
+    } else {
+      const r = await env.DB.prepare("SELECT id, name, role FROM users WHERE COALESCE(archived,0)=0 AND (afiliado_id IS NULL OR afiliado_id='')").all().catch(() => null);
+      alvos = ((r && r.results) || []).filter((x) => isDirector(x)).map((x) => ({ id: String(x.id), nome: String(x.name || '') }));
+    }
+    const link = afl ? '/afiliados/kanban' : '/apps/projects/kanban?pedido=' + encodeURIComponent(String(lead.id));
+    // 1) o sino. So a chave `notifs` (ver _estadoLe): a gravacao de outro pedido no meio nao derruba.
+    let gravou = false;
+    for (let t = 0; t < 8 && !gravou; t++) {
+      const lido = await _estadoLe(env, ['notifs']);
+      if (!lido) break;
+      const ns = Array.isArray(lido.data.notifs) ? lido.data.notifs : [];
+      const nid = ns.reduce((m, n) => Math.max(m, Number(n && n.id) || 0), 0) + 1;
+      const novo = { id: nid, type: 'etapa', title: titulo, description: corpo, to: destino, from_id: String(u.id), unread: true, ts: Math.floor(Date.now() / 1000), ref: 'lead:' + String(lead.id), link };
+      gravou = !!(await _estadoGrava(env, lido, { notifs: [novo, ...ns].slice(0, 200) }, 'aviso-etapa:' + String(u.id)));
+      if (!gravou) await _casEspera(t);
+    }
+    if (!gravou) console.error('[aviso etapa] nao entrou no sino: ' + titulo + ' lead ' + lead.id);
+    // 2) o celular; 3) o WhatsApp de quem nao recebeu no celular
+    const semCelular = [];
+    const tag = 'etapa' + _wpTopico(String(lead.id) + ':' + Date.now());
+    let push = false;
+    try { await _ensurePushTables(env); push = !!(await _wpChaves(env)); } catch (_) { push = false; }
+    for (const a of alvos) {
+      let n = 0;
+      if (push) { try { n = await _wpParaPessoa(env, a.id, { title: titulo, body: corpo, tag, icon: '/icons/venda-192.png?v=2', url: link, aviso: true }, tag); } catch (_) { n = 0; } }
+      if (!n) semCelular.push(a);
+    }
+    if (semCelular.length && !afl) {
+      const cfg = await _botCfgLer(env);
+      for (const a of semCelular) {
+        const p = ((cfg && cfg.pessoas) || []).find((x) => x && String(x.id) === a.id);
+        const dig = String((p && p.fone) || '').replace(/\D/g, '');
+        const jid = p && /@(lid|s\.whatsapp\.net)$/.test(String(p.jid || '')) ? String(p.jid) : (dig.length >= 12 ? dig + '@s.whatsapp.net' : '');
+        if (!jid) { console.error('[aviso etapa] sem celular e sem WhatsApp cadastrado: ' + a.id); continue; }
+        await _botOutboxPor(env, { id: jid, nome: (a.nome || a.id) + ' (privado)' }, '*' + titulo + '*\n' + corpo + '\nhttps://sellwave.com.br' + link, 'etapa_aviso');
+      }
+    }
+  } catch (e) { console.error('[aviso etapa] falhou: ' + String((e && e.stack) || e)); }
+}
+async function handleUpdateLead(req, env, leadId, ctx) {
   const u = await authUser(req, env);
   if (!u) return err('Não autenticado', 401);
   const dir = isDirector(u);
@@ -8459,6 +8563,7 @@ async function handleUpdateLead(req, env, leadId) {
     if (!lead) return err('Lead não encontrado', 404);
     const fromCol = lead.col;
     let _marcaVenda = false;   // trocou de coluna NESTA tentativa: a marca de venda cancelada sai so depois de gravar (ver abaixo)
+    const _antesEtapa = { col: String(lead.col || ''), spg: String(lead.spg || '') };   // pra _saidaAvisada, depois de gravar
     const _cobAntes = JSON.stringify([lead.agend || '', lead.spg || '', lead.col || '', lead.valor_neg == null ? '' : lead.valor_neg, (lead.pagamentos || []).length]);
     // Estado de pagamento ANTES do patch: se ESTE patch marca o pedido como Pago, o retorno de
     // cobranca (agend) e limpo junto (pedido do Bruno, 11/09/2026). Nao mexe se o proprio patch ja
@@ -8551,15 +8656,13 @@ async function handleUpdateLead(req, env, leadId) {
     nega(dir, 'at', 'com_pct', 'cob');
     nega(_podeVl, 'vl');
     nega(canManage, 'spg', 'col');
-    // O COBRADOR SO LEVA O PEDIDO PRA PAGOS, REQUER ATENCAO (12/11) OU PERDA (03/11/2026, pedido do Bruno: "que as duas
-    // ferramentas estejam sincronizadas"). As etapas de entrega (A enviar, Preparando, Enviado, Saiu
-    // pra entrega, Retirada, Cobranca) quem move e a Five/PayLog; cobrador arrastando ali so desmancha
-    // o que a plataforma disse. A trava e AQUI, pra dash, o app de celular e o SellWave Web valerem
-    // igual: as telas so escondem o que este `if` recusa. Mesma coluna (com apelido) nao e mudanca.
-    if (!dir && String(u.role || '').toLowerCase() === 'cobrador' && 'col' in patch && patch.col && !negados.includes('col')
-      && _colCanon(patch.col) !== _colCanon(fromCol) && (!_COB_PODE_IR.has(_colCanon(patch.col))
-        // DE PAGOS, SO PRA PERDA (igual a dash, podeSairDePagos): Requer Atencao nao tira venda da receita.
-        || (_colCanon(fromCol) === 'Pago' && !_COB_SAI_DE_PAGO.has(_colCanon(patch.col))))) negados.push('col');
+    // O COBRADOR LEVA PRA QUALQUER ETAPA (03/12/2026, ver _COB_SEM_ACEITE, la em cima). So o pedido
+    // cadastrado a mao e ainda nao aceito fica preso no que ja podia. Etapa que nao existe no quadro
+    // tambem nao passa: o card sumiria. Mesma coluna (com apelido) nao e mudanca.
+    const _souCobrador = !dir && String(u.role || '').toLowerCase() === 'cobrador';
+    if (_souCobrador && 'col' in patch && patch.col && !negados.includes('col') && _colCanon(patch.col) !== _colCanon(fromCol)
+      && (!_COLS_DO_QUADRO.has(_colCanon(patch.col))
+        || (String(lead.orig || '') === 'Manual' && !lead.aceito && !lead.five_id && _colCanon(fromCol) === 'A Enviar' && !_COB_SEM_ACEITE.has(_colCanon(patch.col))))) negados.push('col');
     // AGENDAR RETORNO E ATENDIMENTO, NAO E DINHEIRO NEM ETAPA (10/09/2026).
     //
     // Estava na mesma trava do `spg` e do `col`, ou seja so diretor e cobrador. Resultado: o
@@ -8729,6 +8832,15 @@ async function handleUpdateLead(req, env, leadId) {
           _congelaColPlat(lead, fromCol);   // mesma regra do arrasto (ver handleMoveLead)
         }
         lead.col = patch.col;
+        // Saiu de Pagos pra uma etapa do caminho: volta a dever (ver _reabrePagamento). Quem manda o pago
+        // parcial junto (a volta pro "Pagamento parcial") ja diz como fica.
+        if (_colCanon(fromCol) === 'Pago' && _colCanon(patch.col) !== 'Pago' && !_COLS_PERDA_CANON.has(_colCanon(patch.col))
+          && !patch.pagamento_add && !Array.isArray(patch.pagamentos)) {
+          const _nota = _reabrePagamento(lead);
+          if (_nota == null) return json({ ok: false, error: 'A Payt confirmou o pagamento deste pedido. Ele fica em Pagos.' }, 409);
+          const _h = lead.hist[lead.hist.length - 1];
+          if (_nota && _h && !_h.note) _h.note = _nota;
+        }
         _marcaVenda = true;   // idem ao arrasto: cancelou, a venda sai da contagem (gravado abaixo, so se o UPDATE pegar)
       }
     }
@@ -8825,6 +8937,13 @@ async function handleUpdateLead(req, env, leadId) {
       // A MARCA DE VENDA CANCELADA SO DEPOIS DE GRAVAR (05/11/2026, revisao): rodava dentro do laco,
       // antes do UPDATE, e um 409 "nada mudou" deixava a venda do telefone marcada cancelada.
       if (_marcaVenda) await _waSalesMarcaCancelada(env, lead, leads);
+      // COBRADOR TIROU DE PAGOS OU DE ROUBOS (03/12/2026): a direcao fica sabendo. So depois de gravar, e
+      // uma vez por gravacao. Vai no fundo (waitUntil) pra nao segurar a tela dele.
+      const _saiu = _souCobrador ? _saidaAvisada(_antesEtapa, lead) : '';
+      if (_saiu) {
+        const _av = _avisaSaidaDeEtapa(env, u, lead, _saiu, _antesEtapa.col);
+        if (ctx && ctx.waitUntil) ctx.waitUntil(_av); else await _av;
+      }
       // QUANTOS COMENTARIOS O PEDIDO FICOU TENDO (30/10/2026). O caminho curto ja devolvia isto e
       // este nao - e este e justamente o caminho do pedido que mora no arquivo de leads. A tela
       // compara com a lista que ela tem na mao e, se divergir, pergunta a lista ao servidor em vez
@@ -8837,6 +8956,7 @@ async function handleUpdateLead(req, env, leadId) {
         ok: true,
         version: newVer,
         ...(negados.length ? { negados } : {}),
+        ...(_saiu ? { avisada: true } : {}),   // a direcao foi avisada desta mudanca
         ...(_mexeuComent ? { comentarios: _nComent } : {}),
         // A PROVA DA PARCELA (05/11/2026): quantas parcelas o pedido ficou tendo. Servidor que nao
         // conhece pagamento_add responde ok sem isto, e a ficha do app sabe que NAO registrou.
@@ -19153,9 +19273,17 @@ const _COB_AUTO_SHIP = { 'Entregues': 'DELIVERED', 'Retirar nos Correios': 'READ
 // foi entregue agora: sem isto o cliente recebia "seu pedido foi entregue" ou "o entregador nao achou
 // ninguem" semanas depois da entrega.
 const _COB_PERDA_IDS = new Set(_COB_PERDA.map((c) => c.id));
+// QUEM MUDOU A ETAPA FOI GENTE (03/12/2026). As mensagens contam o que a TRANSPORTADORA fez ("saiu pra
+// entrega", "foi entregue", "o entregador nao achou ninguem"). Card que uma pessoa arrastou nao e nada
+// disso: desde hoje o cobrador leva pra qualquer etapa, e ja antes o arrasto dele pra Requer Atencao (o
+// cliente que nao responde) mandava "o entregador nao achou ninguem" uma hora depois. Entrada feita por
+// pessoa nao conta; vale a da plataforma, ou a hora do ultimo evento dela.
+const _HIST_DA_PLATAFORMA = new Set(['', 'five', 'paylog', 'payt', 'sistema', 'regra']);
+const _histDeGente = (h) => !_HIST_DA_PLATAFORMA.has(String((h && h.who) || '').toLowerCase());
 function _cobAutoEntrou(l, colId, ignora) {
   let t0 = 0;
   for (const h of (Array.isArray(l && l.hist) ? l.hist : [])) {
+    if (_histDeGente(h)) continue;
     const para = _cobColId(h && h.to), de = _cobColId(h && h.from);
     if (para !== colId || de === colId || (ignora && de === ignora) || _COB_PERDA_IDS.has(de)) continue;
     const t = _cobTs(h && h.time);
@@ -40705,9 +40833,21 @@ async function _cobAceitos(env, cobsJa) {
 //   fixo     = todos os novos pra `alvo`
 //   vendedor = `porVend[vendedor]`; vendedor sem cobrador escolhido vai pro `alvo`, ou divide igual
 //   igual    = um pra cada: quem recebeu MENOS pedidos desde que a regra foi salva (`desde`)
+//   partes   = por porcentagem, `partes` = { cobId: 70, outro: 30 } (03/12/2026, ver abaixo)
 // So decide pedido NOVO (sem dono). O que ja tem cobrador fica com ele.
+//
+// QUEM RECEBE E QUANTO (03/12/2026). Pedido do Bruno com tres cobradores na casa: "consigo mandar para
+// todos, para um, mas queria mandar apenas para dois (...) caso um esteja de fora da operacao (...) quero
+// tambem a opcao de porcentagem: 70% dos leads pro Vinicius". `quem` = os cobradores que estao recebendo
+// (vazio = todos) e vale pra qualquer modo: quem esta fora nao recebe pedido novo nem cliente novo do link,
+// e continua com os que ja tem. `fixo` e `igual` sao regras salvas antes desta data: a tela nova grava a
+// mesma coisa como `partes` (um com 100, ou todos com a mesma parte), e as antigas seguem valendo.
+// COMO A PORCENTAGEM SAI: cada pedido vai pra quem esta mais longe da parte dele, contando os recebidos
+// desde que a regra foi salva. 70/30 da Vinicius, Vinicius, Bryan, Vinicius, Vinicius, Bryan, Vinicius...:
+// a conta fecha em 10 pedidos, nao so no fim do mes. Pedido que troca de dono (o cliente escreveu pro
+// outro cobrador) entra na conta de quem ficou com ele, e os proximos compensam.
 const COB_REGRA_KEY = 'cob_regra';
-const _COB_MODOS = ['menos', 'fixo', 'vendedor', 'igual'];
+const _COB_MODOS = ['menos', 'fixo', 'vendedor', 'igual', 'partes'];
 async function _cobRegra(env) {
   try {
     const v = await _readConfig(env, COB_REGRA_KEY);
@@ -40720,9 +40860,22 @@ async function _cobRegra(env) {
 // mesmo); `carga` = pedidos em aberto de cada um; `novos` = recebidos desde `regra.desde`.
 function _cobEscolhe(regra, l, ids, carga, novos) {
   if (!ids.length) return '';
-  const ok = (id) => !!id && ids.includes(String(id));
-  const menor = (m) => { let a = ids[0]; for (const i of ids) if ((m.get(i) || 0) < (m.get(a) || 0)) a = i; return a; };
   const r = regra || {};
+  // quem esta recebendo; se todos os escolhidos sairam da casa, volta a valer todo mundo
+  const escolhidos = (Array.isArray(r.quem) ? r.quem : []).map(String).filter((i) => ids.includes(i));
+  const base = escolhidos.length ? ids.filter((i) => escolhidos.includes(i)) : ids;
+  const ok = (id) => !!id && base.includes(String(id));
+  const menor = (m) => { let a = base[0]; for (const i of base) if ((m.get(i) || 0) < (m.get(a) || 0)) a = i; return a; };
+  if (r.modo === 'partes') {
+    const parte = (i) => Math.max(0, Number(r.partes && r.partes[i]) || 0);
+    const com = base.filter((i) => parte(i) > 0);
+    if (!com.length) return menor(novos);
+    // o mais longe da parte dele: menor (recebidos + 1) / parte; empate, o de parte maior
+    let a = com[0];
+    const q = (i) => ((novos.get(i) || 0) + 1) / parte(i);
+    for (const i of com) if (q(i) < q(a) - 1e-9 || (Math.abs(q(i) - q(a)) <= 1e-9 && parte(i) > parte(a))) a = i;
+    return a;
+  }
   if (r.modo === 'fixo' && ok(r.alvo)) return String(r.alvo);
   if (r.modo === 'vendedor') {
     const v = r.porVend && r.porVend[String((l && l.at) || '')];
@@ -40770,16 +40923,33 @@ async function handleCobRegra(req, env) {
       if (!ids.includes(cc)) return err('Esse cobrador não está ativo', 400);
       porVend[vv] = cc;
     }
-    const regra = { modo, alvo, porVend, desde: Date.now(), por: String(u.name || u.id), em: Date.now() };
+    // QUEM RECEBE (03/12/2026): lista vazia ou ausente = todos. Na porcentagem, quem recebe e quem tem parte.
+    let quem = [...new Set((Array.isArray(b && b.quem) ? b.quem : []).map(String))];
+    if (quem.some((i) => !ids.includes(i))) return err('Esse cobrador não está ativo', 400);
+    const partes = {};
+    if (modo === 'partes') {
+      for (const [c, v] of Object.entries((b && typeof b.partes === 'object' && b.partes) || {})) {
+        const n = Math.round(Number(v));
+        if (!(n > 0)) continue;
+        if (!ids.includes(String(c))) return err('Esse cobrador não está ativo', 400);
+        partes[String(c)] = n;
+      }
+      const soma = Object.values(partes).reduce((t, n) => t + n, 0);
+      if (!Object.keys(partes).length) return err('Escolha pelo menos um cobrador', 400);
+      if (soma !== 100) return err('As porcentagens somam ' + soma + '%, precisam somar 100%', 400);
+      quem = Object.keys(partes);
+    }
+    const regra = { modo, alvo, porVend, quem, partes, desde: Date.now(), por: String(u.name || u.id), em: Date.now() };
     await _writeConfig(env, COB_REGRA_KEY, JSON.stringify(regra));
     return json({ ok: true, regra });
   }
   const regra = await _cobRegra(env);
-  let carga = {}, numeros = {}, rodizio = {};
+  let carga = {}, novos = {}, numeros = {}, rodizio = {};
   try {
     const d = await _getDashData(env, 0);
     const c = _cobContagens(d && d.leads, ids, regra);
     carga = Object.fromEntries(c.carga);
+    novos = Object.fromEntries(c.novos);   // recebidos desde que a regra foi salva: a tela mostra a divisao de verdade
     // O WHATSAPP QUE O LINK ABRE pra cada cobrador (o mesmo _cobNumeroDe do /acompanhar-pedido).
     // `numeros` continua sendo UM por cobrador (a dash publicada antes de 12/11 le assim); `rodizio`
     // sao todos os numeros que dividem os clientes novos, com quantos cada um recebeu hoje e se o app
@@ -40864,7 +41034,7 @@ async function handleCobRegra(req, env) {
     }
   } catch (_) { /* sem nomes a tela mostra o id */ }
   return json({
-    ok: true, regra, carga, numeros, rodizio, vendedores,
+    ok: true, regra, carga, novos, numeros, rodizio, vendedores,
     cobradores: cobs.map((c) => ({ id: String(c.id), name: nomes[String(c.id)] || String(c.id) })),
     link: 'https://sellwave.com.br/acompanhar-pedido',
     ...(simula ? { simula } : {}),
@@ -41986,7 +42156,7 @@ export default {
       // 404 em silencio - a lixeira nao funcionaria e o erro nao diria por que.
       if (req.method === 'POST' && path === '/api/lead/delete') return handleLeadDelete(req, env);
       const leadUpdMatch = path.match(/^\/api\/lead\/([^/]+)$/);
-      if (req.method === 'POST'  && leadUpdMatch)            return handleUpdateLead(req, env, decodeURIComponent(leadUpdMatch[1]));
+      if (req.method === 'POST'  && leadUpdMatch)            return handleUpdateLead(req, env, decodeURIComponent(leadUpdMatch[1]), ctx);
       if (path === '/api/cs/cards' && (req.method === 'GET' || req.method === 'POST')) return handleCsCards(req, env);
       // ContaSimples pelo servidor (29/10/2026): extrato, mapa de linhas e sincronia na hora.
       if (req.method === 'GET' && path === '/api/cs/extrato') return handleCsExtrato(req, env);
