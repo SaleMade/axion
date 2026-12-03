@@ -40938,9 +40938,12 @@ async function handleCobRegra(req, env) {
       if (String(x.role).toLowerCase() === 'atendente' && !x.afiliado_id) vendedores.push({ id: String(x.id), name: String(x.name || x.id) });
     }
   } catch (_) { /* sem nomes a tela mostra o id */ }
+  let gente = {};
+  try { gente = (await _swwebFotosEquipe(req, env)) || {}; } catch (_) { gente = {}; }
   return json({
     ok: true, regra, carga, novos, numeros, rodizio, vendedores,
-    cobradores: cobs.map((c) => ({ id: String(c.id), name: nomes[String(c.id)] || String(c.id) })),
+    // a foto e a mesma do card do Kanban (link com hash, nao o arquivo): a tela mostra quem recebe pelo rosto
+    cobradores: cobs.map((c) => ({ id: String(c.id), name: nomes[String(c.id)] || String(c.id), foto: (gente[String(c.id)] && gente[String(c.id)].foto) || '' })),
     link: 'https://sellwave.com.br/acompanhar-pedido',
     ...(simula ? { simula } : {}),
   });
