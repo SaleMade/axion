@@ -143,7 +143,7 @@
       erro = ''
       lidoEm = Date.now()
       if (!r.igual) {
-        dados = { pedidos: Array.isArray(r.pedidos) ? r.pedidos : [], prontos: Array.isArray(r.prontos) ? r.prontos : [], podeProntos: !!r.podeProntos, tags: Array.isArray(r.tags) ? r.tags : [], eu: String(r.eu || '') }
+        dados = { pedidos: Array.isArray(r.pedidos) ? r.pedidos : [], prontos: Array.isArray(r.prontos) ? r.prontos : [], podeProntos: !!r.podeProntos, cargo: String(r.cargo || ''), tags: Array.isArray(r.tags) ? r.tags : [], eu: String(r.eu || '') }
         sig = String(r.sig || '')
         carregou = true
         if (aberto) { if (arrastando) redesenhaDepois = true; else desenha() }
@@ -432,7 +432,7 @@
 
   function desenhaKanban() {
     const l = visiveis()
-    resumo.innerHTML = '<span>Arraste pra Pagos, Pagamento parcial, Requer Atenção ou uma frustração. Pago e parcial pedem o valor; as etapas de entrega mudam sozinhas.</span>'
+    resumo.innerHTML = '<span>Arraste pra qualquer etapa. Pago e parcial pedem o valor; tirar de Pagos ou de Roubos avisa a direção.</span>'
     const porCol = new Map()
     // PAGOU UMA PARTE vai pra coluna "Pagamento parcial" (17/11/2026, C.colunaDoQuadro); a etapa dele
     // nao muda. Na coluna, o proximo pagamento mais perto fica em cima.
@@ -491,7 +491,7 @@
   })
 
   // ARRASTAR NO KANBAN: as regras da dash. Entrar em Pagos pede o valor (abre a ficha com o botao
-  // armado em vez de mover calado); sair de Pagos so pra perda.
+  // armado em vez de mover calado); sair de Pagos ou de Roubos abre o pop-up da direcao (C.confirmaSaida).
   corpo.addEventListener('dragstart', (ev) => {
     // NO CALENDARIO o que se arrasta e o retorno, pra outro dia (quem esta chegando nao tem draggable).
     const r = aba === 'cal' && ev.target.closest && ev.target.closest('.cob-cal-ev[draggable="true"]')
@@ -569,17 +569,21 @@
     if (para === 'Pagos') { avisa('Confira o valor recebido e confirme na ficha.'); abreFicha(p.id, 'tudo'); return }
     // PAGOU UMA PARTE (17/11/2026): abre a ficha com o painel de pagamento ja em "uma parte".
     if (para === C.PARCIAL.id) { if (p.pago || C.ehParcial(p)) return; avisa('Escreva quanto ele pagou e o dia do próximo pagamento.'); abreFicha(p.id, 'parte'); return }
-    if (!C.podeIrCob(p.col, para)) { avisa('Por aqui o pedido só vai pra Pagos, Requer Atenção ou uma frustração. As etapas de entrega mudam sozinhas.'); return }
+    if (!C.podeIrCob(p.col, para)) return
+    const patch = C.patchEtapa(p, para)
+    if (!(await C.confirmaSaida(p, patch, dados.cargo))) return
     // MOVE NA HORA e grava depois; a dash recusou, volta e diz por que.
-    const antes = { col: p.col, colBruta: p.colBruta, spg: p.spg }
+    const antes = { col: p.col, colBruta: p.colBruta, spg: p.spg, pago: p.pago }
     p.col = para; p.colBruta = para; p.entrou = Date.now()
+    if (patch.spg) { p.spg = patch.spg; p.pago = false }
     desenha(); desenhaMini()
     let r = null
-    try { r = await window.sw.cobSalva(p.id, { col: para, antes: { spg: antes.spg || '', col: antes.colBruta || '' } }) } catch (_) { r = null }
-    if (r && r.ok) { sig = ''; busca(); return }
-    p.col = antes.col; p.colBruta = antes.colBruta
+    try { r = await window.sw.cobSalva(p.id, patch) } catch (_) { r = null }
+    const recusou = !!(r && r.ok && Array.isArray(r.negados) && r.negados.includes('col'))
+    if (r && r.ok && !recusou) { if (r.avisada) avisa('Movido para ' + C.colDef(para).lbl + '. A direção foi avisada.'); sig = ''; busca(); return }
+    p.col = antes.col; p.colBruta = antes.colBruta; p.spg = antes.spg; p.pago = antes.pago
     desenha(); desenhaMini()
-    avisa('Não salvou: ' + ((r && r.erro) || 'a dash não respondeu') + '. O card voltou pra onde estava.')
+    avisa('Não salvou: ' + String((recusou ? 'a dash não deixou mudar a etapa' : (r && r.erro) || 'a dash não respondeu')).replace(/\.+\s*$/, '') + '. O card voltou pra onde estava.')
   }
 
   // ── a ficha ─────────────────────────────────────────────────────────────────────────────────
@@ -617,7 +621,7 @@
       colaPrint: () => window.sw.cobColaPrint(),
       prontos: (lista) => window.sw.cobProntos(lista),
       recarrega: async () => { sig = ''; await Promise.all([busca(), recarregaFicha(false)]) },
-    }, { prontos: dados.prontos, podeProntos: dados.podeProntos })
+    }, { prontos: dados.prontos, podeProntos: dados.podeProntos, cargo: dados.cargo })
     // O ARRASTO PRA PAGOS OU PRO PARCIAL abre a ficha com o painel ja no modo certo, uma vez so.
     if (fichaModo && !det.pago) { const t = fichaCorpo.querySelector('[data-acao="pg-modo"][data-v="' + fichaModo + '"]'); fichaModo = ''; if (t) t.click() }
   }

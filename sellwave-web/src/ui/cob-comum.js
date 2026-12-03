@@ -47,17 +47,62 @@
   // O quadro do app: o caminho da dash com a coluna do parcial logo antes de Pagos.
   const QUADRO = (() => { const i = COLS.findIndex((c) => c.id === 'Pagos'); return [...COLS.slice(0, i), PARCIAL, ...COLS.slice(i)] })()
   const colDef = (id) => TODAS.find((c) => c.id === id) || (id === PARCIAL.id ? PARCIAL : null) || { id: String(id || ''), lbl: String(id || 'Sem etapa'), cor: '#64748b' }
-  // Sair de Pagos so pra perda (SAIDAS_DE_PAGOS da dash): Pagos e dinheiro que entrou, e tirar dali
-  // por engano apaga uma venda da contabilidade sem rastro.
-  const SAIDAS_DE_PAGOS = PERDA.map((c) => c.id)
-  // PRA ONDE O COBRADOR LEVA UM PEDIDO (03/11/2026, pedido do Bruno: "que as duas ferramentas estejam
-  // sincronizadas"): so Pagos (pedindo o valor) e as perdas. As etapas de entrega quem move e a
-  // Five/PayLog. A trava de verdade e do servidor (handleUpdateLead); aqui a tela so nao oferece.
-  // Requer Atencao tambem (12/11/2026, pedido do Bruno: tirar da fila o pedido em que o lead nao
-  // responde). Mesma lista do _COB_PODE_IR do worker e do podeMover do Kanban da dash.
-  const DESTINOS_COB = ['Pagos', 'Requer Atenção', ...SAIDAS_DE_PAGOS]
-  // De Pagos so pra perda, como antes: Requer Atencao nao tira venda da receita.
-  const podeIrCob = (de, para) => !!para && de !== para && DESTINOS_COB.includes(para) && (de !== 'Pagos' || SAIDAS_DE_PAGOS.includes(para))
+  // DE QUALQUER ETAPA PRA QUALQUER ETAPA (03/12/2026, pedido do Bruno: "gostaria que os cobradores pudessem
+  // mover os leads de qualquer etapa para qualquer etapa (...) quando o lead se torna pago, caso ele mova
+  // para outro lugar, eu seja notificado e apareca um pop-up dele (...) o mesmo vale para pedidos roubados").
+  // Ate ali era so Pagos, Requer Atencao e perda. Entrar em Pagos continua pedindo o valor na ficha.
+  const DESTINOS_COB = TODAS.map((c) => c.id)
+  const podeIrCob = (de, para) => !!para && de !== para && DESTINOS_COB.includes(para)
+  const ehPerda = (col) => PERDA.some((c) => c.id === col)
+  // DE ONDE ELE ESTA SAINDO, quando a direcao e avisada: 'Pagos', 'Roubos' ou ''. GEMEA do _saidaAvisada do
+  // worker (quem avisa e ele, depois de gravar) e do saidaAvisada da dash (lib/crm-leads.js).
+  const saidaAvisada = (p, patch) => {
+    const de = p && p.col, para = (patch && patch.col) || de
+    if (de === 'Pagos' && para !== 'Pagos') return 'Pagos'
+    if (de === 'Roubos' && para !== 'Roubos') return 'Roubos'
+    if (p && p.spg === 'Pago' && patch && 'spg' in patch && patch.spg !== 'Pago') return 'Pagos'
+    return ''
+  }
+  // O que vai ser gravado na troca de etapa. De Pagos pro caminho o pedido volta a dever (o servidor desfaz a
+  // ficha de parcelas junto); pra perda o pagamento fica como estava.
+  const patchEtapa = (p, para) => ({ col: para, ...(p.col === 'Pagos' && !ehPerda(para) ? { spg: 'Pendente' } : {}), antes: { spg: p.spg || '', col: p.colBruta || '' } })
+  // O POP-UP. Devolve true (pode gravar) ou false (desistiu). Fora das saidas avisadas devolve true sem
+  // desenhar nada. A direcao nao e avisada do que ela mesma faz, mas confirma antes de desfazer um pagamento.
+  function confirmaSaida(p, patch, cargo) {
+    const saiu = saidaAvisada(p, patch)
+    if (!saiu) return Promise.resolve(true)
+    const para = (patch && patch.col) || p.col
+    const desfaz = saiu === 'Pagos' && para !== 'Pagos' && !ehPerda(para)
+    const chefe = ['diretor', 'socio', 'produtor'].includes(String(cargo || '').toLowerCase())
+    if (chefe && !desfaz) return Promise.resolve(true)
+    poeEstilo()
+    for (const x of document.querySelectorAll('.fx-pop')) x.remove()
+    const antes = document.activeElement
+    const el = document.createElement('div')
+    el.className = 'fx-pop'
+    const bola = (c) => '<span class="fx-pop-et"><i style="background:' + colDef(c).cor + '"></i>' + esc(colDef(c).lbl) + '</span>'
+    el.innerHTML = '<div class="fx-pop-cx" role="alertdialog" aria-modal="true" aria-labelledby="fx-pop-t">'
+      + '<span class="fx-pop-ic' + (chefe ? ' calmo' : '') + '">' + (chefe ? I.volta : I.sino) + '</span>'
+      + '<b id="fx-pop-t">' + (chefe ? 'Desfazer o pagamento?' : 'A direção vai ser avisada') + '</b>'
+      + '<p>' + (chefe ? '' : 'Você está tirando o pedido de <b>' + esc(p.nome || 'cliente sem nome') + '</b> de ' + saiu + '. ')
+      + (desfaz ? 'O pagamento' + (Number(p.valor) > 0 ? ' de <b>' + esc(brl(p.valor)) + '</b>' : '') + (chefe ? ' de <b>' + esc(p.nome || 'cliente sem nome') + '</b>' : '') + ' deixa de contar e o pedido volta a ser cobrado.' : '') + '</p>'
+      + (para !== p.col ? '<div class="fx-pop-vai">' + bola(p.col) + I.seta + bola(para) + '</div>' : '')
+      + '<div class="fx-pop-bts"><button data-nao="1">Cancelar</button><button class="sim" data-sim="1">' + (chefe ? 'Desfazer' : 'Mover e avisar') + '</button></div></div>'
+    document.body.appendChild(el)
+    return new Promise((resolve) => {
+      const fim = (ok) => { document.removeEventListener('keydown', tecla, true); el.remove(); try { if (antes && antes.isConnected) antes.focus() } catch (_) { /* ok */ } resolve(ok) }
+      // Esc fecha SO o pop-up: o quadro e a ficha tambem escutam a tecla, por isso na captura e parando nela
+      const tecla = (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); fim(false); return }
+        if (e.key !== 'Tab') return
+        const bs = [...el.querySelectorAll('button')], i = bs.indexOf(document.activeElement)
+        e.preventDefault(); bs[(i + (e.shiftKey ? bs.length - 1 : 1)) % bs.length].focus()
+      }
+      document.addEventListener('keydown', tecla, true)
+      el.addEventListener('click', (e) => { if (e.target.closest('[data-sim]')) fim(true); else if (e.target === el || e.target.closest('[data-nao]')) fim(false) })
+      el.querySelector('[data-sim]').focus()
+    })
+  }
 
   // A FILA DE COBRANCA e o que esta CHEGANDO: as mesmas duas listas do app de celular do cobrador
   // (pages/app/cobranca.js). Retirar nos Correios entra na fila por decisao do Bruno (06/10).
@@ -314,6 +359,10 @@
     calendario: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>',
     esq: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>',
     dir: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>',
+    // o pop-up da saida de Pagos e de Roubos (03/12/2026, confirmaSaida)
+    sino: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M22 8c0-2.3-.8-4.3-2-6"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/><path d="M4 2C2.8 3.7 2 5.7 2 8"/></svg>',
+    volta: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
+    seta: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>',
     // o painel de pagamento, os comentarios e as frases prontas (17/11/2026)
     okGrande: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>',
     pizza: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z"/><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/></svg>',
@@ -493,12 +542,12 @@
     }
     h += '</div>'
     // etapa
-    // So as perdas: Pagos tem o botao com o valor, e as etapas de entrega sao da Five (DESTINOS_COB).
-    const opcoes = PERDA.filter((c) => c.id !== p.col)
+    // Todas, menos a que ele ja esta e Pagos, que tem o painel com o valor logo acima.
+    const opt = (c) => '<option value="' + esc(c.id) + '">' + esc(c.lbl) + '</option>'
     h += '<div class="fx-bloco"><div class="fx-tit">Etapa</div><div class="fx-wrap"><select class="fx-etapa"><option value="">Mudar para...</option>'
-      + opcoes.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.lbl) + '</option>').join('') + '</select>'
+      + COLS.filter((c) => c.id !== p.col && c.id !== 'Pagos').map(opt).join('')
+      + '<optgroup label="Frustrações">' + PERDA.filter((c) => c.id !== p.col).map(opt).join('') + '</optgroup></select>'
       + '<button class="fx-mini" data-acao="etapa">Mover</button></div>'
-      + '<div class="fx-ap">' + (p.col === 'Pagos' ? 'Pedido pago só sai para uma frustração.' : 'As etapas de entrega mudam sozinhas, pela plataforma.') + '</div>'
       + '</div>'
     // comentarios
     // FRASES PRONTAS COM LAPIS e COMENTARIO COM LAPIS E IMAGEM (17/11/2026, audios do Bryan: "nao da pra
@@ -590,6 +639,8 @@
     const grava = async (patch, ok) => {
       if (ocupado) return null
       ocupado = true
+      // sair de Pagos ou de Roubos pergunta antes (confirmaSaida); tudo que muda etapa ou pagamento passa aqui
+      if (!(await confirmaSaida(p, patch, ctx.cargo))) { ocupado = false; return null }
       fx.classList.add('fx-salvando')
       let r = null
       try { r = await ad.salva(p.id, patch) } catch (e) { r = { ok: false, erro: String((e && e.message) || e) } }
@@ -616,6 +667,7 @@
       }
       if (patch.comment_add) { const ta = fx.querySelector('.fx-com'); if (ta) ta.value = '' }
       fechaCal()
+      if (r.avisada) ok = semPonto(ok || 'Salvo') + '. A direção foi avisada.'
       diz(ok || 'Salvo.')
       try { await ad.recarrega(ok) } catch (_) { /* a releitura seguinte acerta */ }
       return r
@@ -772,8 +824,8 @@
       if (acao === 'etapa') {
         const para = String((fx.querySelector('.fx-etapa') || {}).value || '')
         if (!para) { diz('Escolha a etapa.', true); return }
-        if (!podeIrCob(p.col, para)) { diz('Por aqui o pedido só vai pra Pagos, Requer Atenção ou uma frustração.', true); return }
-        await grava({ col: para, antes: { spg: p.spg || '', col: p.colBruta || '' } }, 'Movido para ' + colDef(para).lbl + '.')
+        if (!podeIrCob(p.col, para)) return
+        await grava(patchEtapa(p, para), 'Movido para ' + colDef(para).lbl + '.')
         return
       }
       if (acao === 'pronto') {
@@ -1093,6 +1145,25 @@
   .fx-msg { position: sticky; bottom: 0; padding: 7px 10px; border-radius: 8px; font-size: 12px; background: color-mix(in srgb, var(--verde) 20%, #10151d); border: 1px solid color-mix(in srgb, var(--verde) 40%, transparent); }
   .fx-msg.erro { background: rgba(240, 80, 106, .16); border-color: rgba(240, 80, 106, .4); }
   .fx-msg[hidden] { display: none; }
+  .fx-pop { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(4, 7, 12, .66); }
+  .fx-pop-cx { width: min(380px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: 14px; font-size: 13px; line-height: 1.5;
+    color: var(--texto); background: #171c27; border: 1px solid var(--linha); box-shadow: 0 18px 50px rgba(0, 0, 0, .5); }
+  .fx-pop-ic { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 99px; color: #fbbf24; background: rgba(251, 191, 36, .14); }
+  .fx-pop-ic.calmo { color: var(--apagado); background: rgba(255, 255, 255, .06); }
+  .fx-pop-ic svg { width: 19px; height: 19px; }
+  .fx-pop-cx > b { font-size: 15px; font-weight: 700; }
+  .fx-pop-cx p { color: var(--apagado); }
+  .fx-pop-cx p b { color: var(--texto); font-weight: 700; }
+  .fx-pop-vai { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .fx-pop-vai > svg { width: 14px; height: 14px; color: var(--apagado); }
+  .fx-pop-et { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 8px; font-weight: 600; font-size: 12.5px; background: rgba(255, 255, 255, .04); border: 1px solid var(--linha); }
+  .fx-pop-et i { width: 8px; height: 8px; border-radius: 99px; }
+  .fx-pop-bts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  .fx-pop-bts button { font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 9px; cursor: pointer; color: var(--texto); background: transparent; border: 1px solid var(--linha); }
+  .fx-pop-bts button:hover { background: rgba(255, 255, 255, .05); }
+  .fx-pop-bts button.sim { color: #04140b; background: var(--verde); border-color: transparent; }
+  .fx-pop-bts button.sim:hover { filter: brightness(1.08); }
+  .fx-pop-bts button:focus-visible { outline: 2px solid var(--verde); outline-offset: 2px; }
   `
   function poeEstilo() {
     if (document.getElementById('fx-estilo')) return
@@ -1103,7 +1174,7 @@
   }
 
   window.SWCob = {
-    esc, brl, COLS, PERDA, TODAS, colDef, chip, SAIDAS_DE_PAGOS, DESTINOS_COB, podeIrCob, COLS_COBRANCA, COLS_A_CAMINHO,
+    esc, brl, COLS, PERDA, TODAS, colDef, chip, DESTINOS_COB, podeIrCob, saidaAvisada, patchEtapa, confirmaSaida, COLS_COBRANCA, COLS_A_CAMINHO,
     PARCIAL, ehParcial, colunaDoQuadro, QUADRO,
     naFila, aCaminho, emContato, quandoAgend, agenda, rotuloDia, hora, haQuanto, quandoTxt, chaveDia, diaIni,
     COR_CAL, calendario, diasDaGrade, mesRotulo, agendNoDia,

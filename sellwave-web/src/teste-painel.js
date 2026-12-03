@@ -2594,20 +2594,31 @@ app.whenReady().then(async () => {
   await js2('window.__swCob.move("9004", "Pagos")')
   await espera(300)
   conta('kanban: arrastar pra Pagos NAO grava calado, abre a ficha pra confirmar o valor', (await salvas()).length === nS1 && (await js2('window.__swCob.estado().fichaId')) === '9004')
-  // REQUER ATENCAO VIROU DESTINO DO COBRADOR (12/11/2026, pedido do Bruno), igual ao worker e a dash.
-  conta('kanban: Requer Atenção e destino do cobrador; Enviado e Pagos->Requer Atenção nao',
-    (await js2('window.SWCob.podeIrCob("Entregues", "Requer Atenção")')) === true && (await js2('window.SWCob.podeIrCob("Entregues", "Enviados")')) === false && (await js2('window.SWCob.podeIrCob("Pagos", "Requer Atenção")')) === false && (await js2('window.SWCob.podeIrCob("Pagos", "Frustrados")')) === true,
-    'ok')
-  // O COBRADOR SO LEVA PRA PAGOS, REQUER ATENCAO OU PERDA (03/11 e 12/11, igual a dash): etapa de entrega e recusada
-  // na tela, sem gravar nada.
+  // O COBRADOR LEVA PRA QUALQUER ETAPA (03/12/2026, pedido do Bruno), igual ao worker e a dash: fora de
+  // Pagos e de Roubos vai direto, sem pergunta.
   await js2('window.__swCob.move("9004", "Enviados")')
   await espera(300)
-  const recusouEt = await js2('document.getElementById("cob-aviso").textContent')
-  conta('kanban: etapa de entrega nao e destino do cobrador (nao grava e diz por que)', (await salvas()).length === nS1 && /Pagos, Requer Atenção ou uma frustração/.test(recusouEt), recusouEt)
+  const mvE = (await salvas()).slice(nS1)
+  conta('kanban: etapa de entrega grava direto, sem pop-up', mvE.length === 1 && mvE[0][1].col === 'Enviados' && !(await js2('!!document.querySelector(".fx-pop")')), JSON.stringify(mvE))
   await js2('window.__swCob.move("9004", "Frustrados")')
   await espera(300)
-  const mv = (await salvas()).slice(nS1)
-  conta('kanban: arrastar pra uma frustracao grava a coluna com o "antes"', mv.length === 1 && mv[0][1].col === 'Frustrados' && mv[0][1].antes.col === 'Cobrança', JSON.stringify(mv))
+  const mv = (await salvas()).slice(nS1 + 1)
+  conta('kanban: arrastar pra uma frustracao grava a coluna com o "antes"', mv.length === 1 && mv[0][1].col === 'Frustrados' && !!mv[0][1].antes && 'spg' in mv[0][1].antes, JSON.stringify(mv))
+  // SAIR DE PAGOS (03/12/2026): o pop-up antes, e so grava no "Mover e avisar". Esc cancela so o pop-up.
+  const nP = (await salvas()).length
+  js2('window.__swCob.move("9006", "Entregues")').catch(() => {})
+  await espera(250)
+  const pp = await js2('(() => { const e = document.querySelector(".fx-pop"); return e ? { t: e.querySelector("#fx-pop-t").textContent, x: e.textContent, foco: document.activeElement && document.activeElement.textContent } : null })()')
+  conta('kanban: tirar de Pagos abre o pop-up que diz que a direcao vai ser avisada, sem gravar', !!pp && pp.t === 'A direção vai ser avisada' && /Fabio Pago/.test(pp.x) && /deixa de contar/.test(pp.x) && pp.foco === 'Mover e avisar' && (await salvas()).length === nP, JSON.stringify(pp))
+  await js2('document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }))')
+  await espera(200)
+  conta('kanban: Esc fecha so o pop-up, o quadro continua aberto e nada muda', !(await js2('!!document.querySelector(".fx-pop")')) && (await js2('document.getElementById("cob").classList.contains("on")')) && (await salvas()).length === nP)
+  js2('window.__swCob.move("9006", "Entregues")').catch(() => {})
+  await espera(250)
+  await js2('document.querySelector(".fx-pop [data-sim]").click()')
+  await espera(350)
+  const mvP = (await salvas()).slice(nP)
+  conta('kanban: "Mover e avisar" grava a etapa com o pagamento desfeito', mvP.length === 1 && mvP[0][0] === '9006' && mvP[0][1].col === 'Entregues' && mvP[0][1].spg === 'Pendente' && mvP[0][1].antes.spg === 'Pago', JSON.stringify(mvP))
   await js2('window.__swCob.move("9002", "Frustrados")')
   await espera(400)
   const volta = await js2('(() => ({ aviso: document.getElementById("cob-aviso").textContent, onde: [...document.querySelectorAll("#cob-corpo .crm-col")].find(c => c.querySelector(".cob-card[data-id=\'9002\']"))?.dataset.col }))()')

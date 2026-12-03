@@ -841,7 +841,7 @@ console.log('\n=== contas do SellWave Web ===\n')
   const htmlQuadro = C.fichaHtml({ ...pedido, pago: false, col: 'Entregues' }, { conversa: true })
   vale('ficha do painel tem "Enviar" (manda na conversa); a do quadro nao, mas abre a conversa',
     /data-acao="enviar"/.test(htmlPainel) && !/data-acao="enviar"/.test(htmlQuadro) && /data-acao="conversa"/.test(htmlQuadro) && !/data-acao="conversa"/.test(htmlPainel))
-  vale('pedido pago nao oferece "Marcar como pago" e so sai pra perda', !/data-acao="pago"/.test(htmlPainel) && !/value="Enviados"/.test(htmlPainel) && /value="Frustrados"/.test(htmlPainel))
+  vale('pedido pago nao oferece o painel de pagamento e sai pra qualquer etapa (03/12/2026)', !/data-acao="pg-modo"/.test(htmlPainel) && /value="Enviados"/.test(htmlPainel) && /value="Frustrados"/.test(htmlPainel) && !/value="Pagos"/.test(htmlPainel))
   vale('pedido em aberto nao oferece Pagos no "mudar etapa" (pago pede o valor, no painel de pagamento)', !/value="Pagos"/.test(htmlQuadro) && /data-acao="pg-modo" data-v="tudo"/.test(htmlQuadro))
   // PAGAMENTO PARCIAL E O CAMPO SEM ROTULO (05/11/2026)
   const nb = (s) => String(s).replace(/ /g, ' ')
@@ -957,13 +957,18 @@ console.log('\n=== contas do SellWave Web ===\n')
   vale('contato: a fila conta quem esta na cobranca e escreveu', a2.fila === 2, String(a2.fila))
   vale('contato: "escreveu ha quanto" le minuto, hora e dia', C.haQuanto(AGORA - 20000, AGORA) === 'agora' && C.haQuanto(AGORA - 12 * 60000, AGORA) === 'há 12 min' && C.haQuanto(AGORA - 3 * 3600000, AGORA) === 'há 3 h' && /^ontem \d\d:\d\d$/.test(C.haQuanto(AGORA - 20 * 3600000, AGORA)), C.haQuanto(AGORA - 20 * 3600000, AGORA))
 
-  // O COBRADOR SO LEVA PRA PAGOS OU PRA PERDA (03/11/2026, igual a dash)
-  vale('arrastar: Pagos e as perdas sim', C.podeIrCob('Entregues', 'Pagos') && C.podeIrCob('Enviados', 'Frustrados') && C.podeIrCob('Pagos', 'Cancelado sem Custo'))
-  vale('arrastar: etapa de entrega nao (Preparando -> Enviado, Enviado -> Saiu para Entrega, nada volta pra Cobranca)',
-    !C.podeIrCob('Preparando', 'Enviados') && !C.podeIrCob('Enviados', 'Saiu para Entrega') && !C.podeIrCob('Frustrados', 'Entregues') && !C.podeIrCob('Pagos', 'Entregues') && !C.podeIrCob('Pagos', 'Pagos'))
+  // O COBRADOR LEVA DE QUALQUER ETAPA PRA QUALQUER ETAPA (03/12/2026, igual a dash e ao worker)
+  const todas = C.TODAS.map((c) => c.id)
+  vale('arrastar: de qualquer etapa pra qualquer etapa, menos pra ela mesma', todas.length === 13 && todas.every((a) => todas.every((b) => C.podeIrCob(a, b) === (a !== b))) && !C.podeIrCob('Enviados', 'Etapa Que Nao Existe'))
+  const avisa = (de, para, spg) => C.saidaAvisada({ col: de, spg: spg || (de === 'Pagos' ? 'Pago' : 'Pendente') }, { col: para })
+  vale('pop-up: toda saida de Pagos e de Roubos, e so elas', todas.every((a) => todas.every((b) => a === b || avisa(a, b) === (a === 'Pagos' || a === 'Roubos' ? a : ''))))
+  vale('pop-up: deixar de ser pago sem mudar de etapa tambem; marcar pago e mexer no retorno nao',
+    C.saidaAvisada({ col: 'Enviados', spg: 'Pago' }, { spg: 'Pendente' }) === 'Pagos' && !C.saidaAvisada({ col: 'Entregues', spg: 'Pendente' }, { spg: 'Pago', col: 'Pagos' }) && !C.saidaAvisada({ col: 'Pagos', spg: 'Pago' }, { agend: '' }))
+  const pE = C.patchEtapa({ col: 'Pagos', colBruta: 'Pago', spg: 'Pago' }, 'Entregues'), pF = C.patchEtapa({ col: 'Pagos', colBruta: 'Pago', spg: 'Pago' }, 'Frustrados')
+  vale('de Pagos pro caminho o pedido volta a dever; pra frustracao o pagamento fica', pE.spg === 'Pendente' && pE.col === 'Entregues' && pE.antes.col === 'Pago' && pE.antes.spg === 'Pago' && !('spg' in pF) && !('spg' in C.patchEtapa({ col: 'Enviados' }, 'Entregues')), JSON.stringify([pE, pF]))
   const hEt = C.fichaHtml({ ...pedido, col: 'Entregues', pago: false }, { conversa: true })
   const opts = (hEt.match(/<select class="fx-etapa">([\s\S]*?)<\/select>/) || [])[1] || ''
-  vale('a ficha so oferece as perdas no "mudar etapa"', /value="Frustrados"/.test(opts) && !/value="Enviados"|value="Preparando"|value="A Enviar"|value="Saiu para Entrega"|value="Pagos"/.test(opts), opts.replace(/<[^>]+>/g, '|').slice(0, 120))
+  vale('a ficha oferece todas as etapas no "mudar etapa", menos a dela e Pagos (que pede o valor)', ['A Enviar', 'Preparando', 'Enviados', 'Saiu para Entrega', 'Retirar nos Correios', 'Requer Atenção', 'Frustrados', 'Roubos', 'Devolvido com Reverso', 'Retornado', 'Cancelado sem Custo'].every((x) => opts.includes('value="' + x + '"')) && !/value="Pagos"|value="Entregues"/.test(opts), opts.replace(/<[^>]+>/g, '|').slice(0, 120))
 
   // TAGS NA FICHA (03/11/2026): as marcadas a mostra, o "+ Tag" com o resto do catalogo
   const cat = [{ id: 'vip', nome: 'VIP', cor: '#f0f' }, { id: 'promessa', nome: 'Prometeu pagar', cor: '#0af' }]

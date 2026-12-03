@@ -2861,7 +2861,7 @@ function ligaCob(corpo) {
     colaPrint: () => window.swp.colaPrint(),
     prontos: (lista) => window.swp.cobProntos(lista),
     recarrega: async () => { await puxaCob(cob.fone, true, true) },
-  }, { prontos: cob.prontos, podeProntos: cob.podeProntos })
+  }, { prontos: cob.prontos, podeProntos: cob.podeProntos, cargo: souDir ? 'diretor' : '' })   // quem grava: o pop-up da saida de Pagos diz outra coisa pra direcao (03/12/2026)
 }
 
 // ── A LISTA DE CLIENTES DA ABA COBRANCA (14/11/2026) ─────────────────────────────────────────────
