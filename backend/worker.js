@@ -7331,6 +7331,101 @@ async function handleKanbanEquipe(req, env) {
     && !l.afl && String(l.at || '') !== meu && !(corte && _antesDoCorte(l.data, corte)));
   return jsonAssinado(env, { ok: true, leads, version: r.version });
 }
+
+// ══ QUEM FALOU COM QUEM, PEDIDO A PEDIDO (03/12/2026, pedido do Bruno) ══════════════════════
+//
+// GET /api/kanban/conversas -> { ok, c: { '<id do pedido>': [cliente, nos] } } em segundos: a ultima
+// mensagem DELE e a ultima NOSSA escrita por gente, em qualquer numero da operacao do pedido. O botao
+// de cada coluna do Kanban usa isso pra "atendidos por ultimo" e "esperando resposta" (a regra inteira
+// esta em axion-produtor/src/lib/kanban-filtros.js). So horas, por id: nenhum texto, nenhum telefone.
+//
+// MENSAGEM AUTOMATICA NAO E ATENDIMENTO: "saiu pra entrega" e "nao pagou" saem sozinhas no numero do
+// cobrador, e contando elas o cliente esquecido pareceria atendido hoje. O swweb_auto diz quando o app
+// pegou e quando terminou cada envio; o que saiu daquele numero dentro dessa janela (folga de 5 s antes e
+// 30 s depois, medido em 625 envios) nao conta.
+//
+// O custo e por telefone, pelo indice (phone, ts): le a ultima dele e as 12 ultimas nossas (1.070
+// telefones = 12 mil linhas, 180 ms em 03/12), e nunca a conversa inteira. Pago e cancelado ficam de
+// fora. A tela so pede com a coluna usando; a copia de 30 s segura quando varios usam junto.
+const _KB_CONV_FORA = new Set(['Pagos', 'Cancelado sem Custo']);
+const _kbConvCopia = new Map();   // mundo -> { t, m }
+// Puro, pro teste: linhas da consulta + envios automaticos -> Map(DDD + 8 -> [cliente, nos]).
+function _kbJuntaConversas(linhas, autos) {
+  const jan = new Map();
+  for (const a of (autos || [])) {
+    const k = _waNumKey(a && a.fone), n8 = String((a && a.nk) || '').slice(-8), ini = Number(a && a.pego_ts) || Number(a && a.feito_ts) || 0;
+    if (!k || k.length !== 10 || n8.length !== 8 || !ini) continue;
+    if (!jan.has(k)) jan.set(k, []);
+    jan.get(k).push({ n8, de: ini - 5, ate: (Number(a.feito_ts) || ini) + 30 });
+  }
+  const out = new Map();
+  for (const x of (linhas || [])) {
+    const k = _waNumKey(x && x.p);
+    if (!k || k.length !== 10) continue;
+    const o = out.get(k) || [0, 0];
+    const i = Number(x.i) || 0;
+    if (i > o[0]) o[0] = i;
+    let nos = [];
+    try { nos = JSON.parse(x.o || '[]'); } catch (_) { nos = []; }
+    for (const s of nos) {
+      const p = String(s).indexOf(':'), ts = Number(String(s).slice(0, p)) || 0, n8 = _instNum8(String(s).slice(p + 1));
+      if (ts <= o[1]) continue;
+      if ((jan.get(k) || []).some((j) => j.n8 === n8 && ts >= j.de && ts <= j.ate)) continue;
+      o[1] = ts;
+    }
+    if (o[0] || o[1]) out.set(k, o);
+  }
+  return out;
+}
+async function _kbConversasDoMundo(env, data, mundo) {
+  const c = _kbConvCopia.get(mundo);
+  if (c && Date.now() - c.t < 30000) return c.m;
+  const ks = new Set();
+  for (const l of (Array.isArray(data && data.leads) ? data.leads : [])) {
+    if (!l || String(l.afl || '') !== mundo || _KB_CONV_FORA.has(_cobColId(l.col))) continue;
+    const k = _waNumKey(l.wa);
+    if (k && k.length === 10) ks.add(k);
+  }
+  const fones = [...ks].flatMap((k) => ['55' + k, '55' + k.slice(0, 2) + '9' + k.slice(2)]);
+  if (!fones.length) return new Map();
+  const doMundo = _msgDoMundoSql('mundo', mundo);
+  const [r, a] = await env.DB.batch([
+    env.DB.prepare('SELECT value p,'
+      + " (SELECT ts FROM wa_messages WHERE phone = value AND direction = 'in' AND " + doMundo + ' ORDER BY ts DESC LIMIT 1) i,'
+      + " (SELECT json_group_array(ts || ':' || COALESCE(instance,'')) FROM (SELECT ts, instance FROM wa_messages WHERE phone = value AND direction = 'out' AND " + doMundo + ' ORDER BY ts DESC LIMIT 12)) o'
+      + ' FROM json_each(?)').bind(JSON.stringify(fones)),
+    env.DB.prepare("SELECT fone, nk, pego_ts, feito_ts FROM swweb_auto WHERE status IN ('pego','enviado','parcial') AND COALESCE(feito_ts, pego_ts) > ?").bind(Math.floor(Date.now() / 1000) - 60 * 86400),
+  ]);
+  const m = _kbJuntaConversas((r && r.results) || [], mundo ? [] : ((a && a.results) || []));
+  _kbConvCopia.set(mundo, { t: Date.now(), m });
+  return m;
+}
+async function handleKanbanConversas(req, env) {
+  const u = await authUser(req, env);
+  if (!u) return err('Não autenticado', 401);
+  if (afiliadoSemVinculo(u)) return err('Sem permissão', 403);
+  if (ROLE_SO_CAMPANHA.includes(String(u.role || '').toLowerCase())) return err('Sem permissão', 403);
+  const data = await _getDashData(env);
+  const leads = Array.isArray(data && data.leads) ? data.leads : [];
+  const meu = noMundoAfiliado(u) ? _mundoDeQuem(u) : '';
+  // O quadro de Afiliados da direcao (e do cobrador da casa) tem pedido de varios afiliados: cada um com as
+  // conversas da propria operacao. Vendedor da casa nunca ve pedido de afiliado.
+  const deAfl = !meu && new URL(req.url).searchParams.get('afl') === '1' && (isDirector(u) || String(u.role || '').toLowerCase() === 'cobrador');
+  const corte = _veDesde(u);
+  const visivel = (l) => l && l.id != null && (deAfl ? !!String(l.afl || '') : String(l.afl || '') === meu) && !_KB_CONV_FORA.has(_cobColId(l.col)) && !(corte && _antesDoCorte(l.data, corte));
+  const meus = leads.filter(visivel);
+  const c = {};
+  try {
+    for (const mundo of new Set(meus.map((l) => String(l.afl || '')))) {
+      const m = await _kbConversasDoMundo(env, data, mundo);
+      for (const l of meus) { if (String(l.afl || '') !== mundo) continue; const x = m.get(_waNumKey(l.wa)); if (x) c[String(l.id)] = x; }
+    }
+  } catch (e) {
+    console.log('KB_CONV erro=' + String((e && e.message) || e).slice(0, 160));
+    return err('Não deu pra ler as conversas agora.', 503);
+  }
+  return json({ ok: true, c });
+}
 // O recado de quem tenta gravar no pedido de outra pessoa (handleUpdateLead e _comentarioRapido).
 const _SO_VER_PEDIDO = 'Este pedido é de outro vendedor. Você pode ver, mas não pode mexer.';
 // Quem pode gravar num pedido da casa: diretor, cobrador ou o dono (vendedor do pedido). O mundo do
@@ -41842,6 +41937,7 @@ export default {
       if (req.method === 'GET'   && path === '/api/state')   return handleGetState(req, env);
       if (req.method === 'GET'   && path === '/api/state/pulso') return handleStatePulso(req, env);
       if (req.method === 'GET'   && path === '/api/kanban/equipe') return handleKanbanEquipe(req, env);
+      if (req.method === 'GET'   && path === '/api/kanban/conversas') return handleKanbanConversas(req, env);
       if (req.method === 'POST'  && path === '/api/state/trim')  return handleStateTrim(req, env);
       if ((req.method === 'GET' || req.method === 'POST') && path === '/api/state/arquivo') return handleStateArquivo(req, env);
       if (req.method === 'POST'  && path === '/api/state')   return handlePostState(req, env);
