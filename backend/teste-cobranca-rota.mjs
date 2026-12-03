@@ -367,22 +367,22 @@ r = await chama(TK.hay, '/api/lead/' + L_ENV, { patch: { tags: ['vip', 'inventad
 pE = await doQuadro(L_ENV);
 vale('o cobrador marca tag pelo caminho de sempre (e id que nao existe e jogado fora)', r.st === 200 && (pE.tags || []).map((t) => t.id).join(',') === 'vip', JSON.stringify(pE.tags));
 
-_log('\nO COBRADOR SO LEVA PRA PAGOS OU PRA PERDA (03/11/2026)\n');
+_log('\nO COBRADOR LEVA PRA QUALQUER ETAPA (03/12/2026; ate ali so Pagos, Requer Atenção e perda)\n');
 const colDe = (id) => (ler().leads.find((l) => String(l.id) === id) || {}).col;
 r = await chama(TK.hay, '/api/lead/' + L_RET, { patch: { col: 'Enviados' } });
-vale('cobrador nao leva Retirada pra Enviado (vem recusado e nao grava)', (r.d.negados || []).includes('col') && colDe(L_RET) === 'Retirada', JSON.stringify({ neg: r.d.negados, col: colDe(L_RET) }));
+vale('cobrador leva Retirada pra Enviado', r.st === 200 && !(r.d.negados || []).includes('col') && colDe(L_RET) === 'Enviados', JSON.stringify({ neg: r.d.negados, col: colDe(L_RET) }));
 r = await chama(TK.hay, '/api/lead/' + L_ENV, { patch: { col: 'Saiu para Entrega' } });
-vale('nem Enviado pra Saiu para Entrega', (r.d.negados || []).includes('col') && colDe(L_ENV) === 'Enviado', JSON.stringify({ neg: r.d.negados, col: colDe(L_ENV) }));
-r = await chama(TK.hay, '/api/lead/' + L_RET, { patch: { col: 'Retirar nos Correios', obs: 'x' } });
+vale('e Enviado pra Saiu para Entrega', r.st === 200 && !(r.d.negados || []).includes('col') && colDe(L_ENV) === 'Saiu para Entrega', JSON.stringify({ neg: r.d.negados, col: colDe(L_ENV) }));
+r = await chama(TK.hay, '/api/lead/' + L_RET, { patch: { col: 'Enviado', obs: 'x' } });
 vale('a mesma coluna com outro nome nao conta como mudanca', !(r.d.negados || []).includes('col'), JSON.stringify(r.d.negados));
 r = await chama(TK.hay, '/api/lead/' + L_RET, { patch: { col: 'Frustrados' } });
 vale('pra perda ele leva', r.st === 200 && !(r.d.negados || []).length && colDe(L_RET) === 'Frustrados', JSON.stringify({ neg: r.d.negados, col: colDe(L_RET) }));
 // REQUER ATENCAO VIROU DESTINO DO COBRADOR (12/11/2026, pedido do Bruno: o Bryan nao conseguia tirar da
-// fila o pedido em que o lead nao responde). Mas de Pagos continua so pra perda.
+// fila o pedido em que o lead nao responde). De Pagos ele tambem sai (03/12/2026), e a direcao e avisada.
 r = await chama(TK.hay, '/api/lead/' + L_ENV, { patch: { col: 'Requer Atenção' } });
 vale('cobrador leva pra Requer Atenção', r.st === 200 && !(r.d.negados || []).includes('col') && colDe(L_ENV) === 'Requer Atenção', JSON.stringify({ neg: r.d.negados, col: colDe(L_ENV) }));
 r = await chama(TK.hay, '/api/lead/' + L_PAGO_VELHO_SEM, { patch: { col: 'Requer Atenção' } });
-vale('mas nao tira de Pagos pra Requer Atenção (de Pagos so pra perda)', (r.d.negados || []).includes('col') && colDe(L_PAGO_VELHO_SEM) === 'Pago', JSON.stringify({ neg: r.d.negados, col: colDe(L_PAGO_VELHO_SEM) }));
+vale('tira de Pagos pra Requer Atenção, e a resposta diz que a direcao foi avisada', r.st === 200 && r.d.avisada === true && !(r.d.negados || []).includes('col') && colDe(L_PAGO_VELHO_SEM) === 'Requer Atenção', JSON.stringify({ neg: r.d.negados, col: colDe(L_PAGO_VELHO_SEM) }));
 r = await chama(TK.dir, '/api/lead/' + L_ENV, { patch: { col: 'Saiu para Entrega' } });
 vale('a direcao continua movendo pra qualquer etapa', r.st === 200 && colDe(L_ENV) === 'Saiu para Entrega', colDe(L_ENV));
 

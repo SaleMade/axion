@@ -433,5 +433,59 @@ t(marcas().length === nB && marcas("at = 'cob_bryan'").length === 0, 'e nenhuma 
 r = await req('GET', '/entrega/' + b36('5515900000001'))
 t(r.st === 302 && (r.loc.startsWith(WA_HAY) || r.loc.startsWith(WA_H2)), 'cliente com pedido do Haynan continua caindo num numero do Haynan', r.loc)
 
+console.log('\nESCOLHER QUEM RECEBE E A PORCENTAGEM (03/12/2026)')
+user('cob_vini', 'vini', 'Vinicius', 'cobrador', 3)
+{
+  // o Haynan fica de fora: so Vinicius e Bryan recebem
+  r = await regra({ modo: 'partes', partes: { cob_vini: 70, cob_bryan: 20 } })
+  t(r.st === 400 && /somam 90%/.test(String(r.j && r.j.error)), 'porcentagem que nao fecha 100 nao salva, e diz quanto deu', r.st + ' ' + JSON.stringify(r.j))
+  r = await regra({ modo: 'partes', partes: {} })
+  t(r.st === 400, 'sem ninguem escolhido nao salva', String(r.st))
+  r = await regra({ modo: 'partes', partes: { cob_vini: 70, vend_gui: 30 } })
+  t(r.st === 400, 'vendedor nao entra na divisao da cobranca', String(r.st))
+  r = await regra({ modo: 'partes', partes: { cob_vini: 70, cob_bryan: 30 } })
+  t(r.st === 200 && r.j.regra.quem.sort().join() === 'cob_bryan,cob_vini' && r.j.regra.partes.cob_vini === 70, '70/30 salva, e quem recebe sai das porcentagens', JSON.stringify(r.j))
+  await new Promise((z) => setTimeout(z, 5))
+  let n = 0
+  const cria = () => { n++; return { id: String(Date.now() + n), nome: 'Parte ' + n, col: 'A Enviar', vl: 497, hist: [], at: n % 2 ? 'vend_gui' : 'vend_kev', wa: '55119600' + String(10000 + n) } }
+  const donos = []
+  for (let i = 0; i < 10; i++) { const [x] = poe(cria()); await batida(); donos.push(doId(x.id).cob) }
+  const c = (id, l = donos) => l.filter((x) => x === id).length
+  t(c('cob_vini') === 7 && c('cob_bryan') === 3 && c('cob_haynan') === 0, '10 pedidos um a um: 7 pro Vinicius, 3 pro Bryan, nenhum pro que esta fora', donos.join(','))
+  t(donos.slice(0, 4).includes('cob_bryan'), 'o de 30% nao espera o fim da fila pra receber', donos.join(','))
+  const lote = poe(...Array.from({ length: 40 }, cria)); await batida()
+  const d40 = lote.map((x) => doId(x.id).cob)
+  t(c('cob_vini', d40) === 28 && c('cob_bryan', d40) === 12, '40 de uma vez: 28 e 12', c('cob_vini', d40) + ' / ' + c('cob_bryan', d40))
+  // o cliente de um pedido do Vinicius escreveu pro Bryan: o pedido e do Bryan, e os proximos compensam
+  const d = ler(); let passou = 0
+  for (const l of d.leads) if (passou < 5 && l.cob === 'cob_vini' && /^Parte/.test(l.nome)) { l.cob = 'cob_bryan'; passou++ }
+  sq.prepare('UPDATE dashboard_state SET data=?, version=version+1 WHERE id=1').run(JSON.stringify(d))
+  const mais = poe(...Array.from({ length: 50 }, cria)); await batida()
+  const tot = ler().leads.filter((l) => /^Parte/.test(l.nome))
+  t(mais.length === 50 && c('cob_vini', tot.map((l) => l.cob)) === 70 && c('cob_bryan', tot.map((l) => l.cob)) === 30, '5 pedidos trocaram de dono no caminho: em 100, continua 70 e 30', c('cob_vini', tot.map((l) => l.cob)) + ' / ' + c('cob_bryan', tot.map((l) => l.cob)))
+  r = await req('GET', '/api/cob/regra', TK.dir)
+  t(r.j.novos && r.j.novos.cob_vini === 70 && r.j.novos.cob_bryan === 30 && r.j.novos.cob_haynan === 0, 'a tela recebe quantos cada um ja pegou desde que a regra foi salva', JSON.stringify(r.j.novos))
+  // o link do cliente novo segue a mesma regra: quem esta fora nunca atende cliente novo
+  const links = []
+  for (let i = 0; i < 6; i++) { const x = await req('GET', '/entrega/' + b36('55119700' + (20000 + i))); links.push(x.loc) }
+  t(links.every((x) => !x.startsWith(WA_HAY)), 'o link de acompanhar pedido nao manda cliente novo pro que esta fora', links.map((x) => x.slice(14, 27)).join(' '))
+  const antigo = ler().leads.find((l) => l.wa === '5515900000001')
+  t(antigo && antigo.cob === 'cob_haynan', 'e o que ja era do Haynan continua com ele', antigo && antigo.cob)
+
+  // `quem` nos outros modos
+  r = await regra({ modo: 'menos', quem: ['cob_haynan', 'cob_bryan'] })
+  const l2 = poe(...Array.from({ length: 8 }, cria)); await batida()
+  t(r.st === 200 && l2.every((x) => doId(x.id).cob !== 'cob_vini'), '"quem tem menos" so entre os dois escolhidos', l2.map((x) => doId(x.id).cob).join(','))
+  r = await regra({ modo: 'vendedor', quem: ['cob_vini', 'cob_bryan'], porVend: { vend_gui: 'cob_haynan', vend_kev: 'cob_vini' } })
+  const l3 = poe({ ...cria(), at: 'vend_gui' }, { ...cria(), at: 'vend_kev' }); await batida()
+  t(doId(l3[0].id).cob !== 'cob_haynan' && doId(l3[1].id).cob === 'cob_vini', 'por vendedor: quem esta fora nao recebe nem do vendedor dele', l3.map((x) => doId(x.id).cob).join(','))
+  r = await regra({ modo: 'menos', quem: ['nao_existe'] }); t(r.st === 400, 'cobrador que nao existe nao entra', String(r.st))
+  // quem recebia saiu da casa: a regra nao para a operacao
+  await regra({ modo: 'partes', partes: { cob_vini: 100 } })
+  sq.prepare("UPDATE users SET archived=1 WHERE id='cob_vini'").run()
+  const [l4] = poe(cria()); await batida()
+  t(['cob_bryan', 'cob_haynan'].includes(doId(l4.id).cob), 'o unico escolhido foi arquivado: o pedido novo vai pros que ficaram, nunca fica sem dono', doId(l4.id).cob)
+}
+
 console.log('\n' + ok + ' de ' + (ok + mau) + ' conferencias passaram')
 process.exit(mau ? 1 : 0)

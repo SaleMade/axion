@@ -153,8 +153,8 @@ t(r.st === 200 && r.j.ok === true && !r.j.negados && naLinha('300').col === 'Fru
 t(leuInteiro === 0, 'pelo caminho curto', String(leuInteiro))
 t((naLinha('300').hist || []).some((h) => h.to === 'Frustrados' && h.who === 'kanban:cob_bryan'), 'com historico em nome dele')
 t(linha().version === vAntes + 1 && r.j.version === vAntes + 1, 'versao +1 e a resposta traz a nova', linha().version + ' / ' + r.j.version)
-r = await salva(TK.bryan, '300', { col: 'Enviado', antes: { spg: 'Pendente', col: 'Frustrados' } })
-t(r.st === 200 && Array.isArray(r.j.negados) && r.j.negados.includes('col') && naLinha('300').col === 'Frustrados', 'cobrador NAO leva pra etapa de entrega: recusado e a coluna fica', JSON.stringify(r.j))
+r = await salva(TK.bryan, '300', { col: 'Coluna Que Nao Existe', antes: { spg: 'Pendente', col: 'Frustrados' } })
+t(r.st === 200 && Array.isArray(r.j.negados) && r.j.negados.includes('col') && naLinha('300').col === 'Frustrados', 'cobrador NAO leva pra etapa que nao existe no quadro: recusado e a coluna fica (pra etapa de entrega ele leva desde 03/12/2026)', JSON.stringify(r.j))
 vAntes = linha().version
 r = await salva(TK.bryan, '300', { col: 'Devolvido', antes: { spg: 'Pendente', col: 'Enviado' } })
 t(r.st === 409 && r.j.mudou === true && r.j.col === 'Frustrados', '`antes` errado (a tela abriu o pedido em outra coluna) recusa com 409 e diz a coluna atual', JSON.stringify(r.j))
