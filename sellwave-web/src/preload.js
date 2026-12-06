@@ -47,6 +47,7 @@ contextBridge.exposeInMainWorld('sw', {
   // A COBRANCA (31/10/2026): o quadro e a agenda do cobrador, a ficha do pedido, gravar pela rota da
   // dash, o link curto, abrir link no navegador, chamar o cliente por um dos numeros e o lembrete.
   cobDados: (sig) => chamar('sw:cob-dados', { sig }),
+  cobPulso: () => chamar('sw:cob-pulso', {}),
   cobPedido: (id) => chamar('sw:cob-pedido', { id }),
   cobSalva: (id, patch) => chamar('sw:cob-salva', { id, patch }),
   cobCurto: (url, id) => chamar('sw:cob-curto', { url, id }),

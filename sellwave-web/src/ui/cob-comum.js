@@ -440,7 +440,7 @@
       '<div class="fx-pg-cal" data-para="prox" hidden></div>', 'prox')
       + linhaPg(I.imagem, 'Print', '<span class="fx-pg-arq"></span>'
         + '<button type="button" class="fx-chip" data-acao="pg-colar" title="Colar o print copiado (ou Ctrl+V aqui)">' + I.colar + 'Colar</button>'
-        + '<button type="button" class="fx-chip" data-acao="pg-arquivo" title="Escolher o arquivo">' + I.clipe + 'Arquivo</button>')
+        + '<button type="button" class="fx-chip" data-acao="pg-arquivo" title="Escolher a imagem ou o PDF">' + I.clipe + 'Arquivo</button>')
       + '<div class="fx-pg-pe"><button type="button" class="fx-bt fx-fraco" data-acao="pg-cancela">Cancelar</button><button type="button" class="fx-bt fx-verde" data-acao="pg-confirma">Confirmar</button></div>'
       + '</div>'
     return h
@@ -566,6 +566,7 @@
       + coms.slice(0, 12).map((c, i) => '<div class="fx-com-item" data-i="' + i + '"><div><b>' + esc(c.quem || 'alguém') + '</b><time>' + esc(c.quando) + (c.editado ? ' · editado' : '') + '</time>'
         + (c.meu && c.tipo !== 'image' && c.time ? '<button class="fx-ic" data-acao="com-edita" data-i="' + i + '" title="Editar">' + I.lapis + '</button>' : '') + '</div>'
         + (c.tipo === 'image' && c.url ? '<button class="fx-mini fx-com-img" data-acao="com-img" data-i="' + i + '" title="Abrir a imagem no navegador">' + I.foto + 'Ver imagem</button>' : '')
+        + (c.tipo !== 'image' && c.url && /pdf/i.test(c.mime || '') ? '<button class="fx-mini fx-com-img" data-acao="com-img" data-i="' + i + '" title="Abrir o PDF no navegador">' + I.clipe + 'Ver PDF</button>' : '')
         + (c.tx ? '<p>' + esc(c.tx) + '</p>' : '') + '</div>').join('')
       + '</div>'
     // historico
@@ -732,15 +733,19 @@
       if (!quieto) diz('Não achei imagem copiada. Copie o print e clique de novo, ou use "Arquivo".', true)
       return null
     }
-    const leArquivo = async (f) => {
-      if (!f || !/^image\//.test(String(f.type || ''))) { diz('Só imagem (PNG, JPG, WebP).', true); return null }
-      if (f.size > 20 * 1024 * 1024) { diz('Imagem muito grande (máximo 20 MB).', true); return null }
-      return { bytes: new Uint8Array(await f.arrayBuffer()), mime: f.type, nome: String(f.name || 'imagem').slice(0, 80) }
+    // IMAGEM OU PDF (06/12/2026, pedido do Bruno: o comprovante do banco as vezes vem em PDF). `pdf` = aceita
+    // PDF (o print do pagamento); o comentario com imagem continua so imagem.
+    const leArquivo = async (f, pdf) => {
+      const tipo = String((f && f.type) || '').toLowerCase()
+      const ehPdf = !!pdf && !!f && (tipo === 'application/pdf' || /\.pdf$/i.test(String(f.name || '')))
+      if (!f || ((!/^image\//.test(tipo) || /svg/.test(tipo)) && !ehPdf)) { diz(pdf ? 'Só imagem ou PDF (PNG, JPG, WebP ou PDF).' : 'Só imagem (PNG, JPG, WebP).', true); return null }
+      if (f.size > 20 * 1024 * 1024) { diz('Arquivo muito grande (máximo 20 MB).', true); return null }
+      return { bytes: new Uint8Array(await f.arrayBuffer()), mime: ehPdf ? 'application/pdf' : f.type, nome: String(f.name || (ehPdf ? 'comprovante.pdf' : 'imagem')).slice(0, 80) }
     }
-    const escolheImagem = (fim) => {
+    const escolheImagem = (fim, pdf) => {
       const inp = document.createElement('input')
-      inp.type = 'file'; inp.accept = 'image/*'
-      inp.onchange = async () => { const a = await leArquivo(inp.files && inp.files[0]); if (a) fim(a) }
+      inp.type = 'file'; inp.accept = pdf ? 'image/*,application/pdf,.pdf' : 'image/*'
+      inp.onchange = async () => { const a = await leArquivo(inp.files && inp.files[0], pdf); if (a) fim(a) }
       inp.click()
     }
     // COMENTARIO COM IMAGEM: o texto do campo vai junto, como legenda (igual a dash).
@@ -883,7 +888,7 @@
         return
       }
       if (acao === 'pg-colar') { const a = await printDaArea(); if (a) { pg.arq = a; atualizaPg() } return }
-      if (acao === 'pg-arquivo') { escolheImagem((a) => { pg.arq = a; atualizaPg() }); return }
+      if (acao === 'pg-arquivo') { escolheImagem((a) => { pg.arq = a; atualizaPg() }, true); return }
       if (acao === 'pg-tira') { pg.arq = null; atualizaPg(); return }
       if (acao === 'pg-confirma') {
         if (enviando || !pg.modo) return
@@ -899,7 +904,8 @@
           if (pg.arq) {
             const up = await sobe(pg.arq)
             if (!up) return
-            comentario = { tx: texto, kind: 'image', url: up.url, mime: up.mime || pg.arq.mime, file_name: pg.arq.nome }
+            const mime = up.mime || pg.arq.mime
+            comentario = { tx: texto, kind: /pdf/i.test(mime) ? 'file' : 'image', url: up.url, mime, file_name: pg.arq.nome }
           }
           // SEM `who` no comentario: o servidor carimba quem esta logado.
           const patch = patchPagamento({ modo: ef, valor: v, quando: pg.quando, prox, jaPago, spg: p.spg, col: p.colBruta, comentario })

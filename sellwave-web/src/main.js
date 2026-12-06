@@ -3160,6 +3160,9 @@ const abreLinkCob = (url) => {
   return { ok: true }
 }
 ipcMain.handle('sw:cob-dados', (_e, { sig }) => lerCob('/api/swweb/cobranca?sig=' + encodeURIComponent(String(sig || '')) + comoE()))
+// O PULSO DO QUADRO (06/12/2026, queixa dos cobradores: "o segundo Kanban acaba nao atualizando no mesmo
+// instante"): a versao do estado, uns 40 bytes. Mudou, o quadro rele na hora em vez de esperar os 30 s.
+ipcMain.handle('sw:cob-pulso', () => lerCob('/api/state/pulso'))
 ipcMain.handle('sw:cob-pedido', (_e, { id }) => lerCob('/api/swweb/cobranca/pedido?id=' + encodeURIComponent(String(id || '')) + comoE()))
 ipcMain.handle('sw:cob-salva', (_e, { id, patch }) => salvaCob(id, patch))
 ipcMain.handle('sw:cob-curto', (_e, { url, id }) => curtoCob(url, id))
@@ -3180,7 +3183,8 @@ async function sobeCob(id, arq) {
   const lid = String(id || '').trim()
   if (!/^[\w.-]{1,40}$/.test(lid)) return { ok: false, erro: 'Pedido inválido.' }
   const mime = String((arq && arq.mime) || '').toLowerCase()
-  if (!/^image\/(png|jpe?g|webp|gif)$/.test(mime)) return { ok: false, erro: 'Só imagem (PNG, JPG, WebP)' }
+  // PDF tambem (06/12/2026): o comprovante do pagamento as vezes e PDF. O servidor so guarda imagem e PDF.
+  if (!/^image\/(png|jpe?g|webp|gif)$/.test(mime) && mime !== 'application/pdf') return { ok: false, erro: 'Só imagem ou PDF' }
   let corpo = null
   try { corpo = Buffer.from(arq && arq.bytes ? arq.bytes : []) } catch (_) { corpo = null }
   if (!corpo || !corpo.length) return { ok: false, erro: 'Imagem vazia' }
@@ -4656,6 +4660,7 @@ async function rodaAuto(it) {
       entregue: 'Mensagem de pedido entregue enviada para ', retirada: 'Lembrete de retirada enviado para ',
       naoachou: 'Aviso de entrega não concluída enviado para ', naopagou: 'Lembrete de pagamento enviado para ',
       atrasou: 'Aviso de atraso enviado para ', pagou: 'Agradecimento do pagamento enviado para ',
+      agendado: 'Aviso de pedido separado enviado para ',
     }[it.tipo] || 'Recepção automática enviada para '
     avisaCasca('sw:aviso', { nk: it.nk, texto: oQue + (it.nome || 'o cliente') + '.' })
   }
@@ -4687,9 +4692,12 @@ function anotaEspera(motivo) {
 }
 async function autoCobranca() {
   if (autoRodando || !config.token || Date.now() < autoProximaEm) return
+  // OS NUMEROS DE VENDA TAMBEM (06/12/2026): o aviso de PEDIDO AGENDADO sai pelo numero em que o cliente
+  // conversou por ultimo, que normalmente e o do vendedor. O servidor decide o que vai por cada um: pelo
+  // numero de venda so sai esse aviso; as mensagens da cobranca continuam so nos numeros de cobranca.
   const nks = [...abertos.keys()].filter((nk) => {
     const s = abertos.get(nk)
-    return alugados.has(nk) && ehDeCobranca(nk) && prontoCob(nk) && !!(s && s.prontoEm) && Date.now() - s.prontoEm >= AUTO_PRONTO_MS
+    return alugados.has(nk) && prontoCob(nk) && !!(s && s.prontoEm) && Date.now() - s.prontoEm >= AUTO_PRONTO_MS
       && esperaPareadoFaltaMs(nk) <= 0   // recem pareado so recebe (ver livrePareado)
   })
   if (!nks.length) return

@@ -156,8 +156,31 @@
       erro = 'Não deu pra falar com a dash.'
     } finally { buscando = false }
   }
-  // De 30 em 30 s com o quadro aberto, de minuto em minuto fechado (a faixa e o lembrete).
+  // O MESMO QUADRO DA DASH, NA MESMA HORA (06/12/2026, queixa dos cobradores via Bruno: mudou na dash, aqui
+  // demorava, "as vezes nem e movido direito"). Antes o quadro aberto relia de 30 em 30 s: um pago marcado na
+  // dash levava ate meio minuto pra sair da coluna aqui. Agora, com o quadro ou a ficha abertos, pergunta de
+  // 4 em 4 s so a VERSAO do estado (uns 40 bytes); mudou, rele na hora (no maximo uma releitura a cada 5 s,
+  // o mesmo piso da dash). Voltar pro app tambem rele. A releitura de 30 s continua, pra conversa nova.
   let ultima = 0
+  let versaoVista = 0, pulsando = false, ultimaPorPulso = 0
+  async function pulso() {
+    if (pulsando || !modo() || document.hidden || !aberto || !window.sw.cobPulso) return
+    pulsando = true
+    try {
+      const r = await window.sw.cobPulso()
+      const v = Number(r && r.version) || 0
+      if (!v) return
+      if (!versaoVista) { versaoVista = v; return }
+      if (v === versaoVista || Date.now() - ultimaPorPulso < 5000 || arrastando) return
+      versaoVista = v
+      ultimaPorPulso = Date.now()
+      ultima = Date.now()
+      await busca()
+    } catch (_) { /* a proxima volta pergunta de novo */ } finally { pulsando = false }
+  }
+  setInterval(pulso, 4000)
+  window.addEventListener('focus', () => { if (aberto && modo() && Date.now() - lidoEm > 3000) { ultima = Date.now(); busca() } })
+  // De 30 em 30 s com o quadro aberto, de minuto em minuto fechado (a faixa e o lembrete).
   setInterval(() => {
     if (!modo() || document.hidden) return
     // VIROU O DIA com o quadro aberto: atrasado, hoje e amanha mudam de lugar mesmo sem pedido novo
