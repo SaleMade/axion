@@ -163,7 +163,7 @@ const manda = async (it, quem = 'bry') => {
   const f = await chama(TK[quem], '/api/swweb/auto/feito', { k: it.k, chaves: it.chaves, nk: it.nk, ok: true, n: (it.partes || it.textos).length }, maq);
   return { p: p.d, f: f.d };
 };
-const TODAS = { rec: true, recr: true, pos: true, sai: true, ent: true, ret: true, nach: true, npg: true, atr: true, pag: true };
+const TODAS = { rec: true, recr: true, pos: true, sai: true, ent: true, ret: true, nach: true, npg: true, atr: true, pag: true, agd: true };   // agd = pedido agendado (06/12/2026)
 
 _log('\nSO O QUE A DIRECAO LIGOU, E SO PRO APP NOVO\n');
 let r = await chama(TK.dir, '/api/cob/auto', { rec: true, pos: true });
@@ -171,7 +171,7 @@ let it = await itens();
 vale('com so recepcao e codigo ligados, nenhum tipo novo sai', it.length > 0 && it.every((x) => x.tipo === 'recepcao' || x.tipo === 'postado'), it.map((x) => x.tipo).join(','));
 r = await chama(TK.dir, '/api/cob/auto', TODAS);
 vale('a direcao liga as dez', r.st === 200 && Object.keys(TODAS).every((k) => r.d.cfg[k] === true), JSON.stringify(r.d.cfg && Object.keys(TODAS).filter((k) => !r.d.cfg[k])));
-vale('a resposta leva o catalogo (10 automacoes) e os campos de texto', Array.isArray(r.d.tipos) && r.d.tipos.length === 10 && r.d.campos && r.d.campos.ret5 && r.d.padrao.pagou, String(r.d.tipos && r.d.tipos.length));
+vale('a resposta leva o catalogo (11 automacoes, com o pedido agendado) e os campos de texto', Array.isArray(r.d.tipos) && r.d.tipos.length === 11 && r.d.campos && r.d.campos.ret5 && r.d.padrao.pagou, String(r.d.tipos && r.d.tipos.length));
 it = await itens('1.26.16');
 vale('app antigo (1.26.16) so recebe recepcao e codigo', it.length > 0 && it.every((x) => x.tipo === 'recepcao' || x.tipo === 'postado'), it.map((x) => x.tipo).join(','));
 it = await itens();
@@ -253,7 +253,7 @@ await chama(TK.dir, '/api/cob/auto', TODAS);
 
 _log('\nCADA COBRADOR LIGA E DESLIGA AS DELE\n');
 r = await chama(TK.bry, '/api/swweb/auto/config', null, 'mb');
-vale('o cobrador ve as dez, todas ligadas, com os textos', r.st === 200 && r.d.tipos.length === 10 && r.d.tipos.every((t) => t.direcao && t.meu) && r.d.tipos.find((t) => t.id === 'ret').textos.length === 5, JSON.stringify(r.d.tipos && r.d.tipos.map((t) => t.id + (t.meu ? '+' : '-'))));
+vale('o cobrador ve as dez, todas ligadas, com os textos', r.st === 200 && r.d.tipos.length === 11 && r.d.tipos.every((t) => t.direcao && t.meu) && r.d.tipos.find((t) => t.id === 'ret').textos.length === 5, JSON.stringify(r.d.tipos && r.d.tipos.map((t) => t.id + (t.meu ? '+' : '-'))));
 r = await chama(TK.kev, '/api/swweb/auto/config', null, 'mk');
 vale('vendedor nao tem a aba (403)', r.st === 403, String(r.st));
 r = await chama(TK.bry, '/api/swweb/auto/config', { id: 'ret', ligado: false }, 'mb');

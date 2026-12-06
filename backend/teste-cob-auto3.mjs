@@ -131,7 +131,7 @@ const cfgDe = async (quem, como) => (await chama(TK[quem], '/api/swweb/auto/conf
 const txDe = (d, campo) => { for (const t of (d.tipos || [])) for (const x of (t.textos || [])) if (x.campo === campo) return x; return null; };
 const salva = (quem, corpo) => chama(TK[quem], '/api/swweb/auto/config', corpo, 'm' + quem[0]);
 const cru = (k) => { const r = sq.prepare('SELECT value FROM app_config WHERE key=?').get(k); return r ? JSON.parse(r.value) : null; };
-const TODAS = { rec: true, recr: true, pos: true, sai: true, ent: true, ret: true, nach: true, npg: true, atr: true, pag: true };
+const TODAS = { rec: true, recr: true, pos: true, sai: true, ent: true, ret: true, nach: true, npg: true, atr: true, pag: true, agd: true };   // agd = pedido agendado (06/12/2026)
 const APRES = 'Aqui quem fala é o Elias sou o rapaz responsável pela parte da entrega e financeira do tratamento da GlicoSix.';
 
 let r = await chama(TK.dir, '/api/cob/auto', TODAS);
@@ -273,7 +273,7 @@ c = await cfgDe('dir');
 const tp = (d, id) => (d.tipos || []).find((t) => t.id === id) || {};
 const casaTxt = (await chama(TK.dir, '/api/cob/auto')).d.cfg.txt;
 vale('a aba da direcao e a da casa: sem "de", com a lista dos cobradores pro seletor', c.casa === true && c.dir === true && c.de === null && JSON.stringify(c.cobradores) === JSON.stringify([{ id: 'bry', nome: 'Bryan' }, { id: 'hay', nome: 'Haynan' }]), JSON.stringify([c.casa, c.de, c.cobradores]));
-vale('o interruptor e o da operacao (as dez ligadas) e nunca "desligada pela direcao"', c.tipos.length === 10 && c.tipos.every((t) => t.meu === true && t.direcao === true), c.tipos.filter((t) => !t.meu).map((t) => t.id).join(','));
+vale('o interruptor e o da operacao (as dez ligadas) e nunca "desligada pela direcao"', c.tipos.length === 11 && c.tipos.every((t) => t.meu === true && t.direcao === true), c.tipos.filter((t) => !t.meu).map((t) => t.id).join(','));
 vale('conta o que saiu hoje por TODOS os numeros de cobrador', tp(c, 'sai').hoje === 2 && tp(c, 'pag').hoje === 1 && c.numeros === 2, JSON.stringify([tp(c, 'sai').hoje, tp(c, 'pag').hoje, c.numeros]));
 vale('os ultimos envios sao de todos, com o nome de quem mandou', c.ultimos.length === 3 && c.ultimos.map((x) => x.quem + ':' + x.id).join('|') === 'Haynan:pag|Haynan:sai|Bryan:sai', JSON.stringify(c.ultimos.map((x) => [x.quem, x.id])));
 vale('diz quem desligou a dele e quem usa outro texto', tp(c, 'ret').desligou.join(',') === 'Bryan' && tp(c, 'sai').desligou.length === 0

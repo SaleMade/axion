@@ -19085,6 +19085,10 @@ const COB_AUTO_TXT = {
     + 'Assim que tiver novidade, te aviso por aqui. 👍',
   pagou: 'Recebi a confirmação do seu pagamento, {primeiro}! ✅\n\n'
     + 'Muito obrigado pela confiança. Qualquer dúvida sobre o tratamento, é só me chamar aqui. 👍',
+  // PEDIDO AGENDADO (06/12/2026): o texto de verdade e o do socio do Bruno, que ele escreve na dash.
+  agendado: '{saudacao}, {primeiro}! Tudo bem?\n\n'
+    + 'Seu pedido do Glico Six já está separado aqui pra sair, como a gente combinou pro dia {data}. 📦\n\n'
+    + 'Posso mandar? Me confirma por aqui. 👍',
 };
 // ══ AS AUTOMACOES NOVAS (11/11/2026) ═════════════════════════════════════════════════════════════
 // Pedido do Bruno com o print do Heynan cobrando as retiradas ("nossa taxa de frustrado em retirada ta
@@ -19123,6 +19127,9 @@ const COB_AUTO_TIPOS = [
   { id: 'npg', db: 'naopagou', nome: 'Entregue e não pagou', dica: 'No dia seguinte à entrega, sem pagamento: lembrete com o link de pagamento.', campos: ['naopagou'] },
   { id: 'atr', db: 'atrasou', nome: 'Atrasou na transportadora', dica: 'Mais de 7 dias com a transportadora: avisa que está acompanhando.', campos: ['atrasou'] },
   { id: 'pag', db: 'pagou', nome: 'Pagou', dica: 'O pagamento caiu: agradece.', campos: ['pagou'] },
+  // PEDIDO AGENDADO (06/12/2026, ver _agdItens): sai pelo numero da ultima conversa (normalmente o do
+  // vendedor), com a foto configurada na dash; a resposta do cliente vira comentario no pedido.
+  { id: 'agd', db: 'agendado', nome: 'Pedido agendado', dica: 'Venda futura, no dia de despachar: avisa que o pedido está separado (com a foto) e pergunta se pode mandar. A resposta do cliente vira comentário no pedido.', campos: ['agendado'], foto: true },
 ];
 const COB_AUTO_CAMPOS = {
   saudacao: { rot: 'Saudação', vars: '{saudacao} {primeiro} {nome}', linhas: 1 },
@@ -19140,6 +19147,7 @@ const COB_AUTO_CAMPOS = {
   naopagou: { rot: 'Entregue e não pagou', vars: '{saudacao} {primeiro} {valor} {link_pag}', linhas: 7 },
   atrasou: { rot: 'Atrasou na transportadora', vars: '{saudacao} {primeiro} {link}', linhas: 6 },
   pagou: { rot: 'Pagou', vars: '{saudacao} {primeiro}', linhas: 3 },
+  agendado: { rot: 'Pedido separado', vars: '{saudacao} {primeiro} {nome} {valor} {data}', linhas: 6 },
 };
 // ══ CADA UM ARRUMA O TEXTO DELE (13/11/2026) ═════════════════════════════════════════════════════
 // Pedido do Bruno: "eu quero que tanto eu quanto os meus cobradores tenham autonomia para poder editar
@@ -19156,12 +19164,13 @@ const COB_AUTO_CAMPOS = {
 const COB_AUTO_VARS = {
   saudacao: 'Bom dia / Boa tarde', primeiro: 'Primeiro nome', nome: 'Nome completo', valor: 'Valor', codigo: 'Código de rastreio',
   link: 'Link do rastreio', link_pag: 'Link de pagamento', endereco: 'Endereço', quando: 'Hoje ou ontem',
+  data: 'Data combinada',
 };
 const _COB_AUTO_VARS_DE = {
   saudacao: ['saudacao', 'primeiro', 'nome'], apresenta: ['saudacao', 'primeiro', 'nome'],
   localizei: ['saudacao', 'primeiro', 'nome', 'valor'], postado: ['saudacao', 'primeiro', 'nome', 'valor', 'codigo', 'link'],
 };
-const _COB_AUTO_VARS_MAIS = { entregue: ['quando'], naoachou: ['endereco'], naopagou: ['link_pag'] };
+const _COB_AUTO_VARS_MAIS = { entregue: ['quando'], naoachou: ['endereco'], naopagou: ['link_pag'], agendado: ['data'] };
 const _cobAutoVarsDe = (campo) => _COB_AUTO_VARS_DE[campo] || ['saudacao', 'primeiro', 'nome', 'valor', 'codigo', 'link', ...(_COB_AUTO_VARS_MAIS[campo] || [])];
 // '' = pode salvar; senao, a frase que a tela mostra.
 function _cobAutoConfere(campo, texto) {
@@ -19197,7 +19206,7 @@ const COB_AUTO_PESSOA_KEY = 'cob_auto_pessoa';
 const COB_AUTO_APP_NOVO = [1, 26, 17];          // o primeiro app que conhece `partes`, `falouDesde` e os tipos novos
 const COB_AUTO_GAP_S = 3 * 3600;
 const COB_AUTO_POR_HORA = 12;                   // das que a gente comeca (fora a recepcao), por numero
-const COB_AUTO_PRIO = { pagou: 1, entregue: 2, naoachou: 3, saiu: 4, retirada: 5, naopagou: 6, atrasou: 7 };
+const COB_AUTO_PRIO = { pagou: 1, entregue: 2, naoachou: 3, saiu: 4, retirada: 5, naopagou: 6, atrasou: 7, agendado: 8 };
 const COB_AUTO_JANELA_S = 72 * 3600;
 const COB_AUTO_ESPERA_S = 60;
 const COB_AUTO_ANDOU_MS = 10 * 86400000;
@@ -19219,6 +19228,8 @@ async function _cobAutoTabela(env) {
   try { await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_swweb_auto_nk ON swweb_auto(nk, pego_ts)').run(); } catch (_) { /* sem indice so fica mais lento */ }
   _cobAutoTabOk = true;
 }
+// A foto do pedido agendado so pode ser arquivo nosso (subiu pela /api/comprovante), guardado sem assinatura.
+const _agdFotoOk = (v) => { const u = _arqLimpaJson(String(v || '')).trim(); return /^https:\/\/[a-z0-9.-]+\/api\/arquivo\/comprovante%2F[^\s"'<>]{4,240}$/i.test(u) ? u : ''; };
 async function _cobAutoCfg(env) {
   let c = null;
   try { const v = await _readConfig(env, COB_AUTO_KEY); c = v ? JSON.parse(v) : null; } catch (_) { c = null; }
@@ -19229,7 +19240,7 @@ async function _cobAutoCfg(env) {
     const v = String(t[k] == null ? '' : t[k]).replace(/\r\n/g, '\n').trim();
     txt[k] = v ? v.slice(0, 2000) : COB_AUTO_TXT[k];
   }
-  const out = { txt, por: String(c.por || ''), em: Number(c.em) || 0 };
+  const out = { txt, por: String(c.por || ''), em: Number(c.em) || 0, agd_foto: _agdFotoOk(c.agd_foto) };
   for (const id of COB_AUTO_IDS) out[id] = c[id] === true;
   // "COM RASTREIO" NASCEU DENTRO DA RECEPCAO (09/11): enquanto ninguem mexer nela, segue a recepcao.
   if (c.recr == null) out.recr = out.rec;
@@ -19503,6 +19514,239 @@ async function _cobAutoJa(env, ks) {
 }
 // OS NUMEROS DE COBRANCA DA CASA: n8 -> { nk, at }. Dono com cargo cobrador, da casa (sem afiliado
 // no cadastro nem no chip).
+// ══ PEDIDO AGENDADO (06/12/2026) ═════════════════════════════════════════════════════════════════
+//
+// Pedido do socio do Bruno (audio): "eu quero mandar os pedidos agendados tambem (...) a foto dos frascos
+// ali na embalagem (...) 'seu pedido ta separado aqui' (...) e que o bot tambem tivesse o retorno (...) o
+// bot fala nos comentarios: tive resposta, essa aqui e a resposta, ele falou que quer enviar, ele falou que
+// nao tem mais dinheiro, ele falou que so tem R$ 100". Venda futura que vira frustrado custa frasco e frete.
+//
+// QUAL PEDIDO: venda futura da casa (etiqueta venda-futura) ainda NAO ACEITA (esta nas Aceitacoes, nao foi
+// pra PayLog), sem pagamento. A data dela e a "data prevista do pagamento" do Novo Pedido.
+// QUANDO: no dia de despachar = a data menos o prazo da transportadora pro estado (dias uteis, a MESMA
+// tabela do lib/prazo-entrega.js da dash: mudou la, muda aqui). Das 9h as 20h. Atrasou (o pedido foi
+// feito em cima da hora, ou a automacao foi ligada depois), sai assim que puder, ate 2 dias depois da data.
+// POR QUAL NUMERO: o numero nosso em que o cliente conversou por ULTIMO (60 dias). E onde ele ja fala com a
+// gente, normalmente o do vendedor que vendeu: mensagem nova num numero que ele nunca viu e o padrao que
+// derruba numero. Sem conversa nenhuma, nao sai. Quem manda e o SellWave Web com aquele numero aberto
+// (desde a 1.26.28 o app tambem pergunta pelos numeros de venda, so pra isto).
+// A RESPOSTA: o _agdRespostas (manutencao, de 5 em 5 min) le o que o cliente escreveu depois do aviso e,
+// 5 min depois de ele parar de escrever, poe um comentario no pedido com o resumo (IA) e as frases dele.
+// Sem resposta em 24 h, comentario dizendo isso. Cancelar continua sendo da equipe.
+const AGD_FIVE = {
+  AC: 8, AL: 5, AP: 8, AM: 11, BA: 5, CE: 7, DF: 5, ES: 3, GO: 4, MA: 6, MT: 5, MS: 4, MG: 3, PA: 6,
+  PB: 6, PR: 4, PE: 7, PI: 5, RJ: 4, RN: 6, RS: 4, RO: 7, RR: 11, SC: 4, SP: 3, SE: 6, TO: 5,
+};
+const AGD_POR_CEP = ['SP', 'SP', 'RJ', 'MG', 'BA', 'PE', 'CE', 'DF', 'PR', 'RS'];
+const AGD_TRANSP_MAIS = { correios: 2, correios_retirada: 1 };
+function _agdPrazoUteis(l) {
+  let uf = String((l && l.uf) || '').toUpperCase().trim();
+  if (!AGD_FIVE[uf]) { const d = String((l && l.cep) || '').replace(/\D/g, ''); uf = d ? (AGD_POR_CEP[Number(d[0])] || '') : ''; }
+  const base = AGD_FIVE[uf] || 5;
+  return base + (AGD_TRANSP_MAIS[String((l && l.transp) || '')] || 0);
+}
+// O dia (numero de dias desde 1970, no calendario de Brasilia) de uma data 'AAAA-MM-DD...'.
+const _agdDia = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '')); return m ? Math.floor(Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000) : null; };
+// Volta `uteis` dias uteis a partir do dia `d` (sabado e domingo nao contam; 01/01/1970 foi quinta).
+function _agdVoltaUteis(d, uteis) {
+  let x = d, falta = Math.max(0, Number(uteis) || 0);
+  while (falta > 0) { x -= 1; const sem = (x + 4) % 7; if (sem !== 0 && sem !== 6) falta -= 1; }
+  return x;
+}
+const _agdDdMm = (dia) => { const t = new Date(dia * 86400000); return String(t.getUTCDate()).padStart(2, '0') + '/' + String(t.getUTCMonth() + 1).padStart(2, '0'); };
+const _agdEhVendaFutura = (l) => !!l && (!!l.vf || (Array.isArray(l.tags) && l.tags.some((t) => String(t).toLowerCase() === 'venda-futura')));
+// Os pedidos que podem receber o aviso, cada um com o dia de despachar.
+function _agdPedidos(data, agoraMs) {
+  const hoje = _cobAutoDiaBr(agoraMs);
+  const out = [];
+  for (const l of (Array.isArray(data && data.leads) ? data.leads : [])) {
+    if (!l || l.id == null || String(l.afl || '') || !_agdEhVendaFutura(l)) continue;
+    if (l.aceito || String(l.orig || '') !== 'Manual') continue;
+    const col = String(l.col || '');
+    if (col !== 'A Enviar' && col !== 'Reportado') continue;
+    if (_cobPago(l) || !_waNumKey(l.wa)) continue;
+    const diaData = _agdDia(l.agend);
+    if (diaData == null) continue;
+    const prazo = _agdPrazoUteis(l);
+    const envio = _agdVoltaUteis(diaData, prazo);
+    out.push({ l, diaData, envio, prazo, hoje, vence: hoje >= envio && hoje <= diaData + 2 });
+  }
+  return out;
+}
+// O numero nosso (da casa, ativo) da ULTIMA conversa de cada cliente, em 60 dias. k (DDD+8) -> { n8, fone, ts }.
+async function _agdUltimoNumero(env, ks, n8sNossos, agoraS) {
+  const out = new Map();
+  const fones = [...new Set((ks || []).filter((k) => k && k.length === 10).flatMap((k) => ['55' + k, '55' + k.slice(0, 2) + '9' + k.slice(2)]))];
+  if (!fones.length) return out;
+  const r = await env.DB.prepare(
+    'SELECT phone, instance, MAX(ts) ts FROM wa_messages WHERE phone IN (SELECT value FROM json_each(?)) AND ts > ? AND '
+    + _msgDoMundoSql('mundo', '') + ' GROUP BY phone, instance'
+  ).bind(JSON.stringify(fones), agoraS - 60 * 86400).all();
+  for (const x of ((r && r.results) || [])) {
+    const k = _waNumKey(x.phone), n8 = _instNum8(x.instance), ts = Number(x.ts) || 0;
+    if (!k || !n8sNossos.has(n8)) continue;
+    const o = out.get(k);
+    if (!o || ts > o.ts) out.set(k, { n8, fone: String(x.phone || ''), ts });
+  }
+  return out;
+}
+// Os numeros da casa que podem mandar: n8 -> { nk, at }.
+function _agdNumerosCasa(data) {
+  const m = new Map();
+  for (const c of (Array.isArray(data && data.chips) ? data.chips : [])) {
+    if (!c || !c.num || String(c.afl || '') || String(c.st || 'ativo') !== 'ativo') continue;
+    const nk = _waNumKey(c.num);
+    if (nk && nk.length === 10 && c.at) m.set(nk.slice(-8), { nk, at: String(c.at) });
+  }
+  return m;
+}
+// O QUE SAI AGORA pelos numeros `nksAqui` (os abertos na maquina que pergunta). `opts.previa` = a tela da
+// dash: todos os numeros, sem o horario. Cada item tem o formato dos outros da cobranca (ver _cobAutoItens).
+async function _agdItens(env, data, cfg, nksAqui, agoraMs, opts) {
+  opts = opts || {};
+  if (!cfg || !cfg.agd) return [];
+  const agoraS = Math.floor(agoraMs / 1000);
+  if (!opts.previa) { const h = new Date(agoraMs - _COB_BRT).getUTCHours(); if (h < 9 || h >= 20) return []; }
+  const nums = _agdNumerosCasa(data);
+  const aqui = new Set((nksAqui || []).map((x) => String(x).slice(-8)));
+  const cands = _agdPedidos(data, agoraMs).filter((x) => x.vence);
+  if (!cands.length) return [];
+  await _cobAutoTabela(env);
+  const ja = await _cobAutoJa(env, cands.map((x) => 'agd:' + String(x.l.id)));
+  if (!ja) return [];
+  const livres = cands.filter((x) => { const row = ja.get('agd:' + String(x.l.id)); return !row || _cobAutoDeNovo(row, agoraS); });
+  if (!livres.length) return [];
+  let ult;
+  try { ult = await _agdUltimoNumero(env, livres.map((x) => _waNumKey(x.l.wa)), new Set(nums.keys()), agoraS); } catch (_) { return []; }
+  const pess = opts.pess || {};
+  let foto = String(cfg.agd_foto || '');
+  if (foto) { try { foto = JSON.parse(await _arqAssinaJson(env, JSON.stringify(foto))); } catch (_) { /* vai como esta */ } }
+  // O RITMO: no maximo 12 por numero por hora, como as outras que a gente comeca.
+  const naHora = new Map();
+  if (!opts.previa) {
+    try {
+      const r = await env.DB.prepare("SELECT nk, COUNT(*) n FROM swweb_auto WHERE pego_ts > ? AND status IN ('pego','enviado','parcial') AND tipo <> 'recepcao' GROUP BY nk").bind(agoraS - 3600).all();
+      for (const x of ((r && r.results) || [])) naHora.set(String(x.nk), Number(x.n) || 0);
+    } catch (_) { return []; }
+  }
+  const out = [];
+  for (const x of livres) {
+    const l = x.l, k = _waNumKey(l.wa), u = ult.get(k);
+    if (!u) continue;   // nunca conversou com a gente: mensagem fria nao sai
+    const num = nums.get(u.n8);
+    if (!num || (!opts.previa && !aqui.has(u.n8))) continue;
+    if (!opts.previa && (!_cobAutoVale(cfg, pess, 'agd', num.at) || (naHora.get(num.nk) || 0) >= 12)) continue;
+    const nome = String(l.nome || '').trim();
+    const v = _cobValorCobrar(l);
+    const vars = { nome: _cobAutoNome(nome), primeiro: _cobAutoPrimeiro(_cobAutoNome(nome)), valor: v > 0 ? _cobAutoBRL(v) : '', data: _agdDdMm(x.diaData) };
+    const t = _cobAutoMonta(_cobAutoTxtDe(cfg, opts.pessTxt || pess, num.at).agendado, vars, agoraMs);
+    if (!t) continue;
+    const partes = [{ tipo: 'texto', texto: t }];
+    if (foto) partes.push({ tipo: 'midia', kind: 'image', url: foto });
+    const key = 'agd:' + String(l.id);
+    out.push({
+      k: key, tipo: 'agendado', nk: num.nk, fone: u.fone, nome, pedido: String(l.id), codigo: '', desde: 0,
+      textos: [t], partes, falouDesde: 0, chaves: [key], at: num.at,
+      ord: 1e12 + 8 * 1e10 + x.envio,
+    });
+    naHora.set(num.nk, (naHora.get(num.nk) || 0) + 1);
+  }
+  return out;
+}
+// O COMENTARIO DO ROBO no pedido (quem escreve e 'SellWave': nao conta como atendimento de gente).
+async function _agdComenta(env, pedido, texto) {
+  const robo = { id: 'SellWave', role: 'diretor', name: 'SellWave' };
+  const d = new Date(Date.now() - _COB_BRT);
+  const time = String(d.getUTCDate()).padStart(2, '0') + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + ' ' + String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
+  const r = await _comentarioRapido(env, robo, String(pedido), { comment_add: { who: 'SellWave', tx: String(texto).slice(0, 3800), time } });
+  // null = nao achou ou a conferencia falhou: a proxima batida tenta de novo (o estado do aviso nao anda)
+  if (!r) throw new Error('comentario nao gravou');
+  if (typeof r.status === 'number' && r.status >= 400) throw new Error('comentario recusado ' + r.status);
+}
+let _agdTabelaOk = false;
+async function _agdTabela(env) {
+  if (_agdTabelaOk) return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS agd_resp (k TEXT PRIMARY KEY, pedido TEXT, ult_in INTEGER DEFAULT 0, resumido_ts INTEGER DEFAULT 0, sem_resp INTEGER DEFAULT 0)').run();
+  _agdTabelaOk = true;
+}
+const AGD_QUIETO_S = 300;
+// A RESPOSTA DO CLIENTE VIRA COMENTARIO (de 5 em 5 min, no passo de manutencao do cron).
+async function _agdRespostas(env) {
+  const agoraS = Math.floor(Date.now() / 1000);
+  let enviados = [];
+  try {
+    const r = await env.DB.prepare("SELECT k, pedido, fone, feito_ts FROM swweb_auto WHERE tipo = 'agendado' AND status = 'enviado' AND feito_ts > ?").bind(agoraS - 4 * 86400).all();
+    enviados = (r && r.results) || [];
+  } catch (_) { return; }
+  if (!enviados.length) return;
+  await _agdTabela(env);
+  const estado = new Map();
+  try {
+    const r = await env.DB.prepare('SELECT k, ult_in, resumido_ts, sem_resp FROM agd_resp WHERE k IN (SELECT value FROM json_each(?))').bind(JSON.stringify(enviados.map((x) => x.k))).all();
+    for (const x of ((r && r.results) || [])) estado.set(String(x.k), x);
+  } catch (_) { return; }
+  let feitos = 0;
+  for (const e of enviados) {
+    if (feitos >= 6) break;   // uma batida nao vira fila de IA
+    const st = estado.get(String(e.k)) || { ult_in: 0, resumido_ts: 0, sem_resp: 0 };
+    const fones = _cobAutoVariantes(e.fone);
+    let msgs = [];
+    try {
+      const r = await env.DB.prepare(
+        "SELECT ts, type, body FROM wa_messages WHERE phone IN (SELECT value FROM json_each(?)) AND direction = 'in' AND ts > ? AND "
+        + _msgDoMundoSql('mundo', '') + ' ORDER BY ts LIMIT 40'
+      ).bind(JSON.stringify(fones), Number(e.feito_ts) || 0).all();
+      msgs = (r && r.results) || [];
+    } catch (_) { continue; }
+    const ultIn = msgs.length ? Number(msgs[msgs.length - 1].ts) || 0 : 0;
+    try {
+      if (!msgs.length) {
+        if (!st.sem_resp && agoraS - (Number(e.feito_ts) || 0) > 86400) {
+          await _agdComenta(env, e.pedido, 'Robô: o cliente ainda não respondeu o aviso de pedido separado (mandado há mais de 24 h).');
+          await env.DB.prepare('INSERT INTO agd_resp (k, pedido, sem_resp) VALUES (?,?,1) ON CONFLICT(k) DO UPDATE SET sem_resp = 1').bind(e.k, String(e.pedido)).run();
+          feitos++;
+        }
+        continue;
+      }
+      if (ultIn <= (Number(st.ult_in) || 0) || agoraS - ultIn < AGD_QUIETO_S) continue;
+      const frases = msgs.map((m) => {
+        const tipo = String(m.type || '');
+        const corpo = String(m.body || '').replace(/\s+/g, ' ').trim();
+        if (corpo && corpo !== '[ciphertext]') return corpo.slice(0, 400);
+        if (/audio|ptt/.test(tipo)) return '[áudio]';
+        if (/image|video|sticker|document/.test(tipo)) return '[' + (tipo === 'image' ? 'foto' : tipo === 'video' ? 'vídeo' : tipo === 'document' ? 'arquivo' : 'figurinha') + ']';
+        return '';
+      }).filter(Boolean);
+      const resumo = await _agdResume(env, frases);
+      const citacao = frases.join(' / ').slice(0, 900);
+      const texto = 'Robô: o cliente respondeu o aviso de pedido separado.\n'
+        + (resumo ? 'Resumo: ' + resumo + '\n' : '')
+        + 'O que ele escreveu: "' + citacao + '"'
+        + (frases.some((f) => f === '[áudio]') ? '\nTem áudio: ouça no WhatsApp.' : '');
+      await _agdComenta(env, e.pedido, texto);
+      await env.DB.prepare('INSERT INTO agd_resp (k, pedido, ult_in, resumido_ts) VALUES (?,?,?,?) ON CONFLICT(k) DO UPDATE SET ult_in = excluded.ult_in, resumido_ts = excluded.resumido_ts')
+        .bind(e.k, String(e.pedido), ultIn, agoraS).run();
+      feitos++;
+    } catch (err2) { console.log('AGD_RESP_ERRO k=' + e.k + ' ' + String((err2 && err2.message) || err2).slice(0, 160)); }
+  }
+}
+// O RESUMO. Vai so o que o cliente escreveu, nunca o nome dele (a IA gratis nao recebe dado de cliente).
+// Sem IA (sem chave, cota, erro), o comentario sai so com as frases dele.
+async function _agdResume(env, frases) {
+  const so = frases.filter((f) => !/^\[.*\]$/.test(f));
+  if (!so.length) return frases.some((f) => f === '[áudio]') ? 'mandou áudio.' : '';
+  const system = 'Voce resume, em portugues do Brasil, a resposta de um cliente a esta pergunta da loja: '
+    + '"seu pedido ja esta separado pra sair na data que combinamos, posso mandar?". O pagamento e na entrega. '
+    + 'Responda UMA frase curta (ate 160 caracteres) dizendo o que ele decidiu: quer receber, quer adiar (e pra quando), '
+    + 'nao quer mais, esta sem dinheiro, so tem parte do valor (quanto), ou outra coisa. Nao invente: se nao der pra saber, diga "nao deixou claro". '
+    + 'Sem saudacao, sem emoji, sem aspas.';
+  try {
+    const r = await _botIaChamar(env, system, so.join('\n').slice(0, 2000), { orcamentoMs: 20000, maxTokensClaude: 2000 });
+    const t = String((r && r.texto) || '').replace(/\s+/g, ' ').trim();
+    return t ? t.slice(0, 200) : '';
+  } catch (_) { return ''; }
+}
+
 async function _cobAutoNumeros(env, data) {
   const casa = new Set((await _cobradoresDaCasa(env)).map((c) => String(c.id)));
   const m = new Map();
@@ -19966,6 +20210,9 @@ async function handleCobAuto(req, env) {
     }
     const cfg = { txt, por: String(u.name || u.id), em: Date.now() };
     for (const id of COB_AUTO_IDS) cfg[id] = (b && b[id] != null) ? !!b[id] : atual[id];
+    // A FOTO DO PEDIDO AGENDADO: '' tira; sem o campo, fica a que estava.
+    cfg.agd_foto = (b && b.agd_foto != null) ? _agdFotoOk(b.agd_foto) : atual.agd_foto;
+    if (b && b.agd_foto && !cfg.agd_foto) return err('Essa foto não veio da dash. Escolha a imagem de novo.', 400);
     // "com rastreio" so vira escolha propria quando alguem mexe NELA; ate la segue a recepcao
     if (!(b && b.recr != null)) {
       let cru = null;
@@ -19973,7 +20220,7 @@ async function handleCobAuto(req, env) {
       if (!cru || cru.recr == null) delete cfg.recr;
     }
     await _writeConfig(env, COB_AUTO_KEY, JSON.stringify(cfg));
-    return json({ ok: true, cfg: await _cobAutoCfg(env), padrao: COB_AUTO_TXT, tipos: COB_AUTO_TIPOS, campos: COB_AUTO_CAMPOS });
+    return jsonAssinado(env, { ok: true, cfg: await _cobAutoCfg(env), padrao: COB_AUTO_TXT, tipos: COB_AUTO_TIPOS, campos: COB_AUTO_CAMPOS });
   }
   const cfg = await _cobAutoCfg(env);
   await _cobAutoTabela(env);
@@ -20007,10 +20254,13 @@ async function handleCobAuto(req, env) {
     const nomes = await _cobNomes(env);
     const tudo = { ...cfg };
     for (const id of COB_AUTO_IDS) tudo[id] = true;
-    const itens = await _cobAutoItens(env, data, tudo, [...nums.keys()], agoraMs, { previa: true, pessTxt: await _cobAutoPessoas(env) });
+    const pessTxt = await _cobAutoPessoas(env);
+    const itens = (await _cobAutoItens(env, data, tudo, [...nums.keys()], agoraMs, { previa: true, pessTxt }))
+      .concat(await _agdItens(env, data, tudo, [], agoraMs, { previa: true, pessTxt }));
     fila = itens.slice(0, 120).map((x) => {
       const dono = [...nums.values()].find((v) => v.nk === x.nk);
-      return { tipo: x.tipo, nome: x.nome, nk: x.nk, cobrador: dono ? (nomes[dono.at] || '') : '', codigo: x.codigo || '', textos: x.textos, foto: (x.partes || []).some((p) => p.tipo === 'midia') };
+      const at = x.at || (dono ? dono.at : '');
+      return { tipo: x.tipo, nome: x.nome, nk: x.nk, cobrador: at ? (nomes[at] || '') : '', codigo: x.codigo || '', textos: x.textos, foto: (x.partes || []).some((p) => p.tipo === 'midia') };
     });
   } catch (e) { console.log('COB_AUTO_PREVIA_ERRO ' + String((e && e.message) || e).slice(0, 160)); }
   // QUEM DESLIGOU O QUE no app (so nome e as desligadas), pra direcao saber por que nao saiu.
@@ -20022,7 +20272,7 @@ async function handleCobAuto(req, env) {
     pessoas = Object.keys(pess).map((uid) => ({ nome: nomes[uid] || '', off: COB_AUTO_IDS.filter((id) => pess[uid] && pess[uid][id] === false) })).filter((p) => p.nome && p.off.length);
     proprios = _cobAutoProprios(pess, nomes);
   } catch (_) { pessoas = []; proprios = []; }
-  return json({ ok: true, cfg, padrao: COB_AUTO_TXT, tipos: COB_AUTO_TIPOS, campos: COB_AUTO_CAMPOS, hoje, ultimos, fila, pessoas, proprios });
+  return jsonAssinado(env, { ok: true, cfg, padrao: COB_AUTO_TXT, tipos: COB_AUTO_TIPOS, campos: COB_AUTO_CAMPOS, hoje, ultimos, fila, pessoas, proprios });
 }
 
 // ── O QUE O VENDEDOR CRIA NO PAINEL DO SELLWAVE WEB (05/11/2026, pedido do Bruno) ────────────────
@@ -20980,8 +21230,12 @@ async function handleSwWeb(req, env, path) {
     if (!meus.length) return json({ ok: true, itens: [], proxima: 120 });
     const data = await _getDashData(env);
     let itens = [];
-    try { itens = await _cobAutoItens(env, data, cfg, meus.map((nk) => nk.slice(-8)), Date.now(), { pess: await _cobAutoPessoas(env), novo: _cobAutoAppNovo(req) }); }
+    const pess = await _cobAutoPessoas(env);
+    try { itens = await _cobAutoItens(env, data, cfg, meus.map((nk) => nk.slice(-8)), Date.now(), { pess, novo: _cobAutoAppNovo(req) }); }
     catch (e) { console.log('COB_AUTO_ERRO ' + String((e && e.message) || e).slice(0, 160)); itens = []; }
+    // O PEDIDO AGENDADO (06/12/2026) vale pra qualquer numero da casa aberto aqui, nao so os de cobranca.
+    try { itens = itens.concat(await _agdItens(env, data, cfg, meus, Date.now(), { pess })); }
+    catch (e) { console.log('AGD_ERRO ' + String((e && e.message) || e).slice(0, 160)); }
     return json({ ok: true, itens, proxima: 60 });
   }
   // GET /api/swweb/auto/config — A ABA AUTOMACOES do painel do cobrador (11/11/2026): cada automacao
@@ -21127,7 +21381,7 @@ async function handleSwWeb(req, env, path) {
   // POST /api/swweb/auto/feito {k, chaves, ok, pulado, n, motivo} — como foi.
   if (req.method === 'POST' && (path === '/api/swweb/auto/pega' || path === '/api/swweb/auto/feito')) {
     let b; try { b = await req.json(); } catch (_) { return err('Body inválido'); }
-    const chaveOk = (x) => /^(rec|pos|sai|ent|ret|nach|npg|atr|pag):[0-9A-Za-z:._-]{3,160}$/.test(String(x || ''));
+    const chaveOk = (x) => /^(rec|pos|sai|ent|ret|nach|npg|atr|pag|agd):[0-9A-Za-z:._-]{3,160}$/.test(String(x || ''));
     const k = String((b && b.k) || '');
     if (!chaveOk(k)) return err('Chave inválida', 400);
     const extras = (Array.isArray(b && b.chaves) ? b.chaves : []).map(String).filter((x) => x !== k && chaveOk(x)).slice(0, 3);
@@ -21193,6 +21447,11 @@ async function handleSwWeb(req, env, path) {
       } catch (_) { /* a linha extra e so trava */ }
     }
     if (!ok) console.log('COB_AUTO_' + st.toUpperCase() + ' k=' + k + ' n=' + n + ' por=' + por + ' motivo=' + motivo);
+    // PEDIDO AGENDADO ENVIADO: fica escrito no pedido (a equipe ve nas Aceitacoes sem abrir o WhatsApp).
+    if (ok && k.startsWith('agd:')) {
+      try { await _agdComenta(env, k.slice(4), 'Robô: mandei o aviso de pedido separado pelo WhatsApp (número final ' + nk.slice(-4) + '). A resposta do cliente aparece aqui.'); }
+      catch (e) { console.log('AGD_COMENTA_ERRO k=' + k + ' ' + String((e && e.message) || e).slice(0, 120)); }
+    }
     return json({ ok: true, status: st });
   }
 
@@ -29862,7 +30121,10 @@ async function handleComprovanteUpload(req, env) {
   if (!env.MEDIA) return err('Armazenamento de arquivo não configurado', 503);
   const qs = new URL(req.url).searchParams;
   const mime = String(req.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-  if (!/^(image|audio|video)\//.test(mime)) return err('Só imagem, áudio ou vídeo (recebi "' + (mime || 'nada') + '")');
+  // PDF TAMBEM (06/12/2026, pedido do Bruno: o comprovante do pagamento parcial as vezes e PDF). So PDF, nunca
+  // qualquer arquivo: o link sai do nosso dominio, e HTML ou SVG ali viraria pagina nossa com codigo de fora.
+  if (!/^(image|audio|video)\//.test(mime) && mime !== 'application/pdf') return err('Só imagem, PDF, áudio ou vídeo (recebi "' + (mime || 'nada') + '")');
+  if (/^image\/svg/.test(mime)) return err('SVG não: mande PNG, JPG ou PDF.');
   // MEDE PELO CABECALHO E NAO CARREGA O ARQUIVO NA MEMORIA. Antes era arrayBuffer() antes de qualquer
   // conferencia: um video de 90 MB era lido inteiro pra RAM do isolate (que tem 128 MB) so pra ser
   // recusado na linha seguinte. Agora recusa pelo content-length, antes de ler um byte, e o corpo vai
@@ -30014,6 +30276,7 @@ async function handleSaleChatMediaGet(req, env, key) {
       'accept-ranges': 'bytes',
       'cache-control': _ehComprovante ? 'private, max-age=86400' : 'public, max-age=86400',   // comprovante assinado nao vai pra cache compartilhado (item 37)
       'content-type': ct,
+      'x-content-type-options': 'nosniff',
     };
     if (pedaco) {
       cab['content-range'] = 'bytes ' + ini + '-' + (ini + tam - 1) + '/' + obj.size;
@@ -42002,6 +42265,8 @@ export default {
         // O APP QUE PAROU DE REGISTRAR (21/10/2026): de 5 em 5 minutos, duas consultas por indice. Ver _alarmeCapturaParada.
         try { await _alarmeCapturaParada(env); } catch (e) { console.error('[cron] alarme captura parada falhou: ' + String((e && e.message) || e)); }
         try { await _alarmeNumeroMudo(env); } catch (e) { console.error('[cron] alarme numero mudo falhou: ' + String((e && e.message) || e)); }
+        // A resposta do cliente ao aviso de pedido agendado vira comentario (06/12/2026, ver _agdRespostas).
+        try { await _agdRespostas(env); } catch (e) { console.error('[cron] resposta do agendado falhou: ' + String((e && e.message) || e)); }
         // Gira entre quatro tarefas lentas: cada uma cai a cada 80 minutos, que e de sobra pro que
         // elas fazem. Backup e guardado por dentro (1x/hora e so se a versao mudou).
         const volta = Math.floor(minuto / RODIZIO.length) % 4;
