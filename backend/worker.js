@@ -3492,6 +3492,11 @@ function _saidaAvisada(antes, depois) {
 // confirmou nao se apaga na mao. Devolve null quando nao da pra desfazer (so ha parcela da Payt) ou a
 // frase pro historico.
 function _reabrePagamento(lead) {
+  // O PAGO INTEIRO QUE A PLATAFORMA CONFIRMOU tambem nao se desfaz na mao (06/12/2026, achado da revisao):
+  // a trava so valia pra parcela da Payt, e o pedido pago inteiro pelo link (pago_link) ou pelo aviso da Payt
+  // ou da PayLog (a data do pagamento veio dela: pago_ts_fonte 'plataforma') virava Pendente com um arrasto.
+  // Eram 115 pedidos da casa assim em Pagos. Estorno de verdade continua desfazendo sozinho (ver handlePayt).
+  if (lead.pago_link || String(lead.pago_ts_fonte || '') === 'plataforma') return null;
   const lista = Array.isArray(lead.pagamentos) ? lead.pagamentos.slice() : [];
   const alvo = _cobValorCobrar(lead);
   const soma = (l) => l.reduce((t, p) => t + _cobNum(p && p.valor), 0);
@@ -8837,7 +8842,7 @@ async function handleUpdateLead(req, env, leadId, ctx) {
         if (_colCanon(fromCol) === 'Pago' && _colCanon(patch.col) !== 'Pago' && !_COLS_PERDA_CANON.has(_colCanon(patch.col))
           && !patch.pagamento_add && !Array.isArray(patch.pagamentos)) {
           const _nota = _reabrePagamento(lead);
-          if (_nota == null) return json({ ok: false, error: 'A Payt confirmou o pagamento deste pedido. Ele fica em Pagos.' }, 409);
+          if (_nota == null) return json({ ok: false, error: 'O pagamento deste pedido foi confirmado pela plataforma (Payt ou PayLog). Ele fica em Pagos.' }, 409);
           const _h = lead.hist[lead.hist.length - 1];
           if (_nota && _h && !_h.note) _h.note = _nota;
         }

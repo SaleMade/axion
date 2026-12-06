@@ -133,9 +133,21 @@ console.log('\n3. A FICHA DE PARCELAS')
   let r = await salva(TK.cob, '30', { col: 'Entregues' })
   t(r.st === 200 && lead('30').spg === 'Parcial' && lead('30').pagamentos.length === 1 && lead('30').pagamentos[0].valor === 250 && /R\$ 247,00/.test(lead('30').hist.slice(-1)[0].note), 'pago em duas partes: sai a que fechou a conta, fica a primeira e o pedido volta a dever o resto', lead('30'))
   r = await salva(TK.cob, '31', { col: 'Entregues' })
-  t(r.st === 409 && /Payt confirmou/.test(r.j.error) && lead('31').col === 'Pagos' && lead('31').spg === 'Pago' && avisos().length === 1, 'pagamento que a Payt confirmou nao se desfaz na mao: recusa com a frase e nada muda', r)
+  t(r.st === 409 && /confirmado pela plataforma/.test(r.j.error) && lead('31').col === 'Pagos' && lead('31').spg === 'Pago' && avisos().length === 1, 'pagamento que a Payt confirmou nao se desfaz na mao: recusa com a frase e nada muda', r)
   r = await salva(TK.cob, '33', { col: 'Cobrança', spg: 'Parcial', valor_neg: 0, pagamento_add: { valor: 200, quando: '2026-12-02', obs: 'parcial' }, antes: { spg: 'Pago', col: 'Pagos' } })
   t(r.st === 200 && lead('33').spg === 'Parcial' && lead('33').pagamentos.length === 1 && lead('33').pagamentos[0].valor === 200 && r.j.avisada === true, 'a volta de Pagos pro pagamento parcial fica com a parte que ele disse, e avisa', lead('33'))
+}
+
+// O PAGO INTEIRO QUE A PLATAFORMA CONFIRMOU (06/12/2026): pelo link da Payt (pago_link) ou com a data vinda
+// dela (pago_ts_fonte 'plataforma') tambem fica em Pagos. Marcado na mao (fonte 'dash') continua desfazendo.
+{
+  poe([novo('34', 'Pagos', { pago_link: 1796500000 }), novo('35', 'Pagos', { pago_ts: 1796500000000, pago_ts_fonte: 'plataforma' }), novo('36', 'Pagos', { pago_ts: 1796500000000, pago_ts_fonte: 'dash' })])
+  let r = await salva(TK.cob, '34', { col: 'Entregues' })
+  t(r.st === 409 && lead('34').col === 'Pagos' && lead('34').spg === 'Pago', 'pago inteiro pelo link da Payt nao se desfaz na mao', r)
+  r = await salva(TK.dir, '35', { col: 'Entregues' })
+  t(r.st === 409 && lead('35').col === 'Pagos' && lead('35').spg === 'Pago', 'pago que a plataforma confirmou nao se desfaz nem pela direcao', r)
+  r = await salva(TK.cob, '36', { col: 'Entregues' })
+  t(r.st === 200 && lead('36').spg === 'Pendente', 'pago marcado na mao continua desfazendo', r)
 }
 
 console.log('\n4. QUEM NAO PODE, NAO PODE')
