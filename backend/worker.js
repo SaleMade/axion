@@ -8685,6 +8685,19 @@ async function handleUpdateLead(req, env, leadId, ctx) {
     // e o vendedor, no WhatsApp, e a dash nao ve isso. Sem poder registrar, a comissao dele saia
     // sobre o valor cheio - o oposto da regra do Bruno. O dono do lead pode gravar.
     nega(canManage || owns, 'valor_neg');
+    // PEDIDO JA PAGO: O VALOR SO MUDA PELA MAO DE QUEM COBRA (06/12/2026, achado da varredura). O dono do
+    // lead grava o valor combinado enquanto negocia; depois do pago, esse numero e a receita e a base da
+    // comissao de todo mundo, e trocar ele em silencio mudava o fechamento de um mes ja pago.
+    if (!canManage && _eraPagoUp && 'valor_neg' in patch && !_igual(patch.valor_neg, lead.valor_neg) && !negados.includes('valor_neg')) negados.push('valor_neg');
+    // PAGO QUE A PLATAFORMA CONFIRMOU NAO SE DESFAZ MUDANDO SO O PAGAMENTO (06/12/2026). A trava do
+    // _reabrePagamento so valia pra quem tirava o card de Pagos; mandar `spg` sem coluna (o "desfazer" da
+    // ficha, o app) passava por fora. Estorno de verdade desfaz sozinho (handlePaytWebhook). Levar pra uma
+    // coluna de perda continua livre: e decisao da equipe.
+    if (canManage && 'spg' in patch && String(lead.spg || '') === 'Pago' && String(patch.spg || '') !== 'Pago'
+      && (lead.pago_link || String(lead.pago_ts_fonte || '') === 'plataforma')
+      && !(patch.col && _COLS_PERDA_CANON.has(_colCanon(patch.col)))) {
+      return json({ ok: false, error: 'O pagamento deste pedido foi confirmado pela plataforma (Payt ou PayLog). Ele fica em Pagos.' }, 409);
+    }
     // NAO GRAVA METADE. Quando o vendedor manda o mesmo patch com `spg: Pago` e `valor_neg: 350`, o
     // `spg` era recusado (so diretor/cobrador marcam pago) e o `valor_neg` gravava. O pedido ficava
     // "Pendente" valendo 350: a receita nao entrava, a comissao nao registrava e ainda sumia a
@@ -8764,7 +8777,15 @@ async function handleUpdateLead(req, env, leadId, ctx) {
     // deste conserto eu marquei o valor_neg como negado e esqueci de barrar a gravacao: a resposta
     // dizia "recusado" e o valor entrava no banco assim mesmo - a tela desfazia na frente do
     // vendedor e o banco ficava com 350. Pior que o bug original. Pego num teste com o dono do lead.
+    const _vnAntes = lead.valor_neg;
     if ((canManage || owns) && 'valor_neg' in patch && !negados.includes('valor_neg')) lead.valor_neg = _valorPago(patch.valor_neg);
+    // Quem mudou o valor fica no historico (06/12/2026): e o numero da receita e da comissao.
+    const _vnMudou = !_igual(_vnAntes, lead.valor_neg) && (Number(_vnAntes) || 0) !== (Number(lead.valor_neg) || 0);
+    if (_vnMudou) {
+      if (!Array.isArray(lead.hist)) lead.hist = [];
+      const _rs = (v) => (Number(v) > 0 ? 'R$ ' + Number(v).toFixed(2).replace('.', ',') : 'o valor do kit');
+      lead.hist.push({ from: lead.col || '—', to: lead.col || '—', who: 'kanban:' + String(u.id), time: now14(), note: 'valor do pedido: ' + _rs(_vnAntes) + ' -> ' + _rs(lead.valor_neg) });
+    }
     // A GRAVACAO DO AGENDAMENTO FICA FORA DO BLOCO DE canManage, com a condicao dela.
     // Liberar so no `nega` la em cima NAO BASTA e isso quase passou: o `nega` decide o que a
     // resposta RECLAMA, e a escrita mora aqui. Com um liberado e o outro nao, o afiliado recebia
@@ -8772,6 +8793,7 @@ async function handleUpdateLead(req, env, leadId, ctx) {
     // original, porque some ate o aviso. Conferido no ar antes e depois (10/09/2026).
     if ((canManage || owns) && 'agend' in patch) lead.agend = patch.agend;
     const _eraPagoEd = _ehPago(lead);
+    let _quandoDoValor = 0;   // o desconto que fecha a conta (abaixo): o pago vale no dia da ultima parcela
     if (canManage) {
       if ('spg' in patch) lead.spg = patch.spg;
       // CONTA QUE RECEBEU (07/10/2026, pedido do Bruno: "uso varios bancos"). Nome de uma conta cadastrada
@@ -8830,6 +8852,19 @@ async function handleUpdateLead(req, env, leadId, ctx) {
           if (!('spg' in patch) && String(lead.spg || '') !== 'Pago') lead.spg = _cobPagoReg(lead) + 0.005 >= _cobValorCobrar(lead) ? 'Pago' : 'Parcial';
         }
       }
+      // O DESCONTO QUE FECHA A CONTA (06/12/2026, achado da varredura). Cliente pagou R$ 350 de R$ 497 e a
+      // direcao combina que fica por isso: muda o valor pra 350. A dash ja contava o pedido como pago (as
+      // parcelas cobrem o valor), mas o pedido seguia "Parcial" na fila da cobranca. Agora o valor novo
+      // decide como a parcela decidiria; a data do pago e a da ultima parcela, nao a do clique.
+      if (_vnMudou && !('spg' in patch) && !patch.pagamento_add && !Array.isArray(patch.pagamentos)
+        && String(lead.spg || '') !== 'Pago' && _cobPagoReg(lead) > 0 && !_reenvioSemCobranca(lead)) {
+        const _cobre = _cobPagoReg(lead) + 0.005 >= _cobValorCobrar(lead);
+        lead.spg = _cobre ? 'Pago' : 'Parcial';
+        if (_cobre) {
+          const _ult = (lead.pagamentos || []).reduce((m, p) => Math.max(m, Number(p && p.ts) || 0), 0);
+          if (_ult > 1.5e9) _quandoDoValor = _ult * 1000;
+        }
+      }
       if ('col' in patch && patch.col && !negados.includes('col')) {
         if (patch.col !== fromCol) {
           if (!Array.isArray(lead.hist)) lead.hist = [];
@@ -8853,7 +8888,7 @@ async function handleUpdateLead(req, env, leadId, ctx) {
     // resto entra em nome de quem marcou (ver _fechaFichaAoPagar); lista inteira junto = ficha e a verdade.
     // O DIA DO PAGAMENTO escolhido na tela (17/11/2026): `pago_quando` no "pagou tudo", ou o `quando`
     // da parcela que fechou a conta. So de quem cobra; sem escolha, e agora.
-    const _quandoPago = canManage ? (_quandoPgMs(patch.pago_quando) || (patch.pagamento_add && typeof patch.pagamento_add === 'object' ? _quandoPgMs(patch.pagamento_add.quando) : 0)) : 0;
+    const _quandoPago = canManage ? (_quandoPgMs(patch.pago_quando) || (patch.pagamento_add && typeof patch.pagamento_add === 'object' ? _quandoPgMs(patch.pagamento_add.quando) : 0) || _quandoDoValor) : 0;
     _carimbaPagoTs(lead, _eraPagoEd, 0, { who: String(u.id), semFechar: Array.isArray(patch.pagamentos), quando: _quandoPago });
     // PAGO REGISTRADO SEM COLUNA (17/10/2026). O app do celular (e a ficha de pagamentos) marca o
     // pedido pago mandando so `spg`/`pagamentos`, sem `col`: o card ficava em Cobranca e o cobrador
@@ -19301,7 +19336,9 @@ function _cobAutoEntrou(l, colId, ignora) {
   for (const h of (Array.isArray(l && l.hist) ? l.hist : [])) {
     if (_histDeGente(h)) continue;
     const para = _cobColId(h && h.to), de = _cobColId(h && h.from);
-    if (para !== colId || de === colId || (ignora && de === ignora) || _COB_PERDA_IDS.has(de)) continue;
+    // de === 'Pagos': o card voltou de Pagos porque o cartao foi estornado (06/12/2026). O cliente acabou
+    // de pedir o dinheiro de volta; quem fala com ele e o cobrador, nao a mensagem automatica.
+    if (para !== colId || de === colId || (ignora && de === ignora) || _COB_PERDA_IDS.has(de) || de === 'Pagos') continue;
     const t = _cobTs(h && h.time);
     if (t) t0 = t;
   }
@@ -24725,8 +24762,32 @@ async function handlePaytWebhook(req, env, urlToken, ctx) {
       } else if (['cancelada_reembolsada', 'cancelada_chargeback'].includes(data.event) && _lp.spg === 'Pago' && _lp.pago_link) {
         _lp.spg = 'Pendente';
         delete _lp.pago_link;
+        // O ESTORNO TIRA O CARD DE PAGOS (06/12/2026, achado da varredura). So o spg voltava: o card ficava
+        // na coluna Pago, e como Pago na coluna tambem conta como pago, o pedido seguia na receita e na
+        // comissao, com a data do pagamento da plataforma. Pior: essa data trava o "tirar de Pagos" na mao
+        // (_reabrePagamento), entao ninguem conseguia arrumar. Caso real: um pedido de R$ 497 estornado em
+        // 01/11 continuava em Pagos em 06/12. Agora o card volta pra etapa em que estava antes de Pagos
+        // (Cobranca se o historico nao disser), e o pedido da PayLog deixa de estar pago em five_orders.
+        const _colEst = _colCanon(_lp.col);
+        let _volta = '';
+        if (_colEst === 'Pago') {
+          for (let _k = _lp.hist.length - 1; _k >= 0; _k--) {
+            const _h = _lp.hist[_k];
+            if (_h && _colCanon(_h.to) === 'Pago' && _h.from && _colCanon(_h.from) !== 'Pago') { _volta = String(_h.from); break; }
+          }
+          if (!_volta || _COLS_PERDA_CANON.has(_colCanon(_volta)) || !_COLS_DO_QUADRO.has(_colCanon(_volta))) _volta = 'Cobrança';
+          if (String(_lp.col_plat || '') && _colCanon(_lp.col_plat) === 'Pago') _lp.col_plat = _volta;
+          _lp.col = _volta;
+        }
+        delete _lp.pago_ts_fonte;
         _carimbaPagoTs(_lp, true, 0);   // estornou: deixa de ter data de pagamento
-        _lp.hist.push({ from: _lp.col, to: _lp.col, who: 'payt', time: _quando, note: 'Pagamento do link estornado na Payt (' + data.event + ')' });
+        _lp.hist.push({ from: _colEst === 'Pago' ? 'Pago' : _lp.col, to: _lp.col, who: 'payt', time: _quando, note: 'Pagamento do link estornado na Payt (' + data.event + ')' + (_volta ? '; o card saiu de Pagos' : '') });
+        if (/^PL-/.test(String(_lp.five_id || ''))) {
+          try {
+            await env.DB.prepare("UPDATE five_orders SET charge_status=NULL, charge_paid_ts=NULL, charge_pago=NULL, charge_juros=NULL, last_status='pagamento do link estornado (Payt)', updated_at=? WHERE order_id=? AND charge_status='PAID'")
+              .bind(Math.floor(Date.now() / 1000), String(_lp.five_id)).run();
+          } catch (e) { console.log('PAYT_PL_ESTORNO five_orders erro: ' + String((e && e.message) || e)); }
+        }
       } else if (['cancelada_reembolsada', 'cancelada_chargeback'].includes(data.event) && _lp.spg !== 'Pago' && data.order_id
         && (Array.isArray(_lp.pagamentos) ? _lp.pagamentos : []).some((p) => p && String(p.payt || '') === String(data.order_id))) {
         // Estorno de uma PARTE paga pelo link (27/11/2026): sai a parcela que a Payt lancou; a que alguem
