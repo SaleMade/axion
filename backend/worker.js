@@ -40279,9 +40279,13 @@ const _wpBRL = (v) => 'R$ ' + (Number(v) || 0).toLocaleString('pt-BR', { minimum
 // bater com o da aba Comissoes.
 // A TAXA DO CADASTRO de quem vendeu (06/12/2026), a que vale quando o pedido nao tem taxa gravada:
 // a da MODALIDADE do pedido (antecipado x entrega) antes da geral, zero = nao definida. O time de
-// afiliado devolve 0 aqui: a taxa dele nunca congela no pedido (ver _wpComissaoVendedor).
+// afiliado devolve 0 aqui: a taxa dele nunca congela no pedido (ver _wpComissaoVendedor). A direcao e o
+// cobrador tambem: a taxa do cadastro deles nao e de vendedor (a do cobrador e a da cobranca, e a da
+// direcao e assunto da casa), entao congelar seria cimentar um numero que talvez ninguem combinou.
+// Pra eles a conta continua como era, na taxa de hoje.
 function _taxaVendedorCadastro(lead, dono) {
   if (!dono || dono.afiliado_id) return 0;
+  if (['diretor', 'socio', 'produtor', 'cobrador'].includes(String(dono.role || '').toLowerCase())) return 0;
   const mod = String((lead && lead.mod) || '').toLowerCase();
   const porMod = Number(mod === 'antecipado' ? dono.com_ant : mod === 'entrega' ? dono.com_ent : 0) || 0;
   return porMod > 0 ? porMod : (Number(dono.com_pct) || 0);
@@ -41711,7 +41715,7 @@ async function _cronCobrador(env) {
   let saiu = null;
   let taxaVend = null;   // ver A TAXA DO VENDEDOR TAMBEM CONGELA, no fim do laco
   try {
-    const ru = await env.DB.prepare('SELECT id, COALESCE(archived,0) AS arch, com_pct, com_ant, com_ent, afiliado_id FROM users').all();
+    const ru = await env.DB.prepare('SELECT id, COALESCE(archived,0) AS arch, role, com_pct, com_ant, com_ent, afiliado_id FROM users').all();
     const lista = (ru && ru.results) || [];
     if (lista.length) {
       const vivos = new Set(), arq = new Set();

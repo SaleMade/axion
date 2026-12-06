@@ -45,6 +45,7 @@ user('dir', 'dir', 'Diretor', 'diretor', 0)
 user('cob_a', 'coba', 'Cobrador A', 'cobrador', 3)
 user('vend_gui', 'gui', 'Guilherme', 'atendente', 12)
 user('vend_kev', 'kev', 'Kevin', 'atendente', 8)
+user('dir10', 'dir10', 'Diretor Dez', 'diretor', 10)
 let temModalidade = true
 try { sq.prepare("UPDATE users SET com_ant=15 WHERE id='vend_gui'").run() } catch (_) { temModalidade = false }
 const TK = { dir: 'd'.repeat(64), gui: 'b'.repeat(64), coba: 'e'.repeat(64) }
@@ -78,6 +79,10 @@ const estado = {
     lead('S5', { col: 'Pagos', spg: 'Pago', pago_ts: agora - DIA, com_pct: 10 }),
     // vendedor sem taxa (a direcao) -> continua vazio
     lead('S6', { at: 'dir', col: 'Pagos', spg: 'Pago', pago_ts: agora - DIA }),
+    // a direcao COM taxa no cadastro (o login dir da casa tem 10) -> nao congela, a conta segue a de hoje
+    lead('S7', { at: 'dir10', col: 'Pagos', spg: 'Pago', pago_ts: agora - DIA }),
+    // venda antiga de quem hoje e cobrador (o Haynan vendeu antes de cobrar) -> nao congela os 3% da cobranca
+    lead('S8', { at: 'cob_a', cob: 'cob_a', col: 'Pagos', spg: 'Pago', pago_ts: agora - DIA }),
   ],
   chips: [], pressels: [],
 }
@@ -154,6 +159,8 @@ t(doId('S3').com_pct === '', 'nada pago: continua sem taxa', JSON.stringify(doId
 t(doId('S4').com_pct === '', 'pedido de afiliado: nunca recebe a taxa da casa', JSON.stringify(doId('S4').com_pct))
 t(doId('S5').com_pct === 10, 'taxa ja combinada no pedido: fica a dele', String(doId('S5').com_pct))
 t(doId('S6').com_pct === '', 'vendedor sem taxa (direcao): continua vazio', JSON.stringify(doId('S6').com_pct))
+t(doId('S7').com_pct === '', 'direcao com taxa no cadastro: nao congela', JSON.stringify(doId('S7').com_pct))
+t(doId('S8').com_pct === '', 'venda de quem hoje e cobrador: nao congela a taxa da cobranca', JSON.stringify(doId('S8').com_pct))
 t(doId('S1').spg === 'Pago' && doId('S1').col === 'Pagos' && doId('S1').cob === 'cob_a', 'o carimbo nao mexe em pago, etapa nem cobrador', doId('S1').spg + ' ' + doId('S1').col + ' ' + doId('S1').cob)
 
 console.log('\n6) MUDAR A TAXA DO CADASTRO NAO REESCREVE O QUE JA FOI PAGO')
