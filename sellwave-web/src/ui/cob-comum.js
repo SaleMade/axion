@@ -956,7 +956,7 @@
         if (!c || !c.time) return
         if (!tx) { diz('Escreva o comentário.', true); return }
         if (tx === String(c.tx || '').trim()) { const ed = item.querySelector('.fx-com-ed'); if (ed) ed.remove(); const pe = item.querySelector('p'); if (pe) pe.hidden = false; return }
-        await grava({ comment_set: { time: c.time, who: c.who, tx } }, 'Comentário editado.')
+        await grava({ comment_set: { time: c.time, who: c.who, tx, antes: String(c.tx == null ? '' : c.tx) } }, 'Comentário editado.')   // `antes` diz qual (06/12/2026): dois no mesmo minuto
         return
       }
       // ── as frases prontas com lapis (17/11/2026) ──

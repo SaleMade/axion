@@ -8117,6 +8117,25 @@ async function handleSetAgend(req, env, leadId) {
 // UM COMENTARIO QUE ENTRA PELO PATCH (12/10/2026, auditoria item 15): so os campos que a tela usa,
 // com teto. `who` e quem esta logado quando a tela nao diz; `time` vem da tela (DD/MM HH:MM, o
 // formato do Kanban) ou e agora.
+// QUAL COMENTARIO (06/12/2026). O carimbo `time` e DD/MM HH:MM: dois comentarios da mesma pessoa no
+// mesmo minuto tinham a mesma chave, e editar o mais velho trocava o texto do MAIS NOVO (o primeiro
+// da lista); apagar o print levava junto TODA anotacao da pessoa naquele minuto. A tela nova manda
+// `antes` (o texto de antes) e, no apagar, `url` (o arquivo): ai so vale o que bate exato. Sem nada
+// que desempate (app antigo), so mexe se a chave for de um comentario so: na duvida nao apaga nem
+// reescreve o vizinho. GEMEO de acharComentario em axion-produtor/src/lib/crm-leads.js.
+function _comentAchar(lista, alvo) {
+  if (!Array.isArray(lista) || !alvo || typeof alvo !== 'object') return -1;
+  const t = String(alvo.time || ''), w = String(alvo.who || '');
+  const idx = [];
+  lista.forEach((c, i) => { if (c && String(c.time || '') === t && String(c.who || '') === w) idx.push(i); });
+  if (!idx.length) return -1;
+  const temAntes = typeof alvo.antes === 'string', temUrl = typeof alvo.url === 'string' && alvo.url !== '';
+  if (temAntes || temUrl) {
+    const exato = idx.find((i) => (!temAntes || String(lista[i].tx == null ? '' : lista[i].tx) === alvo.antes) && (!temUrl || String(lista[i].url || '') === alvo.url));
+    return exato != null ? exato : -1;
+  }
+  return idx.length === 1 ? idx[0] : -1;
+}
 function _comentarioLimpo(c, u) {
   const sx = (v, n) => String(v == null ? '' : v).slice(0, n);
   const out = { who: sx((c && c.who) || (u && u.id), 80), tx: sx(c && c.tx, 4000), time: sx((c && c.time) || (todayBR().slice(0, 5) + ' ' + nowTimeBR().slice(0, 5)), 24) };
@@ -8216,12 +8235,12 @@ async function _comentarioRapido(env, u, leadId, patch) {
     }
     if (patch.comment_set && typeof patch.comment_set === 'object') {
       const _cs = patch.comment_set;
-      const _i = lista.findIndex((c) => c && String(c.time || '') === String(_cs.time || '') && String(c.who || '') === String(_cs.who || ''));
+      const _i = _comentAchar(lista, _cs);
       if (_i >= 0) lista[_i] = { ...lista[_i], tx: String(_cs.tx == null ? '' : _cs.tx).slice(0, 4000), editado: true };
     }
     if (patch.comment_del && typeof patch.comment_del === 'object') {
-      const _cd = patch.comment_del;
-      lista = lista.filter((c) => !(c && String(c.time || '') === String(_cd.time || '') && String(c.who || '') === String(_cd.who || '')));
+      const _i = _comentAchar(lista, patch.comment_del);
+      if (_i >= 0) lista.splice(_i, 1);
     }
     // O QUE ENTROU TEM QUE SER UM COMENTARIO DE VERDADE (29/10/2026, segunda rodada). O Bruno
     // escreveu dois comentarios, fechou e reabriu o pedido: "sem comentarios". O estado tinha a
@@ -8767,7 +8786,13 @@ async function handleUpdateLead(req, env, leadId, ctx) {
           }
         }
       }
-      if ('at' in patch) lead.at = patch.at;
+      if ('at' in patch) {
+        const _atAntes = String(lead.at || '');
+        lead.at = patch.at;
+        // TROCOU O VENDEDOR, A TAXA CONGELADA ERA DO OUTRO (06/12/2026): volta pro vazio e a varredura
+        // (_cronCobrador) grava a do vendedor novo. So na casa e so se a mesma edicao nao trouxe taxa.
+        if (String(lead.at || '') !== _atAntes && !lead.afl && !('com_pct' in patch) && lead.com_pct !== '' && lead.com_pct != null) lead.com_pct = '';
+      }
       // Valor invalido virava 12%, um numero que ninguem combinou. Agora vira VAZIO, e a dash usa
       // a taxa cadastrada do vendedor. String vazia tambem passa: e como o front limpa a taxa.
       if ('com_pct' in patch) { const c = Number(patch.com_pct); lead.com_pct = (patch.com_pct === '' || isNaN(c)) ? '' : c; }
@@ -8958,12 +8983,12 @@ async function handleUpdateLead(req, env, leadId, ctx) {
     }
     if (patch.comment_set && typeof patch.comment_set === 'object' && Array.isArray(lead.comments)) {
       const _cs = patch.comment_set;
-      const _i = lead.comments.findIndex((c) => c && String(c.time || '') === String(_cs.time || '') && String(c.who || '') === String(_cs.who || ''));
+      const _i = _comentAchar(lead.comments, _cs);
       if (_i >= 0) lead.comments[_i] = { ...lead.comments[_i], tx: String(_cs.tx == null ? '' : _cs.tx).slice(0, 4000), editado: true };
     }
     if (patch.comment_del && typeof patch.comment_del === 'object' && Array.isArray(lead.comments)) {
-      const _cd = patch.comment_del;
-      lead.comments = lead.comments.filter((c) => !(c && String(c.time || '') === String(_cd.time || '') && String(c.who || '') === String(_cd.who || '')));
+      const _i = _comentAchar(lead.comments, patch.comment_del);
+      if (_i >= 0) lead.comments.splice(_i, 1);
     }
     let newVer = 0;
     if (_rap) { newVer = await _leadRapidoGrava(env, _rap, lead, 'kanban:' + String(u.id)); if (!newVer && ++_errosRapido >= 3) _tentaRapido = false; }
@@ -40252,6 +40277,15 @@ const _wpBRL = (v) => 'R$ ' + (Number(v) || 0).toLocaleString('pt-BR', { minimum
 // Espelha src/lib/pagamentos.js (_daEquipeDoAfiliado + baseComissao + comPctDe). Se mexer la,
 // mexa aqui: sao a MESMA regra em dois lugares, e o teste de que estao juntas e o numero do aviso
 // bater com o da aba Comissoes.
+// A TAXA DO CADASTRO de quem vendeu (06/12/2026), a que vale quando o pedido nao tem taxa gravada:
+// a da MODALIDADE do pedido (antecipado x entrega) antes da geral, zero = nao definida. O time de
+// afiliado devolve 0 aqui: a taxa dele nunca congela no pedido (ver _wpComissaoVendedor).
+function _taxaVendedorCadastro(lead, dono) {
+  if (!dono || dono.afiliado_id) return 0;
+  const mod = String((lead && lead.mod) || '').toLowerCase();
+  const porMod = Number(mod === 'antecipado' ? dono.com_ant : mod === 'entrega' ? dono.com_ent : 0) || 0;
+  return porMod > 0 ? porMod : (Number(dono.com_pct) || 0);
+}
 function _wpComissaoVendedor(valor, lead, dono, pctDoAfiliado) {
   const ehDoTimeDeAfiliado = !!(dono && dono.afiliado_id) && String((dono && dono.role) || '').toLowerCase() !== 'afiliado';
   // Taxa por MODALIDADE do pedido (entrega x antecipado) antes da geral, igual ao comPctInfo do front;
@@ -41675,15 +41709,18 @@ async function _cronCobrador(env) {
   // falhasse, o pedido que o Bruno tomou pra si viraria "orfao" e iria pra um cobrador. Leitura que
   // falha = ninguem saiu nesta batida.
   let saiu = null;
+  let taxaVend = null;   // ver A TAXA DO VENDEDOR TAMBEM CONGELA, no fim do laco
   try {
-    const ru = await env.DB.prepare('SELECT id, COALESCE(archived,0) AS arch FROM users').all();
+    const ru = await env.DB.prepare('SELECT id, COALESCE(archived,0) AS arch, com_pct, com_ant, com_ent, afiliado_id FROM users').all();
     const lista = (ru && ru.results) || [];
     if (lista.length) {
       const vivos = new Set(), arq = new Set();
       for (const x of lista) (Number(x.arch) === 1 ? arq : vivos).add(String(x.id));
       saiu = (id) => arq.has(id) || !vivos.has(id);
+      const porId = new Map(lista.map((x) => [String(x.id), x]));
+      taxaVend = (l) => _taxaVendedorCadastro(l, porId.get(String((l && l.at) || '')));
     }
-  } catch (_) { saiu = null; }
+  } catch (_) { saiu = null; taxaVend = null; }
 
   for (let tent = 0; tent < 4; tent++) {
     const row = await env.DB.prepare('SELECT data, version FROM dashboard_state WHERE id = 1').first();
@@ -41782,6 +41819,25 @@ async function _cronCobrador(env) {
       const pct = pctDe.get(String(l.cob)) || 0;
       if (!pct) continue;
       l.cob_pct = pct;
+      mudou++;
+    }
+
+    // A TAXA DO VENDEDOR TAMBEM CONGELA (06/12/2026). O comentario do bloco de cima dizia que o
+    // `com_pct` do pedido ja congelava, e nao congelava: so o pedido da Five e o do afiliado gravavam
+    // taxa, o resto nascia com com_pct '' e a conta (front, _saldoComissao, saque) caia na taxa de HOJE
+    // do vendedor. Mudar o Guilherme de 12 pra 10% reescrevia setembro e outubro, e o saldo de saque
+    // dele ficava negativo de dinheiro que ja tinha sacado. Agora, no momento em que entra dinheiro
+    // (pago ou primeira parte), o pedido da casa grava a taxa que a conta JA estava usando: nenhum
+    // numero muda hoje, so deixa de mudar depois. Mesma regra do cadastro do _wpComissaoVendedor e do
+    // comPctInfo da dash (modalidade antes da geral, zero = nao definida). Pedido de afiliado fica de
+    // fora: la a taxa do time e sempre a do cadastro, por regra. Pedido arquivado recebeu o mesmo
+    // carimbo uma vez, pelo script de 06/12/2026 (ver a memoria comissao-plataforma-nao-e-do-vendedor).
+    if (taxaVend) for (const l of data.leads) {
+      if (!l || l.afl || !l.at || Number(l.com_pct) > 0) continue;
+      if (!_ehPago(l) && !_primeiraParteMs(l)) continue;
+      const t = taxaVend(l);
+      if (!(t > 0)) continue;
+      l.com_pct = t;
       mudou++;
     }
 

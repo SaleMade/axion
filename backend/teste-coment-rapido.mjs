@@ -30,6 +30,9 @@ const fonteLog = src.slice(iniLog, fimLog);
 // A TRAVA DO PEDIDO DO COLEGA (19/11/2026): a de verdade, recortada do worker.
 const mSoVe = src.match(/function _soVePedido\([\s\S]*?\r?\n\}\r?\n/);
 if (!mSoVe) { console.error('NAO ACHEI a _soVePedido no worker.js'); process.exit(1); }
+// QUAL COMENTARIO (06/12/2026): editar e apagar acham o comentario pela _comentAchar de verdade.
+const mAchar = src.match(/function _comentAchar\([\s\S]*?\r?\n\}\r?\n/);
+if (!mAchar) { console.error('NAO ACHEI a _comentAchar no worker.js'); process.exit(1); }
 
 // ── guardas de forma: o que nao pode voltar ───────────────────────────────────────────────────
 ok(/json_set\(data, '\$\.leads\[" \+ idx \+ "\]\.comments'|json_set\(data, '" \+ caminho \+ "\.comments'/.test(fonte)
@@ -56,6 +59,7 @@ const monta = (leads, { mudaIndice = false, semJsonEach = false, mentirNaConfere
     + 'const isDirector = (u) => u && ["diretor", "socio", "produtor"].includes(u.role);\n'
     + 'const _SO_VER_PEDIDO = "so ver";\n'
     + mSoVe[0] + '\n'
+    + mAchar[0] + '\n'
     + 'const _comentarioLimpo = (c, u) => ({ who: String((c && c.who) || u.id), tx: String((c && c.tx) || ""), time: String((c && c.time) || "01/01 00:00") });\n'
     // pedido fora da linha: aqui o arquivo de leads e vazio (trazer de volta e provado no teste-arquivo-leads)
     + 'const _arqTrazDeVolta = async () => false;\n'
