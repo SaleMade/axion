@@ -441,7 +441,7 @@
       + linhaPg(I.imagem, 'Print', '<span class="fx-pg-arq"></span>'
         + '<button type="button" class="fx-chip" data-acao="pg-colar" title="Colar o print copiado (ou Ctrl+V aqui)">' + I.colar + 'Colar</button>'
         + '<button type="button" class="fx-chip" data-acao="pg-arquivo" title="Escolher a imagem ou o PDF">' + I.clipe + 'Arquivo</button>')
-      + '<div class="fx-pg-pe"><button type="button" class="fx-bt fx-fraco" data-acao="pg-cancela">Cancelar</button><button type="button" class="fx-bt fx-verde" data-acao="pg-confirma">Confirmar</button></div>'
+      + '<div class="fx-pg-pe"><button type="button" class="fx-bt fx-fraco" data-acao="pg-cancela">Cancelar</button><button type="button" class="fx-bt fx-verde" data-acao="pg-confirma">Confirmar pago</button></div>'
       + '</div>'
     return h
   }
@@ -702,7 +702,8 @@
       if (dica) {
         dica.textContent = pg.modo === 'parte' && ef === 'tudo' ? 'Esse valor quita o pedido.'
           : ef === 'parte' && v > 0 ? 'Fica faltando ' + brl(Math.max(0, falta - v)) + '.'
-            : ef === 'tudo' && falta > 0 && v > 0 && Math.abs(v - falta) > 0.005 ? (v < falta ? 'Desconto de ' + brl(falta - v) + '.' : 'A mais ' + brl(v - falta) + '.') : ''
+            : ef === 'tudo' && falta > 0 && v > 0 && Math.abs(v - falta) > 0.005 ? (v < falta ? 'Desconto de ' + brl(falta - v) + '.' : 'A mais ' + brl(v - falta) + '.')
+              : ef === 'tudo' && jaPago > 0 && v > 0 ? 'Com o que já entrou, o pedido fecha em ' + brl(jaPago + v) + '.' : ''
         dica.className = 'fx-pg-dica' + (ef === 'tudo' && v > 0 && Math.abs(v - falta) > 0.005 && pg.modo === 'tudo' ? ' alerta' : '')
       }
       const arq = cx.querySelector('.fx-pg-arq')
@@ -710,7 +711,9 @@
       for (const x of cx.querySelectorAll('[data-acao="pg-colar"], [data-acao="pg-arquivo"]')) x.hidden = !!pg.arq
       const bt = cx.querySelector('[data-acao="pg-confirma"]')
       if (bt) {
-        bt.textContent = ef === 'parte' ? 'Registrar ' + brl(v > 0 ? v : 0) : 'Confirmar ' + brl(v > 0 ? v : 0) + (jaPago > 0 && v > 0 ? ' · total ' + brl(jaPago + v) : '')
+        // O BOTAO DIZ O QUE ACONTECE (06/12/2026, pedido do Bruno; o mesmo texto da dash): a parte
+        // registra a parte, o resto confirma o pago. O total com o que ja entrou foi pra dica do valor.
+        bt.textContent = ef === 'parte' ? 'Registrar parte · ' + brl(v > 0 ? v : 0) : 'Confirmar pago · ' + brl(v > 0 ? v : 0)
         bt.className = 'fx-bt ' + (ef === 'parte' ? 'fx-azul' : 'fx-verde')
       }
     }
