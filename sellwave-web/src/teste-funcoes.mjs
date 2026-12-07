@@ -859,10 +859,17 @@ console.log('\n=== contas do SellWave Web ===\n')
     /<b>R\$ 150,00<\/b> de R\$ 297,00<\/span><span>falta <b>R\$ 147,00<\/b>/.test(parcial) && /fx-barra"><i style="width:51%">/.test(parcial) && /03\/11 · R\$ 150,00<\/span>/.test(parcial) && />Quitou</.test(parcial) && /fx-parc-tag/.test(parcial),
     parcial.slice(parcial.indexOf('fx-prog'), parcial.indexOf('fx-prog') + 160))
   vale('sem parcela a ficha nao mostra a barra', !/fx-prog/.test(htmlQuadro) && />Pagou tudo</.test(htmlQuadro))
-  vale('a coluna do parcial: quem pagou parte e nao quitou, de qualquer etapa do caminho; pago e perda nao',
+  vale('a coluna do parcial: quem pagou parte e nao quitou, de qualquer etapa do caminho menos Requer Atencao (07/12); pago e perda nao',
     C.ehParcial({ valor: 297, saldo: 147 }) && !C.ehParcial({ valor: 297, saldo: 297 }) && !C.ehParcial({ valor: 297, saldo: 0, pago: true }) && !C.ehParcial({ valor: 297 })
-    && C.colunaDoQuadro({ valor: 297, saldo: 147, col: 'Entregues' }) === 'Parcial' && C.colunaDoQuadro({ valor: 297, saldo: 147, col: 'Requer Atenção' }) === 'Parcial'
+    && C.colunaDoQuadro({ valor: 297, saldo: 147, col: 'Entregues' }) === 'Parcial' && C.colunaDoQuadro({ valor: 297, saldo: 147, col: 'Retirar nos Correios' }) === 'Parcial'
+    && C.colunaDoQuadro({ valor: 297, saldo: 147, col: 'Requer Atenção' }) === 'Requer Atenção'
     && C.colunaDoQuadro({ valor: 297, saldo: 147, col: 'Devolvido com Reverso' }) === 'Devolvido com Reverso' && C.colunaDoQuadro({ valor: 297, col: 'Entregues' }) === 'Entregues')
+  vale('de Requer Atencao de volta pro parcial: a etapa de antes pelo historico da ficha; sem historico ou de antes fora do caminho, Cobranca',
+    C.etapaAntesDaAtencao([{ de: 'Enviado', para: 'Cobrança' }, { de: 'Cobrança', para: 'Requer Atenção' }]) === 'Entregues'
+    && C.etapaAntesDaAtencao([{ de: 'Retirar nos Correios', para: 'Requer Atenção' }, { de: 'Requer Atenção', para: 'Requer Atenção' }]) === 'Retirar nos Correios'
+    && C.etapaAntesDaAtencao([{ de: 'Enviados', para: 'Requer Atenção' }]) === 'Enviados'
+    && C.etapaAntesDaAtencao([{ de: 'Pagos', para: 'Requer Atenção' }]) === 'Entregues' && C.etapaAntesDaAtencao([{ de: 'Roubos', para: 'Requer Atenção' }]) === 'Entregues'
+    && C.etapaAntesDaAtencao([]) === 'Entregues' && C.etapaAntesDaAtencao(undefined) === 'Entregues')
   vale('o quadro tem a coluna "Pagamento parcial" logo antes de Pagos', C.QUADRO.map((c) => c.id).join('>').endsWith('Requer Atenção>Parcial>Pagos') && C.colDef('Parcial').lbl === 'Pagamento parcial')
   vale('uma parte que cobre o que falta vira quitacao', C.modoEfetivo('parte', 147, 147) === 'tudo' && C.modoEfetivo('parte', 100, 147) === 'parte' && C.modoEfetivo('tudo', 10, 147) === 'tudo')
   const pp = C.patchPagamento({ modo: 'parte', valor: 250, quando: '2026-11-16', prox: '2026-11-30T09:00', jaPago: 0, spg: 'Pendente', col: 'Cobrança', comentario: { tx: 'x' } })

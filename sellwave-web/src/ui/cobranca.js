@@ -548,9 +548,9 @@
     const p = a && alvo && dados.pedidos.find((x) => String(x.id) === String(a.id))
     if (!p) return false
     // A coluna do parcial (17/11/2026) recebe quem ainda nao pagou nem pagou parte; quem esta nela so
-    // sai pra Pagos (quitar) ou perda.
-    if (alvo.id === C.PARCIAL.id) return !p.pago && !C.ehParcial(p)
-    if (C.ehParcial(p) && alvo.id !== 'Pagos' && !C.PERDA.some((c) => c.id === alvo.id)) return false
+    // sai pra Pagos (quitar), Requer Atencao (07/12/2026) ou perda. De Requer Atencao ele volta pra ela.
+    if (alvo.id === C.PARCIAL.id) return (!p.pago && !C.ehParcial(p)) || (C.ehParcial(p) && p.col === 'Requer Atenção')
+    if (C.ehParcial(p) && !C.PARCIAL_FICA.includes(alvo.id) && !C.PERDA.some((c) => c.id === alvo.id)) return false
     return C.podeIrCob(p.col, alvo.id)
   }
   const celulaDe = (ev) => (ev.target.closest && ev.target.closest('.cob-cal-dia')) || null
@@ -590,6 +590,14 @@
     const p = dados.pedidos.find((x) => String(x.id) === String(id))
     if (!p || p.col === para) return
     if (para === 'Pagos') { avisa('Confira o valor recebido e confirme na ficha.'); abreFicha(p.id, 'tudo'); return }
+    // DE REQUER ATENCAO DE VOLTA PRO PARCIAL (07/12/2026): a etapa volta pra de antes (o historico vem na
+    // ficha) e o card reaparece no parcial sozinho. O pagamento nao muda.
+    if (para === C.PARCIAL.id && C.ehParcial(p) && p.col === 'Requer Atenção') {
+      let r = null
+      try { r = await window.sw.cobPedido(p.id) } catch (_) { r = null }
+      const det = r && r.ok && Array.isArray(r.pedidos) ? r.pedidos[0] : null
+      para = C.etapaAntesDaAtencao(det && det.hist)
+    }
     // PAGOU UMA PARTE (17/11/2026): abre a ficha com o painel de pagamento ja em "uma parte".
     if (para === C.PARCIAL.id) { if (p.pago || C.ehParcial(p)) return; avisa('Escreva quanto ele pagou e o dia do próximo pagamento.'); abreFicha(p.id, 'parte'); return }
     if (!C.podeIrCob(p.col, para)) return

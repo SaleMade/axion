@@ -43,7 +43,25 @@
   // quando quita ou vira perda. Gemea da coluna "Pagamento parcial" da dash (KB_COLS, ehParcialL).
   const PARCIAL = { id: 'Parcial', lbl: 'Pagamento parcial', cor: '#0ea5e9' }
   const ehParcial = (p) => !!p && !p.pago && jaPagoDe(p) > 0.005
-  const colunaDoQuadro = (p) => (ehParcial(p) && p.col !== 'Pagos' && !PERDA.some((c) => c.id === p.col) ? PARCIAL.id : (p && p.col))
+  // REQUER ATENCAO SEGURA O PARCIAL (07/12/2026, print do Bryan: "nao consigo mover para requer atencao o
+  // pedido dela"): o cobrador leva pra la o cliente que deu mais trabalho e o card fica la, com o pago e o que
+  // falta. GEMEO do PARCIAL_FICA da dash (lib/crm-leads.js).
+  const PARCIAL_FICA = ['Pagos', 'Requer Atenção']
+  const colunaDoQuadro = (p) => (ehParcial(p) && !PARCIAL_FICA.includes(p.col) && !PERDA.some((c) => c.id === p.col) ? PARCIAL.id : (p && p.col))
+  // A ETAPA DE ANTES DE REQUER ATENCAO (07/12/2026), pra quem pagou uma parte e volta pro parcial: pelo
+  // historico da ficha (de/para com o nome cru), em id do quadro. Sem ele, Cobranca. Gemeo do
+  // etapaAntesDaAtencao da dash.
+  const idDaEtapa = (c) => { const t = String(c || '').trim().toLowerCase(); const x = TODAS.find((k) => k.id.toLowerCase() === t || k.lbl.toLowerCase() === t); return x ? x.id : '' }
+  const etapaAntesDaAtencao = (hist) => {
+    const h = Array.isArray(hist) ? hist : []
+    for (let i = h.length - 1; i >= 0; i--) {
+      const e = h[i]
+      if (!e || idDaEtapa(e.para) !== 'Requer Atenção' || idDaEtapa(e.de) === 'Requer Atenção') continue
+      const de = idDaEtapa(e.de)
+      return COLS.some((k) => k.id === de) && de !== 'Pagos' ? de : 'Entregues'
+    }
+    return 'Entregues'
+  }
   // O quadro do app: o caminho da dash com a coluna do parcial logo antes de Pagos.
   const QUADRO = (() => { const i = COLS.findIndex((c) => c.id === 'Pagos'); return [...COLS.slice(0, i), PARCIAL, ...COLS.slice(i)] })()
   const colDef = (id) => TODAS.find((c) => c.id === id) || (id === PARCIAL.id ? PARCIAL : null) || { id: String(id || ''), lbl: String(id || 'Sem etapa'), cor: '#64748b' }
@@ -1227,7 +1245,7 @@
 
   window.SWCob = {
     esc, brl, COLS, PERDA, TODAS, colDef, chip, DESTINOS_COB, podeIrCob, saidaAvisada, patchEtapa, confirmaSaida, COLS_COBRANCA, COLS_A_CAMINHO,
-    PARCIAL, ehParcial, colunaDoQuadro, QUADRO,
+    PARCIAL, ehParcial, colunaDoQuadro, QUADRO, PARCIAL_FICA, etapaAntesDaAtencao,
     naFila, aCaminho, emContato, quandoAgend, agenda, rotuloDia, hora, haQuanto, quandoTxt, chaveDia, diaIni,
     COR_CAL, calendario, diasDaGrade, mesRotulo, agendNoDia,
     valorDigitado, atalhosRetorno, DIAS_ATALHO, HORAS_FICHA, calInicial, calFicha, faltaDe, jaPagoDe,
