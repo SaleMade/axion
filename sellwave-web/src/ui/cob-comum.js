@@ -705,16 +705,17 @@
       }
       marca('pg-quando', pg.quando)
       marca('pg-prox', pg.prox)
+      const ehDesc = ef === 'tudo' && falta > 0 && v > 0 && v + 0.005 < falta
+      const descOk = ehDesc && Math.abs((Number(pg.descontoDe) || 0) - v) < 0.005
       const dica = cx.querySelector('.fx-pg-dica')
       if (dica) {
-        dica.textContent = pg.modo === 'parte' && ef === 'tudo' ? 'Esse valor quita o pedido.'
+        // com a pergunta do desconto aberta, os numeros estao nos dois cartoes
+        dica.textContent = ehDesc ? '' : pg.modo === 'parte' && ef === 'tudo' ? 'Esse valor quita o pedido.'
           : ef === 'parte' && v > 0 ? 'Fica faltando ' + brl(Math.max(0, falta - v)) + '.'
             : ef === 'tudo' && falta > 0 && v > 0 && v > falta + 0.005 ? 'A mais ' + brl(v - falta) + '.'
               : ef === 'tudo' && jaPago > 0 && v > 0 ? 'Com o que já entrou, o pedido fecha em ' + brl(jaPago + v) + '.' : ''
         dica.className = 'fx-pg-dica' + (ef === 'tudo' && v > 0 && v > falta + 0.005 && pg.modo === 'tudo' ? ' alerta' : '')
       }
-      const ehDesc = ef === 'tudo' && falta > 0 && v > 0 && v + 0.005 < falta
-      const descOk = ehDesc && Math.abs((Number(pg.descontoDe) || 0) - v) < 0.005
       const dz = cx.querySelector('.fx-pg-desc')
       if (dz) {
         dz.hidden = !ehDesc
