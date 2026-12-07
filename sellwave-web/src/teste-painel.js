@@ -1205,6 +1205,26 @@ app.whenReady().then(async () => {
   await js('(() => { document.querySelector("#corpo [data-acao=pg-modo][data-v=tudo]").click(); })()')
   await espera(120)
   const pcV = await js('document.querySelector("#corpo .fx-pg-valor").value')
+  // DESCONTO OU PARTE? (06/12/2026): menos do que falta pergunta, o Confirmar fica parado ate escolher; Desconto
+  // destrava com o mesmo valor; "Só uma parte" vira Uma parte com o mesmo valor. Nada grava aqui.
+  const nAntesD = (await js('(window.__ver()).filter(c => c.nome === "cobSalva").length'))
+  await js('(() => { const i = document.querySelector("#corpo .fx-pg-valor"); i.value = "250"; i.dispatchEvent(new Event("input", { bubbles: true })) })()')
+  await espera(100)
+  const pcD1 = await js('(() => { const s = document.querySelector("#corpo [data-sec=pagamento]"); const bt = s.querySelector("[data-acao=pg-confirma]"); const dz = s.querySelector(".fx-pg-desc"); return { vis: !dz.hidden, bt: bt.textContent, dis: bt.disabled, ems: [...dz.querySelectorAll("em")].map(e => e.textContent.replace(/\\u00a0/g, " ")), dica: s.querySelector(".fx-pg-dica").textContent } })()')
+  await js('document.querySelector("#corpo [data-acao=pg-desc][data-v=desconto]").click()')
+  await espera(100)
+  const pcD2 = await js('(() => { const s = document.querySelector("#corpo [data-sec=pagamento]"); const bt = s.querySelector("[data-acao=pg-confirma]"); return { bt: bt.textContent.replace(/\\u00a0/g, " "), dis: bt.disabled, on: s.querySelector("[data-acao=pg-desc][data-v=desconto]").classList.contains("on") } })()')
+  await js('document.querySelector("#corpo [data-acao=pg-desc][data-v=parte]").click()')
+  await espera(100)
+  const pcD3 = await js('(() => { const s = document.querySelector("#corpo [data-sec=pagamento]"); const bt = s.querySelector("[data-acao=pg-confirma]"); return { bt: bt.textContent.replace(/\\u00a0/g, " "), dis: bt.disabled, tile: (s.querySelector("[data-acao=pg-modo].on") || {}).dataset && s.querySelector("[data-acao=pg-modo].on").dataset.v, valor: s.querySelector(".fx-pg-valor").value, prox: s.querySelector("[data-linha=prox]").hidden, vis: !s.querySelector(".fx-pg-desc").hidden } })()')
+  const nDepoisD = await js('(window.__ver()).filter(c => c.nome === "cobSalva").length')
+  conta('painel: "Quitou" com menos do que falta pergunta desconto ou parte (Confirmar parado), Desconto destrava com o mesmo valor e "Só uma parte" vira Uma parte, sem gravar',
+    pcD1.vis && pcD1.dis && pcD1.bt === 'Desconto ou parte?' && pcD1.ems[0] === 'de R$ 47,00' && pcD1.ems[1] === 'faltam R$ 47,00' && pcD1.dica === ''
+    && !pcD2.dis && pcD2.on && pcD2.bt === 'Confirmar pago · R$ 250,00'
+    && !pcD3.dis && pcD3.tile === 'parte' && pcD3.valor === '250' && pcD3.prox === false && !pcD3.vis && /^Registrar parte · R\$\s250,00$/.test(pcD3.bt)
+    && nDepoisD === nAntesD, JSON.stringify({ pcD1, pcD2, pcD3, nAntesD, nDepoisD }))
+  await js('document.querySelector("#corpo [data-acao=pg-modo][data-v=tudo]").click()')
+  await espera(100)
   await js('(() => { const i = document.querySelector("#corpo .fx-pg-valor"); i.value = "350"; i.dispatchEvent(new Event("input", { bubbles: true })) })()')
   await espera(120)
   const pcT = await js('(() => { const s = document.querySelector("#corpo [data-sec=pagamento]"); return { bt: s.querySelector("[data-acao=pg-confirma]").textContent.replace(/\u00a0/g, " "), dica: s.querySelector(".fx-pg-dica").textContent.replace(/\u00a0/g, " "), prox: s.querySelector("[data-linha=prox]").hidden } })()')

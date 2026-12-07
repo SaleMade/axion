@@ -365,6 +365,8 @@
     seta: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>',
     // o painel de pagamento, os comentarios e as frases prontas (17/11/2026)
     okGrande: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>',
+    // o selo com % (lucide badge-percent): o Desconto da pergunta desconto ou parte (06/12/2026)
+    desconto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m15 9-6 6"/><path d="M9 9h.01"/><path d="M15 15h.01"/></svg>',
     pizza: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z"/><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/></svg>',
     nota: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg>',
     calOk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></svg>',
@@ -430,7 +432,12 @@
       + '<button type="button" class="fx-tile" data-acao="pg-modo" data-v="parte" style="--t:#0ea5e9">' + I.pizza + '<span>Uma parte</span></button></div>'
     const hoje = chaveDia(agora), ontem = chaveDia(agora - 86400000)
     h += '<div class="fx-pg" hidden>'
-      + linhaPg(I.nota, 'Valor', '<input class="fx-valor-in fx-pg-valor" inputmode="decimal" placeholder="0,00" aria-label="Valor"><span class="fx-pg-dica"></span>')
+      + linhaPg(I.nota, 'Valor', '<input class="fx-valor-in fx-pg-valor" inputmode="decimal" placeholder="0,00" aria-label="Valor"><span class="fx-pg-dica"></span>',
+        // DESCONTO OU PARTE? (06/12/2026, o mesmo da dash, pagamento-painel.jsx): "Pagou tudo" com menos do que falta
+        // pergunta o que foi. Sem a pergunta, a parte fechava o pedido como pago (27/11 e 05/12).
+        '<div class="fx-pg-desc" hidden><span>Foi desconto ou só uma parte?</span><div class="fx-pg-desc-g">'
+        + '<button type="button" class="fx-desc" data-acao="pg-desc" data-v="desconto" style="--t:#10b981">' + I.desconto + '<span><b>Desconto</b><em></em></span></button>'
+        + '<button type="button" class="fx-desc" data-acao="pg-desc" data-v="parte" style="--t:#0ea5e9">' + I.pizza + '<span><b>Só uma parte</b><em></em></span></button></div></div>')
       + linhaPg(I.calOk, 'Pagou em', '<button type="button" class="fx-chip on" data-acao="pg-quando" data-v="' + hoje + '">Hoje</button>'
         + '<button type="button" class="fx-chip" data-acao="pg-quando" data-v="' + ontem + '">Ontem</button>'
         + '<button type="button" class="fx-chip fx-chip-cal" data-acao="pg-cal" data-para="quando" title="Escolher no calendário">' + I.calendario + '<em></em></button>',
@@ -675,7 +682,7 @@
     }
     const linkDe = (k) => (p.links && p.links[k]) || ''
     // O PAINEL DE PAGAMENTO (17/11/2026): o que ele escolheu ate o "Confirmar". O valor fica no campo.
-    const pg = { modo: '', quando: chaveDia(Date.now()), prox: '', arq: null }
+    const pg = { modo: '', quando: chaveDia(Date.now()), prox: '', arq: null, descontoDe: 0 }
     const calPg = { quando: null, prox: null }
     let enviando = false
     const fechaCalPg = (para) => { const cx = fx.querySelector('.fx-pg-cal[data-para="' + para + '"]'); if (cx) cx.hidden = true }
@@ -702,9 +709,19 @@
       if (dica) {
         dica.textContent = pg.modo === 'parte' && ef === 'tudo' ? 'Esse valor quita o pedido.'
           : ef === 'parte' && v > 0 ? 'Fica faltando ' + brl(Math.max(0, falta - v)) + '.'
-            : ef === 'tudo' && falta > 0 && v > 0 && Math.abs(v - falta) > 0.005 ? (v < falta ? 'Desconto de ' + brl(falta - v) + '.' : 'A mais ' + brl(v - falta) + '.')
+            : ef === 'tudo' && falta > 0 && v > 0 && v > falta + 0.005 ? 'A mais ' + brl(v - falta) + '.'
               : ef === 'tudo' && jaPago > 0 && v > 0 ? 'Com o que já entrou, o pedido fecha em ' + brl(jaPago + v) + '.' : ''
-        dica.className = 'fx-pg-dica' + (ef === 'tudo' && v > 0 && Math.abs(v - falta) > 0.005 && pg.modo === 'tudo' ? ' alerta' : '')
+        dica.className = 'fx-pg-dica' + (ef === 'tudo' && v > 0 && v > falta + 0.005 && pg.modo === 'tudo' ? ' alerta' : '')
+      }
+      const ehDesc = ef === 'tudo' && falta > 0 && v > 0 && v + 0.005 < falta
+      const descOk = ehDesc && Math.abs((Number(pg.descontoDe) || 0) - v) < 0.005
+      const dz = cx.querySelector('.fx-pg-desc')
+      if (dz) {
+        dz.hidden = !ehDesc
+        for (const t of dz.querySelectorAll('[data-acao="pg-desc"]')) {
+          t.classList.toggle('on', t.dataset.v === 'desconto' && descOk)
+          const em = t.querySelector('em'); if (em) em.textContent = (t.dataset.v === 'desconto' ? 'de ' : 'faltam ') + brl(Math.max(0, falta - v))
+        }
       }
       const arq = cx.querySelector('.fx-pg-arq')
       if (arq) arq.innerHTML = pg.arq ? '<span class="fx-arq">' + I.imagem + '<span>' + esc(pg.arq.nome) + '</span><button type="button" data-acao="pg-tira" title="Tirar">' + I.x + '</button></span>' : ''
@@ -713,7 +730,8 @@
       if (bt) {
         // O BOTAO DIZ O QUE ACONTECE (06/12/2026, pedido do Bruno; o mesmo texto da dash): a parte
         // registra a parte, o resto confirma o pago. O total com o que ja entrou foi pra dica do valor.
-        bt.textContent = ef === 'parte' ? 'Registrar parte · ' + brl(v > 0 ? v : 0) : 'Confirmar pago · ' + brl(v > 0 ? v : 0)
+        bt.disabled = ehDesc && !descOk
+        bt.textContent = bt.disabled ? 'Desconto ou parte?' : ef === 'parte' ? 'Registrar parte · ' + brl(v > 0 ? v : 0) : 'Confirmar pago · ' + brl(v > 0 ? v : 0)
         bt.className = 'fx-bt ' + (ef === 'parte' ? 'fx-azul' : 'fx-verde')
       }
     }
@@ -764,7 +782,7 @@
     }
     fx.addEventListener('input', (ev) => { if (ev.target && ev.target.matches && ev.target.matches('.fx-pg-valor')) atualizaPg() })
     fx.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter' && ev.target && ev.target.matches && ev.target.matches('.fx-pg-valor')) { ev.preventDefault(); const bt = fx.querySelector('[data-acao="pg-confirma"]'); if (bt) bt.click() }
+      if (ev.key === 'Enter' && ev.target && ev.target.matches && ev.target.matches('.fx-pg-valor')) { ev.preventDefault(); const bt = fx.querySelector('[data-acao="pg-confirma"]'); if (bt && bt.disabled) diz('Foi desconto ou só uma parte? Escolha embaixo do valor.', true); else if (bt) bt.click() }
     })
     // CTRL+V COM IMAGEM: no campo do comentario vira comentario com imagem; com o painel de pagamento
     // aberto, vira o print do pagamento. Texto colado passa direto.
@@ -852,13 +870,23 @@
       // ── o painel de pagamento (17/11/2026, ver pagamentoHtml) ──
       if (acao === 'pg-modo') {
         pg.modo = b.dataset.v
+        pg.descontoDe = 0
         const inp = fx.querySelector('.fx-pg-valor')
         if (inp) { const falta = faltaDe(p); inp.value = pg.modo === 'tudo' ? valorCampo(falta > 0 ? falta : p.valor) : '' }
         atualizaPg()
         if (inp) { inp.focus(); if (inp.select) inp.select() }
         return
       }
-      if (acao === 'pg-cancela') { pg.modo = ''; pg.arq = null; for (const c of fx.querySelectorAll('.fx-pg-cal')) c.hidden = true; atualizaPg(); return }
+      // A RESPOSTA DO DESCONTO OU PARTE: desconto vale pro valor escrito (mudou o valor, pergunta de novo); parte
+      // vira "Uma parte" com o mesmo valor (o campo nao e reescrito).
+      if (acao === 'pg-desc') {
+        const v = valorDigitado((fx.querySelector('.fx-pg-valor') || {}).value)
+        if (b.dataset.v === 'desconto') pg.descontoDe = v
+        else { pg.descontoDe = 0; pg.modo = 'parte' }
+        atualizaPg()
+        return
+      }
+      if (acao === 'pg-cancela') { pg.modo = ''; pg.arq = null; pg.descontoDe = 0; for (const c of fx.querySelectorAll('.fx-pg-cal')) c.hidden = true; atualizaPg(); return }
       if (acao === 'pg-quando') { pg.quando = b.dataset.v; fechaCalPg('quando'); atualizaPg(); return }
       if (acao === 'pg-prox') { pg.prox = pg.prox === b.dataset.v ? '' : b.dataset.v; fechaCalPg('prox'); atualizaPg(); return }
       if (acao === 'pg-cal') {
@@ -899,6 +927,7 @@
         if (!(v > 0)) { diz('Escreva quanto o cliente pagou.', true); return }
         const falta = faltaDe(p), jaPago = jaPagoDe(p)
         const ef = modoEfetivo(pg.modo, v, falta)
+        if (ef === 'tudo' && falta > 0 && v + 0.005 < falta && Math.abs((Number(pg.descontoDe) || 0) - v) >= 0.005) { diz('Foi desconto ou só uma parte? Escolha embaixo do valor.', true); return }
         const prox = ef === 'parte' ? pg.prox : ''
         const texto = textoPagamento({ modo: ef, valor: v, quando: pg.quando, prox, falta })
         let comentario = ef === 'parte' ? { tx: texto } : null
@@ -1109,6 +1138,19 @@
   .fx-valor-in.fx-pg-valor { width: 120px; font-size: 14px; font-weight: 700; padding: 5px 8px; }
   .fx-pg-dica { font-size: 11.5px; color: var(--apagado); }
   .fx-pg-dica.alerta { color: #f5a524; }
+  .fx-pg-desc { display: flex; flex-direction: column; gap: 5px; }
+  .fx-pg-desc[hidden] { display: none; }
+  .fx-pg-desc > span { font-size: 11.5px; font-weight: 650; color: var(--texto); }
+  .fx-pg-desc-g { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .fx-desc { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 7px 8px; border-radius: 9px; border: 1px solid var(--linha);
+    background: rgba(255, 255, 255, .02); color: var(--t); font: inherit; text-align: left; cursor: pointer; }
+  .fx-desc svg { width: 18px; height: 18px; flex: 0 0 18px; }
+  .fx-desc span { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+  .fx-desc b { font-size: 12px; font-weight: 650; color: var(--texto); }
+  .fx-desc em { font-style: normal; font-size: 10.5px; color: var(--apagado); }
+  .fx-desc:hover { background: rgba(255, 255, 255, .06); }
+  .fx-desc.on { border-color: var(--t); background: color-mix(in srgb, var(--t) 12%, transparent); }
+  .fx-pg-pe .fx-bt:disabled { opacity: .5; cursor: default; }
   .fx-chip { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 99px; border: 1px solid var(--linha);
     background: transparent; color: var(--apagado); font: inherit; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
   .fx-chip:hover { color: var(--texto); background: rgba(255, 255, 255, .06); }
