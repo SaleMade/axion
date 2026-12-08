@@ -42,7 +42,7 @@ const conta = (nome, certo, detalhe) => {
 
 const nomes = ['_cobIds', '_roletaDesligaNum', '_swwebQuedaTabela', '_swwebMarcaQueda', '_desligaCaidos', '_desligaBanidos',
   '_presselAplicaNum', '_presselEstadoNum', '_presselNumLogEnsure', '_presselNumLog', '_limpaMarcasDesligado', '_amanhaBR',
-  '_contMarcaBloqueado', '_contMarcaStatus', '_papelSt', '_papelPeloNomeSt', '_ehVendedorDaCasa'];
+  '_contMarcaBloqueado', '_contMarcaStatus', '_papelSt', '_papelPeloNomeSt', '_ehVendedorDaCasa', '_diaDoAquecimento', '_aqPausaDe'];
 const blocos = nomes.map((n) => [n, funcao(n)]);
 const consts = ['let _cobIdsMem = ', 'const _ehIdDeCobrador = ', 'const _chipDeCobranca = ', 'const _donoDe = ', 'const SWWEB_QUEDA_CONFIRMA = ', 'const _PAPEIS_ST = ', 'const _vendCache = '].map((c) => [c, linha(c)]);
 const faltando = blocos.filter(([, b]) => !b).map(([n]) => n).concat(consts.filter(([, l]) => !l).map(([c]) => c));
@@ -80,7 +80,7 @@ const pushes = [];
 const fabrica = new Function('env_', '_readConfig', '_writeConfig', '_wpParaPessoa',
   'let _dashCache = null; let _pnlOk = false; let _swQuedaOk = false;\n'
   + consts.map(([, l]) => l).join('\n') + '\n' + blocos.map(([, b]) => b).join('\n')
-  + '\nreturn { _swwebMarcaQueda, _desligaCaidos, _desligaBanidos, _roletaDesligaNum, _contMarcaBloqueado, _contMarcaStatus, _ehVendedorDaCasa };');
+  + '\nreturn { _swwebMarcaQueda, _desligaCaidos, _desligaBanidos, _roletaDesligaNum, _contMarcaBloqueado, _contMarcaStatus, _ehVendedorDaCasa, _diaDoAquecimento };');
 const F = fabrica(env,
   async (_e, k) => (config.has(k) ? config.get(k) : null),
   async (_e, k, v) => { config.set(k, v); },
@@ -295,6 +295,14 @@ estadoInicial(); sq.exec('DELETE FROM pressel_num_log; DELETE FROM swweb_queda')
   const r = await F._contMarcaStatus(env, k8(K2), 'restrito');
   const c = chipDe(K2);
   conta('aquecimento que caiu: Restrito, campo ativo e o relogio do aquecimento fica', r && r.mudou && c.wa_st === 'st_mpafn8zm' && c.st === 'ativo' && c.warm_start === '2026-10-20', JSON.stringify({ wa_st: c.wa_st, st: c.st, warm: c.warm_start }));
+  // O DIA FICA GUARDADO (08/12/2026): o dia que o relogio de 20/10 da no relogio do teste (que anda).
+  const diaEra = F._diaDoAquecimento({ warm_start: '2026-10-20' });
+  conta('e o dia do aquecimento fica guardado na pausa', diaEra >= 2 && c.aq_pausa === diaEra, JSON.stringify({ aq_pausa: c.aq_pausa, diaEra }));
+  // Numero que NAO aquecia nao ganha pausa nenhuma.
+  conta('numero que nao aquecia nao ganha pausa', chipDe(K1).aq_pausa == null, JSON.stringify(chipDe(K1).aq_pausa));
+  // Restrito que depois e bloqueado: a pausa morre junto (Banido nao volta pro aquecimento).
+  const rb = await F._contMarcaBloqueado(env, k8(K2));
+  conta('restrito em pausa que vira Banido perde a pausa', rb && rb.mudou && chipDe(K2).wa_st === BANIDO && chipDe(K2).aq_pausa == null, JSON.stringify({ wa_st: chipDe(K2).wa_st, aq_pausa: chipDe(K2).aq_pausa }));
   // Banido nao vira Restrito
   poeStatus(K1, BANIDO, false);
   const r2 = await F._contMarcaStatus(env, k8(K1), 'restrito');

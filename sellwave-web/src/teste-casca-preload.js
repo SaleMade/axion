@@ -19,6 +19,8 @@ let fotos = {}
 const ouvintes = {}
 // O ALUGUEL DE OUTRA PESSOA (24/10/2026): o teste do "Fechar no computador de" poe e tira
 const usoExtra = {}
+// O NUMERO PAUSADO PELA RESTRICAO (08/12/2026): o teste liga e desliga com __poePausado.
+let pausadoNoStub = false
 // O CRM DO ATENDIMENTO (23/10/2026): o quadro que o /api/wa/crm devolveria. Um card por etapa e dois
 // em Lead Novo; Em Atendimento passa do limite (1.234 no total, 1 na tela) pra conferir o rodape.
 const agoraS = Math.floor(Date.now() / 1000)
@@ -117,6 +119,10 @@ const ESTADO = () => (cobranca ? {
     // E o caso que fazia o app escrever "recebendo" o dia inteiro, antes de o worker passar a
     // carimbar a fila de quem aquece.
     { numero: '5515977005566', at: 'a1', dono: 'Guilherme', roleta: true, dist: 'limite', fila: { pos: 1, st: 'bateu' }, leads_hoje: 7, lim_dia: 0, cor: '', st: 'aquecimento', aquec: { dia: 8, teto: 20, agora: 7 } },
+    // AQUECIMENTO PAUSADO PELA RESTRICAO (08/12/2026): caiu no dia 8 e esta Restrito. So entra quando o
+    // teste liga (__poePausado), pra nao mexer na contagem das secoes que vieram antes. O `lim_dia` 5 e
+    // sobra de proposito: a linha nao pode mostrar contador nenhum (ele nao recebe).
+    ...(pausadoNoStub ? [{ numero: '5515977007788', at: 'a1', dono: 'Guilherme', roleta: false, dist: 'roleta', leads_hoje: 0, lim_dia: 5, cor: '#ecf755', st: 'ativo', em_uso: false, apto: false, aquecendo: false, aquec: null, aquec_pausa: 8, status: 'Restrito' }] : []),
   ],
   vendedores: [],
 })
@@ -204,6 +210,7 @@ contextBridge.exposeInMainWorld('__fotosChegaram', () => {
   for (const fn of ouvintes['sw:fotos'] || []) fn({})
 })
 contextBridge.exposeInMainWorld('__poeDirecao', (v) => { direcao = !!v })
+contextBridge.exposeInMainWorld('__poePausado', (v) => { pausadoNoStub = !!v })
 contextBridge.exposeInMainWorld('__poeCobranca', (v) => { cobranca = !!v })
 contextBridge.exposeInMainWorld('__poeCobPedidos', (lista) => { COB_EXTRA = Array.isArray(lista) ? lista.map((o) => ped(o)) : [] })
 // Ver a nota no teste-painel-preload: array exposto direto nasce congelado.

@@ -168,8 +168,8 @@ function desenhaLista() {
     const trabalho = []
     const aquece = []
     for (const [, itens] of grupos) {
-      itens.filter((x) => !aquecendo(x)).sort(ordena).forEach((x) => trabalho.push(x))
-      itens.filter(aquecendo).sort(ordena).forEach((x) => aquece.push(x))
+      itens.filter((x) => !naAreaAquec(x)).sort(ordena).forEach((x) => trabalho.push(x))
+      itens.filter(naAreaAquec).sort(ordena).forEach((x) => aquece.push(x))
     }
     lista.innerHTML = trabalho.map(linhaFina).join('')
       + (aquece.length
@@ -202,8 +202,9 @@ function desenhaLista() {
     // fim da lista do vendedor, sem nada dizendo o que ele era - palavras do Bruno: "aquele numero
     // ali, ele so esta simplesmente jogado ali". Agora tem cabecalho proprio, na cor do aquecimento
     // (a mesma ambar da Contingencia), pra o vendedor entender que aqueles numeros sao outra coisa.
-    const emAquec = itens.filter(aquecendo).sort(ordena)
-    const normais = itens.filter((x) => !aquecendo(x)).sort(ordena)
+    // O PAUSADO PELA RESTRICAO MORA AQUI TAMBEM (08/12/2026, ver `pausado`), depois de quem aquece.
+    const emAquec = itens.filter(naAreaAquec).sort(ordena)
+    const normais = itens.filter((x) => !naAreaAquec(x)).sort(ordena)
 
     if (normais.length) {
       const d0 = itens[0] || {}
@@ -331,6 +332,13 @@ const FILA_ROTULO = { vez: 'recebendo', espera: 'na fila', bateu: 'no limite' }
 
 // A frase inteira, do jeito que esta na dash. Vai no title: em 268px nao cabe na linha, e cortar
 // pela metade seria pior que esconder.
+// A FRASE DO PAUSADO, a mesma no passe de mouse das duas barras: o que ele e agora (a tag) e o que
+// acontece quando ele volta. O nome da tag vem do servidor; sem ele, "restrito".
+function fraseDaPausa(n) {
+  const tag = String((n && n.status) || 'Restrito').toLowerCase()
+  return tag + ' · aquecimento pausado no dia ' + Number(n.aquec_pausa)
+    + ', continua desse dia quando voltar pra Em Aquecimento na Contingência'
+}
 function fraseEstado(n) {
   // NA PRATELEIRA A FRASE E OUTRA (24/10/2026). Numero sem dono nao esta em roleta nenhuma, e o
   // `ligado` dele e verdade vazia (quer dizer so "nao ha interruptor desligado pra ele"), entao
@@ -347,6 +355,7 @@ function fraseEstado(n) {
       + (cobTemChave(n) ? (cobRecebeNovos(n) ? ' · recebe cliente novo' : ' · não recebe cliente novo')
         : cobForaDaConta(n) ? ' · não recebe cliente novo (não está Em uso)' : '')
   }
+  if (pausado(n)) return fraseDaPausa(n)
   if (!ligadoDe(n)) return n.volta ? 'desligado até a meia-noite' : 'desligado'
   if (!n.roleta) return 'ligado, mas nenhum computador está com ele aberto'
   if (n.dist !== 'limite' || !n.fila) return 'distribuindo'
@@ -430,6 +439,15 @@ const EM_AQUECIMENTO = 'aquecimento'
 // inacessivel no app e um numero em aquecimento pela tag aparecia como se nao fosse nada.
 // Regra de negocio refeita no cliente diverge do servidor no primeiro caso que ninguem previu.
 const aquecendo = (n) => !!n && (n.aquecendo === true || n.aquec != null || String(n.st || '') === EM_AQUECIMENTO)
+// O AQUECIMENTO PAUSADO PELA RESTRICAO (08/12/2026, pedido do Bruno: "mesmo o numero estando em
+// aquecimento, quando ele for restrito, ele continue nessa area de aquecimento, porem ali com um
+// simbolzinho restrito ou com o WhatsApp amarelo"). O numero caiu no meio do aquecimento e esta
+// Restrito (ou Em analise, voltando): ele CONTINUA sendo um numero que aquece, so que parado. Fica na
+// area Aquecimento com o dia congelado (`aquec_pausa`, que o servidor guarda) e o WhatsApp na cor da
+// tag. Nao recebe lead: o `apto` continua falso e o interruptor continua sendo o selo apagado.
+// Quem decide e o servidor (manda 0 pra todo o resto); worker antigo nao manda e nada muda.
+const pausado = (n) => !!n && !aquecendo(n) && Number(n.aquec_pausa) > 0
+const naAreaAquec = (n) => aquecendo(n) || pausado(n)
 // O VEREDICTO DO SERVIDOR VENCE, E NAO E UM DOS TERMOS DO OU (16/10/2026).
 //
 // Com `||`, um numero que o worker REPROVOU (apto:false) ainda passaria aqui pela flag crua
@@ -487,11 +505,14 @@ function linhaFina(n) {
   const quatro = cheio(nk).replace(/\D/g, '').slice(-4)
   const leads = Number(n.leads_hoje) || 0
   const teto = tetoDe(n)
+  // PAUSADO PELA RESTRICAO (08/12/2026): os quatro digitos na cor da tag e sem contador (nao recebe).
+  const pausa = pausado(n)
+  const corTag = /^#[0-9a-f]{3,8}$/i.test(String(n.cor || '')) ? n.cor : '#ecf755'
   return '<button class="fino' + ((ehCobranca(n) ? cobRecebeNovos(n) : recebendoAgora(n)) ? ' recebendo' : '') + (nk === ativo ? ' ativo' : '') + (carregando.has(nk) ? ' carregando' : '') + '" data-nk="' + nk + '"'
     + ' title="' + esc(bonito(cheio(nk))) + (n.dono ? ' · ' + esc(n.dono) : '') + ' · ' + esc(fraseEstado(n)) + '">'
     + sinal
-    + '<span class="d">' + quatro + '</span>'
-    + '<span class="c" style="color:' + corEstado + '">' + (prateleira ? '' : leads + (teto ? '/' + teto : '')) + '</span>'
+    + '<span class="d"' + (pausa ? ' style="color:' + corTag + '"' : '') + '>' + quatro + '</span>'
+    + '<span class="c" style="color:' + corEstado + '">' + (prateleira || pausa ? '' : leads + (teto ? '/' + teto : '')) + '</span>'
     + '</button>'
 }
 
@@ -525,7 +546,13 @@ function linha(n) {
   // JANELA PROPRIA: a linha diz onde o numero esta. Sem isso o vendedor clica nele esperando ver a
   // conversa aqui, a janela de la ganha o foco e ele nao entende por que a tela "nao mudou".
   const foraDaqui = (estado.destacados || []).includes(nk)
-  const zap = '<span class="zap' + (aberto ? '' : ' off') + (foraDaqui ? ' fora' : '') + '" title="'
+  // PAUSADO PELA RESTRICAO (08/12/2026): o WhatsApp fica na cor da tag (o amarelo do Restrito na
+  // Contingencia), aberto ou fechado. E o sinal que ele pediu: "o WhatsApp amarelo ali".
+  const pausa = pausado(n)
+  const corTag = /^#[0-9a-f]{3,8}$/i.test(String(n.cor || '')) ? n.cor : '#ecf755'
+  const zap = '<span class="zap' + (aberto ? '' : ' off') + (foraDaqui ? ' fora' : '') + (pausa ? ' restrito' : '') + '"'
+    + (pausa ? ' style="--zr:' + corTag + '"' : '') + ' title="'
+    + (pausa ? esc(String(n.status || 'Restrito')) + '. ' : '')
     + (foraDaqui ? 'Está numa janela própria. Clique pra trazer ela pra frente.' : (aberto ? 'Aberto nesta máquina' : 'Fechado'))
     + '">' + (foraDaqui ? SETA_FORA : ZAP) + '</span>'
   // O DIA DO AQUECIMENTO NA PROPRIA LINHA (16/10/2026, pedido do Bruno: "do lado esquerdo do icone
@@ -536,17 +563,20 @@ function linha(n) {
   // dia e a informacao que muda tudo: dia 2 recebe 5 leads, dia 12 recebe 35, e o mesmo rotulo
   // "aquecendo" cobria os dois. O dia vem do servidor (`aquec.dia`) porque ele e contado do
   // warm_start - a tela nao recalcula, pela mesma razao do `apto`.
-  const dia = Number(n.aquec && n.aquec.dia) || 0
+  // No pausado o dia e o que ficou guardado quando ele caiu: parado, nao anda.
+  const dia = Number(n.aquec && n.aquec.dia) || (pausa ? Number(n.aquec_pausa) || 0 : 0)
   // A RAMPA VEM DO SERVIDOR (`aquec.regra`, 15/11/2026). Os numeros estavam escritos aqui e a
   // rampa mudou (de 15 dias pra um mes, no maximo 15 leads): cada troca exigiria versao nova do app
   // so pra corrigir este texto. Sem a regra (worker antigo), a frase fica sem numero nenhum, que e
   // melhor que numero errado.
   const regra = String((n.aquec && n.aquec.regra) || '').trim()
-  const fogo = dia
-    ? '<span class="aq" title="Dia ' + dia + ' do aquecimento. O teto de leads sobe conforme os dias passam'
-      + (regra ? ': ' + esc(regra) : '') + '.">'
-      + FOGO + 'dia ' + dia + '</span>'
-    : ''
+  const fogo = !dia ? ''
+    : pausa
+      ? '<span class="aq parado" title="Aquecimento pausado no dia ' + dia + '. Quando ele voltar pra Em Aquecimento na Contingência, continua do dia ' + dia + '.">'
+        + FOGO + 'dia ' + dia + '</span>'
+      : '<span class="aq" title="Dia ' + dia + ' do aquecimento. O teto de leads sobe conforme os dias passam'
+        + (regra ? ': ' + esc(regra) : '') + '.">'
+        + FOGO + 'dia ' + dia + '</span>'
   // O NUMERO DO CHIP NA CONTINGENCIA (19/10/2026, pedido do Bruno: "eu me baseio muito na numeracao deles,
   // como no aplicativo de celulares"). Pequeno e verde, colado no icone do WhatsApp, o mesmo selo da central.
   const nChip = Number(n.idx) || 0
@@ -606,7 +636,12 @@ function linha(n) {
   const sc = prateleira ? seloConn(n) : null
   const falta = prateleira && faltaConectar(n)
   const mexeLim = !prateleira && !ehCobranca(n) && podeMexerLimite(n)
-  const conta = ehCobranca(n)
+  const conta = pausa
+    // PAUSADO: no lugar do contador (que nao tem o que contar, ele nao recebe), a palavra da tag na cor
+    // dela. Junto do WhatsApp amarelo, diz de relance por que ele esta parado.
+    ? '<span class="cnt restrito" style="--cc:' + corTag + '" title="' + esc(fraseDaPausa(n)) + '">'
+      + esc(String(n.status || 'Restrito').toLowerCase()) + '</span>'
+    : ehCobranca(n)
     // NUMERO DE COBRANCA: no lugar do contador de lead, o selo. No app do cobrador nem isso (a lista
     // inteira e de cobranca e o topo ja diz); na lista da direcao ele separa o numero do Haynan dos de venda.
     ? (estado.cobranca ? '' : '<span class="cobr" title="Número de cobrança: o dono é cobrador, não recebe lead da pressel">cobrança</span>')

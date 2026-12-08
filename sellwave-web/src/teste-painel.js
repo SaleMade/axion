@@ -2154,6 +2154,56 @@ app.whenReady().then(async () => {
   // 4 cabecalhos: Guilherme, Aquecimento, Heynan e a prateleira "Disponiveis".
   conta('clicar de novo devolve a barra larga', voltou.larg === 268 && voltou.vend === 4, JSON.stringify(voltou))
 
+  // ── O AQUECIMENTO PAUSADO PELA RESTRICAO (08/12/2026) ─────────────────────────────────────
+  // Pedido do Bruno: o numero que aquecia e caiu (Restrito) CONTINUA na area Aquecimento, "com um
+  // simbolzinho restrito ou com o WhatsApp amarelo", e o dia fica parado. Antes ele subia pra lista de
+  // cima e parecia outro numero.
+  await js2('(async () => { window.__poePausado(true); await recarregaEstado(); desenhaLista(); return 1 })()')
+  await espera(300)
+  const pz = await js2('(() => { const l = [...document.querySelectorAll(".num")].find(e => /97700-7788|7700-7788/.test(e.textContent)); if (!l) return null;'
+    + ' let h = l.previousElementSibling; while (h && !h.classList.contains("vend")) h = h.previousElementSibling;'
+    + ' const z = l.querySelector(".sub .zap"), aq = l.querySelector(".sub .aq"), c = l.querySelector(".cnt");'
+    + ' return { cab: h ? h.textContent : "", zap: z ? getComputedStyle(z).color : "", zapTit: z ? z.title : "", aq: aq ? aq.textContent : "", parado: !!(aq && aq.classList.contains("parado")),'
+    + ' cnt: c ? c.textContent.trim() : "", cntCor: c ? getComputedStyle(c).color : "", sw: !!l.querySelector(".sw"), off: !!l.querySelector(".sw-off"), dica: l.title } })()')
+  conta('o pausado pela restricao fica na area Aquecimento', pz && /^Aquecimento/.test(pz.cab), JSON.stringify(pz))
+  conta('com o WhatsApp amarelo (a cor da tag Restrito)', pz && pz.zap === 'rgb(236, 247, 85)' && /^Restrito\./.test(pz.zapTit), JSON.stringify(pz && { zap: pz.zap, t: pz.zapTit }))
+  conta('e o dia guardado aparece, parado', pz && pz.aq === 'dia 8' && pz.parado, JSON.stringify(pz && { aq: pz.aq, parado: pz.parado }))
+  conta('no lugar do contador, a palavra restrito na mesma cor', pz && pz.cnt === 'restrito' && pz.cntCor === 'rgb(236, 247, 85)', JSON.stringify(pz && { cnt: pz.cnt, cor: pz.cntCor }))
+  conta('sem interruptor: ele nao recebe lead', pz && !pz.sw && pz.off, JSON.stringify(pz && { sw: pz.sw, off: pz.off }))
+  conta('e o passe de mouse diz que continua do dia 8', pz && /pausado no dia 8/.test(pz.dica), pz && pz.dica)
+  const cabs = await js2('document.querySelectorAll(".vend").length')
+  conta('e nao nasce cabecalho novo (continuam 4)', cabs === 4, String(cabs))
+  // Encolhida: embaixo da barrinha do aquecimento, os quatro digitos amarelos e sem contador.
+  await js2('document.getElementById("encolhe").click()')
+  for (let k = 0; k < 15 && Math.round(await js2('document.querySelector("aside").getBoundingClientRect().width')) !== 56; k++) await espera(200)
+  const pzf = await js2('(() => { const itens = [...document.querySelector(".lista").children]; const i = itens.indexOf(document.querySelector(".risco-aq"));'
+    + ' const f = itens.find(e => e.dataset && e.dataset.nk === "1577007788"); if (!f) return null;'
+    + ' return { depois: i >= 0 && itens.indexOf(f) > i, cor: getComputedStyle(f.querySelector(".d")).color, c: f.querySelector(".c").textContent } })()')
+  conta('encolhida, o pausado fica embaixo da barrinha do aquecimento, amarelo e sem contador', pzf && pzf.depois && pzf.cor === 'rgb(236, 247, 85)' && pzf.c === '', JSON.stringify(pzf))
+  await js2('document.getElementById("encolhe").click()')
+  for (let k = 0; k < 15 && Math.round(await js2('document.querySelector("aside").getBoundingClientRect().width')) !== 268; k++) await espera(200)
+
+  // ── O NUMERO SELECIONADO NAO SE CONFUNDE COM O LIGADO (08/12/2026) ────────────────────────
+  // "as vezes eu acabo confundindo com o numero que de fato esta ligado". O ligado e verde; a selecao
+  // e branca: contorno claro, barra branca e o numero em negrito, ligado ou nao.
+  const estilo = (seletor) => '(() => { const e = ' + seletor + '; if (!e) return null; const c = getComputedStyle(e);'
+    + ' return { bg: c.backgroundColor, sh: c.boxShadow, barra: getComputedStyle(e, "::before").backgroundColor, peso: getComputedStyle(e.querySelector(".fone")).fontWeight } })()'
+  await js2('ativo = numKey("5519995983293"); desenhaLista(); 1')
+  const selLig = await js2(estilo('document.querySelector(".num.ativo")'))
+  const ligSo = await js2(estilo('[...document.querySelectorAll(".num.recebendo")].find(e => !e.classList.contains("ativo"))'))
+  conta('selecionado e ligado: contorno BRANCO e barra branca, nao o verde do ligado',
+    selLig && /rgba\(232, 236, 243, 0\.85\)/.test(selLig.sh) && selLig.barra === 'rgb(255, 255, 255)' && selLig.peso === '700', JSON.stringify(selLig))
+  conta('o ligado que nao esta selecionado continua com o contorno verde e a barra verde',
+    ligSo && /rgba\(36, 194, 120/.test(ligSo.sh) && ligSo.barra === 'rgb(36, 194, 120)' && ligSo.peso !== '700', JSON.stringify(ligSo))
+  await js2('ativo = numKey("5515977001122"); desenhaLista(); 1')
+  const selDesl = await js2(estilo('document.querySelector(".num.ativo")'))
+  const comum = await js2(estilo('[...document.querySelectorAll(".num")].find(e => !e.classList.contains("ativo") && !e.classList.contains("recebendo"))'))
+  conta('selecionado desligado: fundo claro e contorno branco, bem diferente de uma linha comum',
+    selDesl && /rgba\(232, 236, 243, 0\.85\)/.test(selDesl.sh) && selDesl.bg === 'rgba(255, 255, 255, 0.13)' && comum && comum.bg !== selDesl.bg && !/232, 236, 243/.test(comum.sh),
+    JSON.stringify({ selDesl, comum }))
+  await js2('(async () => { ativo = ""; window.__poePausado(false); await recarregaEstado(); desenhaLista(); return 1 })()')
+  await espera(200)
+
   // A ABINHA so aparece com o painel escondido, e e o unico caminho de volta fora de Ajustes.
   const escondida = await js2('getComputedStyle(document.getElementById("fresta")).display')
   conta('com o painel ligado, a abinha nao aparece', escondida === 'none', escondida)

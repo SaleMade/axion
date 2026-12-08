@@ -60,7 +60,6 @@
   .fino { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 2px;
     padding: 7px 2px; border-radius: 9px; transition: background .12s; }
   .fino:hover { background: rgba(255, 255, 255, .05); }
-  .fino.ativo { background: rgba(255, 255, 255, .08); }
   .fino .d { font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
   .fino .c { font-size: 9px; font-variant-numeric: tabular-nums; color: var(--apagado); }
   .fino .sinal, .fino .pos { margin: 0 0 1px; }
@@ -183,8 +182,21 @@
   /* na barra encolhida o contorno e o mesmo, so sem a barrinha (nao ha margem pra ela) */
   .fino.recebendo { background: rgba(36, 194, 120, .1); box-shadow: inset 0 0 0 1px rgba(36, 194, 120, .45); }
   .num:hover { background: rgba(255, 255, 255, .045); }
-  .num.ativo { background: rgba(255, 255, 255, .07); }
-  .num.ativo::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 2.5px; border-radius: 3px; background: var(--verde); }
+  /* O NUMERO SELECIONADO (08/12/2026, pedido do Bruno: "acho muito dificil de identificar qual e o
+     numero que esta selecionado (...) as vezes eu acabo confundindo com o numero que de fato esta
+     ligado"). Era um fundo quase igual ao do passe de mouse e uma barrinha VERDE, a mesma cor de quem
+     recebe lead. Agora a selecao e BRANCA: fundo bem mais claro, contorno claro em volta, uma barra
+     branca na borda e o numero em negrito. O verde fica so pra quem recebe, e selecionado e ligado ao
+     mesmo tempo mantem o fundo esverdeado por baixo do contorno branco. */
+  .num.ativo, .num.ativo:hover {
+    background: rgba(255, 255, 255, .13);
+    box-shadow: inset 0 0 0 1.5px rgba(232, 236, 243, .85), 0 4px 14px rgba(0, 0, 0, .45);
+  }
+  .num.ativo.recebendo, .num.ativo.recebendo:hover { background: rgba(36, 194, 120, .17); }
+  .num.ativo::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 4px; border-radius: 0 4px 4px 0; background: #fff; }
+  .num.ativo .fone { color: #fff; font-weight: 700; }
+  .fino.ativo, .fino.ativo:hover { background: rgba(255, 255, 255, .13); box-shadow: inset 0 0 0 1.5px rgba(232, 236, 243, .85); }
+  .fino.ativo .d { color: #fff; }
   .num .sinal { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 7px; background: #39415266; }
   /* ABRINDO: pisca o que estiver no lugar do estado, a POSICAO na fila ou a bolinha (19/10/2026, pedido do
      Bruno: o numero da sequencia pisca no lugar da bolinha, pra nao parecer outra coisa). */
@@ -213,6 +225,11 @@
   .num .sub .zap.fora { color: var(--verde); }
   .num .sub .alerta { color: var(--ambar); display: inline-flex; }
   .num .sub .trancado { color: #f0506a; display: inline-flex; }
+  /* PAUSADO PELA RESTRICAO (08/12/2026): caiu no meio do aquecimento. O WhatsApp na cor da tag (o
+     amarelo do Restrito na Contingencia), aberto ou fechado, e o selo do dia tracejado: o dia esta
+     parado, nao anda ate ele voltar pra Em Aquecimento. */
+  .num .sub .zap.restrito, .num .sub .zap.restrito.off { color: var(--zr, #ecf755); }
+  .num .sub .aq.parado { border-style: dashed; opacity: .75; }
   /* A SESSAO NA NUVEM (19/10/2026): verde salva, pulsando enquanto sobe ou desce, vermelha se falhou. */
   /* NAO LIDAS do numero que nao esta na tela: a bolinha verde do proprio WhatsApp, pequena. */
   .num .sub .nl { display: inline-grid; place-items: center; flex: 0 0 auto; min-width: 15px; height: 15px; padding: 0 4px;

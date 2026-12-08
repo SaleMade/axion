@@ -9883,11 +9883,21 @@ async function handleChipSave(req, env) {
     //
     // SAIR TAMBEM LIMPA, como no Restabelecido: numero que virou producao e depois volta pro pool
     // um dia tem que recomecar a rampa, nao continuar de onde parou.
+    //
+    // A EXCECAO E A RESTRICAO (08/12/2026, ver _aqPausaDe): saiu do aquecimento pra Restrito (ou Em
+    // analise/Reestabelecido), o dia fica guardado em `aq_pausa` e o relogio fica; voltou pra tag de
+    // aquecimento com a pausa guardada, continua do MESMO dia em vez de recomecar do 1.
     if (('wa_st' in patch || 'st' in patch) && !('warm_start' in patch) && !('warm_dias' in patch)) {
       const _agoraAquec = chip.st === 'aquecimento' || _ehAquecId(chip.wa_st);
-      if (_agoraAquec) { if (!_eraAquec) chip.warm_start = _brDay(); }
-      else if (_eraAquec) chip.warm_start = '';
+      if (_agoraAquec) { if (!_eraAquec) chip.warm_start = _aqPausaDe(chip) ? _warmStartDoDia(_aqPausaDe(chip)) : _brDay(); }
+      else if (_eraAquec) {
+        if (_aqPausaPapel(_papelId(chip.wa_st))) chip.aq_pausa = _diaDoAquecimento(chip);
+        else chip.warm_start = '';
+      }
     }
+    // A PAUSA SO VIVE FORA DO AQUECIMENTO E NAS TAGS DE QUEM CAIU. Voltou pro aquecimento (ja usou ela
+    // acima, ou ele digitou o dia, que vence), ou foi pra producao, banido, morto: apaga.
+    if (chip.aq_pausa != null && ((chip.st === 'aquecimento' || _ehAquecId(chip.wa_st)) || !_aqPausaPapel(_papelId(chip.wa_st)))) delete chip.aq_pausa;
     // saneamento (autocura da antiga): chip sem atendente nunca carrega "em uso" nem "reserva"
     if (!String(chip.at || '').trim()) { chip.em_uso = false; chip.bkp = false; }
     // TROCOU DE DONO? PERDE O "EM USO".
@@ -21569,9 +21579,11 @@ async function handleSwWeb(req, env, path) {
     const _ids = { emUso: _emUsoIdsDe(data), aquec: _aquecIdsDe(data) };
     const nomeSt = {}, corSt = {};
     const banIds = new Set();   // ids dos status de papel banido (ver o filtro no fim desta rota)
+    const pausaIds = new Set();   // tags em que o aquecimento fica pausado (ver _aqPausaDe)
     for (const st of (Array.isArray(data && data.wa_statuses) ? data.wa_statuses : [])) {
       if (!st || !st.id) continue;
       if (_papelSt(st) === 'banido') banIds.add(String(st.id));
+      if (_aqPausaPapel(_papelSt(st))) pausaIds.add(String(st.id));
       nomeSt[String(st.id)] = st.label || st.nome || st.name || '';
       corSt[String(st.id)] = st.cor || st.color || '';
     }
@@ -21808,6 +21820,12 @@ async function handleSwWeb(req, env, path) {
         // nesta hora, e vem DAQUI de proposito: calcular no navegador usaria o fuso do cliente e
         // as duas telas passariam a discordar.
         aquec: _chipAquecendo(c, _ids.aquec) ? (() => { const a = _numDoAquecimento(c); return { dia: a.dia, teto: a.teto, agora: a.lim, regra: _textoDaRampa() }; })() : null,
+        // O AQUECIMENTO PAUSADO (08/12/2026, ver _aqPausaDe): caiu no meio do aquecimento e esta
+        // Restrito (ou voltando, Em analise/Reestabelecido). O app desenha na area Aquecimento com o
+        // dia parado e o WhatsApp na cor da tag; nao recebe lead (o `apto` continua falso). So de quem
+        // tem dono: sem dono ele mora na prateleira, e la a area nao existe. 0 = nada.
+        aquec_pausa: (!_chipAquecendo(c, _ids.aquec) && donos[String(c.at || '')] && pausaIds.has(String(c.wa_st || '')))
+          ? _aqPausaDe(c) : 0,
         // O status cru, pro app nao ter que adivinhar pelo rotulo traduzido.
         st: String(c.st || ''),
         // O ESTADO DA CONEXAO no SellWave Web, pra tela poder dizer "conectado" ou "caiu" em vez
@@ -33446,6 +33464,27 @@ function _diaDoAquecimento(c) {
   if (!isFinite(ms)) return Math.max(1, Number(c && c.dia) || 1);
   return Math.max(1, Math.floor((Date.now() - ms) / 86400000) + 1);
 }
+// O AQUECIMENTO PAUSADO PELA RESTRICAO (08/12/2026, pedido do Bruno: "se ele estava no 8o dia de
+// aquecimento, quando ele for restrito e voltar para aquecimento de volta, eu quero que ele continue
+// a partir daquele 8o dia e nao reset do zero"; e "mesmo o numero estando em aquecimento, quando ele
+// for restrito, ele continue nessa area de aquecimento").
+//
+// `aq_pausa` no chip = o dia em que ele estava quando saiu do aquecimento pra Restrito (ou pra Em
+// analise/Reestabelecido, o caminho de volta de quem caiu). Enquanto existe, o dia fica CONGELADO
+// nele: o app desenha o numero na area Aquecimento com o dia parado, e a volta pra tag de aquecimento
+// reescreve o `warm_start` pra ele estar naquele dia de novo. Ir pra qualquer outra tag (Em uso,
+// Banido, Ativo...) apaga: ai sim ele saiu do aquecimento, e a regra antiga (recomeca do dia 1) vale.
+// O `warm_start` NAO e apagado na pausa de proposito: a tela da Contingencia (setStatus) so manda
+// relogio novo quando o chip esta SEM relogio, e mandando ela ganharia da pausa e zeraria o dia.
+// Funcao, nao const: e usada 20 mil linhas ACIMA daqui (ver o comentario do _chipAquecendo).
+function _aqPausaPapel(p) { return p === 'restrito' || p === 'restabelecido'; }
+function _aqPausaDe(c) { const d = Math.floor(Number(c && c.aq_pausa) || 0); return d > 0 ? Math.min(d, 999) : 0; }
+// O `warm_start` que faz o chip estar no dia `dia` HOJE, em Brasilia (gemeo do warm_dias do
+// handleChipSave e do warmStartParaDia da dash).
+function _warmStartDoDia(dia) {
+  const d = Math.max(1, Math.min(999, Math.floor(Number(dia) || 1)));
+  return new Date(Date.now() - 3 * 3600 * 1000 - (d - 1) * 86400000).toISOString().slice(0, 10);
+}
 // Chip em aquecimento QUE TEM DONO. Sem dono continua fora: o pool e sala de espera, e numero sem
 // dono nao tem a quem mandar o lead.
 // DECLARACAO DE FUNCAO, nao const: ela e usada 10 mil linhas ACIMA daqui (_swwebApto, linha
@@ -35831,13 +35870,19 @@ async function _contMarcaStatus(env, nk8, tipo) {
     const deSt = sts.find((x) => x && String(x.id) === String(chip.wa_st || ''));
     if (restrito && deSt && _papelSt(deSt) === 'banido') return { mudou: false };
     const antes = deSt ? String(deSt.label || deSt.id) : String(chip.wa_st || '');
+    // ESTAVA AQUECENDO? Lido antes de trocar a tag (depois nao da mais pra saber).
+    const _aquecia = chip.st === 'aquecimento' || !!(deSt && _papelSt(deSt) === 'aquecimento');
     chip.wa_st = String(alvo.id);
     chip.em_uso = false;
     if (restrito) {
+      // O DIA FICA GUARDADO (08/12/2026, ver _aqPausaDe): o app mostra o numero na area Aquecimento
+      // com o dia parado, e quando ele volta pra Em Aquecimento continua desse dia.
+      if (_aquecia && !_aqPausaDe(chip)) chip.aq_pausa = _diaDoAquecimento(chip);
       if (chip.st === 'aquecimento') chip.st = 'ativo';
     } else {
       chip.restab_start = '';
-      if (chip.st === 'aquecimento' || (deSt && _papelSt(deSt) === 'aquecimento')) { if (chip.st === 'aquecimento') chip.st = 'ativo'; chip.warm_start = ''; }
+      delete chip.aq_pausa;
+      if (_aquecia) { if (chip.st === 'aquecimento') chip.st = 'ativo'; chip.warm_start = ''; }
     }
     const res = await env.DB.prepare('UPDATE dashboard_state SET data=?, version=?, updated_at=?, updated_by=? WHERE id=1 AND version=?')
       .bind(JSON.stringify(data), (row.version || 0) + 1, agora, (restrito ? 'cont-restrito:' : 'cont-bloqueado:') + nk8, row.version).run();
