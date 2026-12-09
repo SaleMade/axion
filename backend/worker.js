@@ -12674,14 +12674,15 @@ function _botCfgPadrao() {
 // desconhecido e ignorado; campo invalido volta pro valor da base. Nunca lanca.
 // MIDIA DAS MENSAGENS (14/10/2026). key = 24 hex + extensao (nao da pra adivinhar: a rota GET e publica,
 // porque quem baixa e o bot do PC). Ate 5 por mensagem; com mais de uma o bot sorteia.
-const BOT_MIDIA_RE = /^[a-f0-9]{24}\.(jpg|png|webp|mp4)$/;
-const BOT_MIDIA_MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', mp4: 'video/mp4' };
-const BOT_MIDIA_EXT = { 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4' };
+const BOT_MIDIA_RE = /^[a-f0-9]{24}\.(jpg|png|webp|mp4|pdf)$/;
+const BOT_MIDIA_MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', mp4: 'video/mp4', pdf: 'application/pdf' };
+const BOT_MIDIA_EXT = { 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4', 'application/pdf': 'pdf' };
 // DOCUMENTO (10/11/2026): o mesmo mp4 pode ir como ARQUIVO em vez de video. O WhatsApp recomprime
 // video; como documento ele chega do jeito que saiu daqui. So muda o jeito de mandar, o arquivo e o
 // mesmo, entao a key continua .mp4 e quem decide e o campo `tipo` guardado na fila.
 const BOT_MIDIA_MAX = { imagem: 5 * 1048576, video: 16 * 1048576, documento: 64 * 1048576 };
-const _botMidiaTipo = (key) => (/\.mp4$/.test(String(key)) ? 'video' : 'imagem');
+// PDF (09/12/2026): sempre vai como ARQUIVO (documento), pra mandar relatorio no grupo.
+const _botMidiaTipo = (key) => (/\.pdf$/.test(String(key)) ? 'documento' : (/\.mp4$/.test(String(key)) ? 'video' : 'imagem'));
 function _botMidias(v) {
   const vistos = new Set();
   return (Array.isArray(v) ? v : []).map((m) => (m && BOT_MIDIA_RE.test(String(m.key || ''))) ? { key: String(m.key), tipo: _botMidiaTipo(m.key), nome: _botTexto300(m.nome, 80).trim() } : null)
@@ -23446,9 +23447,9 @@ async function handleBotMidia(req, env) {
   if (!env.MEDIA) return err('Armazenamento de arquivo não configurado', 503);
   const mime = String(req.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
   const ext = BOT_MIDIA_EXT[mime];
-  if (!ext) return err(mime === 'image/gif' ? 'GIF não anima no WhatsApp. Mande o GIF como vídeo MP4.' : 'Só imagem (JPG, PNG ou WEBP) ou vídeo MP4.');
-  // ?doc=1 manda como ARQUIVO (sem o WhatsApp recomprimir). Vale so pra mp4.
-  const comoDoc = url.searchParams.get('doc') === '1' && ext === 'mp4';
+  if (!ext) return err(mime === 'image/gif' ? 'GIF não anima no WhatsApp. Mande o GIF como vídeo MP4.' : 'Só imagem (JPG, PNG ou WEBP), vídeo MP4 ou PDF.');
+  // ?doc=1 manda como ARQUIVO (sem o WhatsApp recomprimir). Vale pra mp4; PDF e sempre arquivo.
+  const comoDoc = ext === 'pdf' || (url.searchParams.get('doc') === '1' && ext === 'mp4');
   const tipo = comoDoc ? 'documento' : (ext === 'mp4' ? 'video' : 'imagem');
   const max = BOT_MIDIA_MAX[tipo];
   const declarado = Number(req.headers.get('content-length') || 0);
