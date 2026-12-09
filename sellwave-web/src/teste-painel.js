@@ -2067,7 +2067,9 @@ app.whenReady().then(async () => {
   // O '3/5' do 8551 PROVA que o teto sai da rampa: o `lim_dia` dele no stub e zero.
   // Os dois VAZIOS antes do aquecimento sao os de "Disponiveis": sem dono nao ha teto nem lead pra
   // contar, e em 56px nao cabe palavra. O estado inteiro deles fica no passe de mouse.
-  conta('mostra o contador do dia', dentro.c === '70/70,32/70,0,0,0/70,,,3/5,7/20', dentro.c)
+  // Os dois vazios DEPOIS do 32/70 (09/12/2026) sao o Em analise e o Restrito: fora da fila nao tem
+  // contador (era "0"), so o ponto na cor da tag. Ver o bloco FORA DA FILA mais abaixo.
+  conta('mostra o contador do dia', dentro.c === '70/70,32/70,,,0/70,,,3/5,7/20', dentro.c)
   conta('esconde a busca e o cabecalho de vendedor', dentro.vend === 0 && dentro.busca === 'none', JSON.stringify(dentro))
   conta('e o placar de hoje (em 56px nao cabe)', await js2('!document.querySelector(".equipe")'))
 
@@ -2202,6 +2204,43 @@ app.whenReady().then(async () => {
     selDesl && /rgba\(232, 236, 243, 0\.85\)/.test(selDesl.sh) && selDesl.bg === 'rgba(255, 255, 255, 0.13)' && comum && comum.bg !== selDesl.bg && !/232, 236, 243/.test(comum.sh),
     JSON.stringify({ selDesl, comum }))
   await js2('(async () => { ativo = ""; window.__poePausado(false); await recarregaEstado(); desenhaLista(); return 1 })()')
+  await espera(200)
+
+  // ── FORA DA FILA (09/12/2026) ──────────────────────────────────────────────────────────────
+  // Print do Bruno: os numeros 4 e 5 do Guilherme estavam Restritos e continuavam no meio da fila,
+  // "deveriam ficar abaixo do numero que ta em sexta posicao. Em vez do numero ali 4 e 5, deveria ta
+  // uma bolinha amarela". O stub manda o Restrito PRIMEIRO e com a posicao 1, como o worker antigo.
+  await js2('(async () => { window.__poeFora(true); await recarregaEstado(); desenhaLista(); return 1 })()')
+  await espera(300)
+  const fq = await js2('(() => { const itens = [...document.querySelector(".lista").querySelectorAll(".vend, .num")];'
+    + ' const iAq = itens.findIndex(e => e.classList.contains("aquec"));'
+    + ' const ix = (re) => itens.findIndex(e => e.classList.contains("num") && re.test(e.textContent));'
+    + ' const l = itens[ix(/97700-9900/)]; const p = l && l.querySelector(".pos"); const c = l && l.querySelector(".cnt");'
+    + ' const em = itens[ix(/97700-1122/)]; const pe = em && em.querySelector(".pos");'
+    + ' return { iFora: ix(/97700-9900/), iRec: ix(/99598-3293/), iTopo: ix(/96663-2248/), iAq,'
+    + ' fora: !!(p && p.classList.contains("fora")), txt: p ? p.textContent : null,'
+    + ' ponto: p ? getComputedStyle(p, "::after").backgroundColor : "", cnt: c ? c.textContent.trim() : "", cntCor: c ? getComputedStyle(c).color : "",'
+    + ' dica: l ? l.title : "", sw: !!(l && l.querySelector(".sw")), emAnalise: !!(pe && pe.classList.contains("fora")),'
+    + ' posicoes: itens.filter(e => e.classList.contains("num")).map(e => { const q = e.querySelector(".pos"); return q ? q.textContent : "" }) } })()')
+  conta('o Restrito desce pro fim do bloco, depois de quem recebe (mesmo vindo primeiro e com posicao 1)',
+    fq && fq.iFora > fq.iRec && fq.iFora > fq.iTopo && fq.iFora < fq.iAq, JSON.stringify(fq && { f: fq.iFora, r: fq.iRec, t: fq.iTopo, aq: fq.iAq }))
+  conta('no lugar do numero da posicao, a bolinha amarela (cor da tag)', fq && fq.fora && fq.txt === '' && fq.ponto === 'rgb(236, 247, 85)', JSON.stringify(fq && { fora: fq.fora, txt: fq.txt, ponto: fq.ponto }))
+  conta('quem recebe continua com a posicao: 1 e 2', fq && fq.posicoes[0] === '1' && fq.posicoes[1] === '2', JSON.stringify(fq && fq.posicoes))
+  conta('no lugar de "0/35 desligado", a palavra restrito na cor da tag', fq && fq.cnt === 'restrito' && fq.cntCor === 'rgb(236, 247, 85)', JSON.stringify(fq && { cnt: fq.cnt, cor: fq.cntCor }))
+  conta('o passe de mouse diz que esta fora da fila e quando volta', fq && /fora da fila/.test(fq.dica) && /Em Uso/.test(fq.dica), fq && fq.dica)
+  conta('e continua sem interruptor', fq && !fq.sw, JSON.stringify(fq && fq.sw))
+  conta('o Em analise do mesmo bloco ganha a mesma bolinha', fq && fq.emAnalise, JSON.stringify(fq && fq.emAnalise))
+  // Encolhida: o Restrito vem depois dos numeros que recebem, antes da barrinha do aquecimento, com o ponto e sem contador.
+  await js2('document.getElementById("encolhe").click()')
+  for (let k = 0; k < 15 && Math.round(await js2('document.querySelector("aside").getBoundingClientRect().width')) !== 56; k++) await espera(200)
+  const ff = await js2('(() => { const itens = [...document.querySelector(".lista").children]; const i = (nk) => itens.findIndex(e => e.dataset && e.dataset.nk === nk);'
+    + ' const f = itens[i("1577009900")]; return { fora: i("1577009900"), rec: i("1995983293"), aq: itens.indexOf(document.querySelector(".risco-aq")),'
+    + ' ponto: !!(f && f.querySelector(".pos.fora")), c: f ? f.querySelector(".c").textContent : null } })()')
+  conta('encolhida, o Restrito fica embaixo de quem recebe, com o ponto e sem contador',
+    ff && ff.fora > ff.rec && (ff.aq < 0 || ff.fora < ff.aq) && ff.ponto && ff.c === '', JSON.stringify(ff))
+  await js2('document.getElementById("encolhe").click()')
+  for (let k = 0; k < 15 && Math.round(await js2('document.querySelector("aside").getBoundingClientRect().width')) !== 268; k++) await espera(200)
+  await js2('(async () => { window.__poeFora(false); await recarregaEstado(); desenhaLista(); return 1 })()')
   await espera(200)
 
   // A ABINHA so aparece com o painel escondido, e e o unico caminho de volta fora de Ajustes.

@@ -21715,8 +21715,20 @@ async function handleSwWeb(req, env, path) {
         // os numeros de producao do vendedor viravam "espera a vez". A barra lateral ficava sem
         // NENHUM numero verde, com o que de fato recebe escrito "na fila" e o desligado na posicao 1.
         // O `desligados` ja estava montado 20 linhas acima e so nao era consultado.
+        // QUEM NAO PODE RECEBER SAI DA NUMERACAO (09/12/2026, pedido do Bruno com print do app: os
+        // numeros 4 e 5 do Guilherme estavam Restritos e continuavam no meio da fila, entre os que
+        // recebem; "o numero que ta na quarta e na quinta posicao deveriam ficar abaixo do que ta
+        // em sexta (...) em vez do numero, uma bolinha amarela"). Restrito, Em analise, Ativo e
+        // banido nao estao na roleta de verdade (o _resolvePresselSellers so olha Em uso e quem
+        // aquece), entao nao tem posicao: saem daqui com `fila: null` e o app desenha a bolinha na
+        // cor da tag, depois dos que tem posicao. Os que ficam numeram 1, 2, 3 sem buraco, igual
+        // a Chegada de leads da dash, que nem lista esses numeros. De quebra o calculo da vez para
+        // de considerar um numero que a roleta nunca usaria.
+        // O DESLIGADO NO INTERRUPTOR CONTINUA NA NUMERACAO (regra de 19/10, abaixo): ele pode receber,
+        // so esta desligado agora.
         .filter((c) => c && c.num
-          && (String(c.dist || '') === 'limite' || _chipAquecendo(c, _ids.aquec)))
+          && (String(c.dist || '') === 'limite' || _chipAquecendo(c, _ids.aquec))
+          && _swwebApto(c, nomeSt, _ids))
         .map((c, i) => {
           const aq = _chipAquecendo(c, _ids.aquec) ? _numDoAquecimento(c) : null;
           return {

@@ -144,7 +144,12 @@ function desenhaLista() {
   // quem recebia subia; ele quer "1, 2, 3, 4", a mesma sequencia da Chegada de leads). Quem tem
   // posicao na fila vai pela posicao; quem esta fora dela (desligado, ou roleta sem fila) vem depois,
   // com quem esta recebendo na frente, como antes.
+  // QUEM NAO PODE RECEBER VAI PRO FIM (09/12/2026, ver foraDaFila): depois de todo numero que recebe ou
+  // pode receber, inclusive o desligado no interruptor (esse guarda o lugar, regra de 19/10).
   const ordena = (a, b) => {
+    const fa = foraDaFila(a) ? 1 : 0
+    const fb = foraDaFila(b) ? 1 : 0
+    if (fa !== fb) return fa - fb
     const pa = Number(a.fila && a.fila.pos) || 0
     const pb = Number(b.fila && b.fila.pos) || 0
     if (pa && pb) return pa - pb
@@ -228,14 +233,18 @@ function desenhaLista() {
         html += '<div class="vend"><span class="vnome">' + avatar(d0.foto, d0.sigla, d0.corDono, dono) + esc(dono) + '</span><span class="risco"></span>'
           + '<span class="qtd">' + normais.filter((x) => x.roleta).length + '/' + normais.length + '</span></div>'
       }
-      html += normais.map(linha).join('')
+      // A BOLINHA DO FORA DA FILA TEM O TAMANHO DA POSICAO quando o bloco mostra posicao, pra o numero
+      // de telefone continuar alinhado com os de cima; no bloco sem fila ela e o ponto pequeno de sempre.
+      const posN = normais.some(mostraPosicao)
+      html += normais.map((x) => linha(x, posN)).join('')
     }
     if (emAquec.length) {
       const leads = emAquec.reduce((t, x) => t + (Number(x.leads_hoje) || 0), 0)
       html += '<div class="vend aquec"><span>Aquecimento</span><span class="risco"></span>'
         + '<span class="qtd" title="Leads que chegaram hoje nos números em aquecimento">'
         + leads + (leads === 1 ? ' lead' : ' leads') + '</span></div>'
-      html += emAquec.map(linha).join('')
+      const posA = emAquec.some(mostraPosicao)
+      html += emAquec.map((x) => linha(x, posA)).join('')
     }
     html += '</section>'
   }
@@ -356,6 +365,7 @@ function fraseEstado(n) {
         : cobForaDaConta(n) ? ' · não recebe cliente novo (não está Em uso)' : '')
   }
   if (pausado(n)) return fraseDaPausa(n)
+  if (foraDaFila(n)) return fraseFora(n)
   if (!ligadoDe(n)) return n.volta ? 'desligado até a meia-noite' : 'desligado'
   if (!n.roleta) return 'ligado, mas nenhum computador está com ele aberto'
   if (n.dist !== 'limite' || !n.fila) return 'distribuindo'
@@ -448,6 +458,21 @@ const aquecendo = (n) => !!n && (n.aquecendo === true || n.aquec != null || Stri
 // Quem decide e o servidor (manda 0 pra todo o resto); worker antigo nao manda e nada muda.
 const pausado = (n) => !!n && !aquecendo(n) && Number(n.aquec_pausa) > 0
 const naAreaAquec = (n) => aquecendo(n) || pausado(n)
+// FORA DA FILA (09/12/2026, pedido do Bruno com o print da lista do Guilherme: "o numero 4 e o numero 5
+// foram restritos (...) deveriam ficar abaixo do numero que ta em sexta posicao. Em vez do numero ali 4
+// e 5, deveria ta uma bolinha amarela ou algo assim, indicando que eles estao restritos"). Numero com
+// dono que o servidor reprovou (`apto` falso: Restrito, Em analise, Ativo...) nao recebe lead, entao nao
+// tem lugar na fila: desce pro fim do bloco e, no lugar da posicao, ganha uma bolinha na cor da tag (o
+// amarelo do Restrito na Contingencia). O servidor tambem tira ele da numeracao, e os outros contam
+// 1, 2, 3 sem buraco. Volta pro lugar dele sozinho quando voltar pra Em Uso.
+// Worker antigo, sem `apto`, nao reprova ninguem: nada muda. O pausado (que tambem e fora) continua com
+// a frase e a area dele.
+const foraDaFila = (n) => !!n && !!n.dono && !ehCobranca(n) && n.apto === false
+const corDaTag = (n) => (/^#[0-9a-f]{3,8}$/i.test(String((n && n.cor) || '')) ? n.cor : '#ecf755')
+const fraseFora = (n) => String((n && n.status) || 'não recebe').toLowerCase()
+  + ' · fora da fila, não recebe lead. Volta pro lugar dele quando ficar Em Uso na Contingência'
+// A linha mostra a posicao na fila? (o mesmo teste do `emFila` das duas linhas)
+const mostraPosicao = (n) => !!(n && n.dono && !ehCobranca(n) && !foraDaFila(n) && n.dist === 'limite' && n.fila && n.fila.pos)
 // O VEREDICTO DO SERVIDOR VENCE, E NAO E UM DOS TERMOS DO OU (16/10/2026).
 //
 // Com `||`, um numero que o worker REPROVOU (apto:false) ainda passaria aqui pela flag crua
@@ -499,7 +524,11 @@ function linhaFina(n) {
   const emFila = !prateleira && n.dist === 'limite' && n.fila && n.fila.pos
   const corChip = /^#[0-9a-f]{3,8}$/i.test(String(n.cor || '')) ? n.cor : ''
   const corEstado = corDoContador(n)
-  const sinal = emFila
+  // FORA DA FILA (09/12/2026): a bolinha na cor da tag no lugar da posicao, e sem contador.
+  const fora = foraDaFila(n)
+  const sinal = fora
+    ? '<span class="pos fora" style="--pc:' + corDaTag(n) + '"></span>'
+    : emFila
     ? '<span class="pos" style="--pc:' + corEstado + '">' + n.fila.pos + '</span>'
     : '<span class="sinal"' + (corChip ? ' style="background:' + corChip + '"' : '') + '></span>'
   const quatro = cheio(nk).replace(/\D/g, '').slice(-4)
@@ -512,11 +541,13 @@ function linhaFina(n) {
     + ' title="' + esc(bonito(cheio(nk))) + (n.dono ? ' · ' + esc(n.dono) : '') + ' · ' + esc(fraseEstado(n)) + '">'
     + sinal
     + '<span class="d"' + (pausa ? ' style="color:' + corTag + '"' : '') + '>' + quatro + '</span>'
-    + '<span class="c" style="color:' + corEstado + '">' + (prateleira || pausa ? '' : leads + (teto ? '/' + teto : '')) + '</span>'
+    + '<span class="c" style="color:' + corEstado + '">' + (prateleira || pausa || fora ? '' : leads + (teto ? '/' + teto : '')) + '</span>'
     + '</button>'
 }
 
-function linha(n) {
+// `comPos`: o bloco desta linha mostra posicao na fila (ver mostraPosicao). So muda o tamanho da bolinha
+// do numero fora da fila, pra ela caber no mesmo lugar da posicao.
+function linha(n, comPos) {
   const nk = numKey(n.numero)
   const aberto = estado.abertos.includes(nk)
   const cls = ['num']
@@ -539,7 +570,13 @@ function linha(n) {
   const emFila = !prateleira && n.dist === 'limite' && n.fila && n.fila.pos
   const corChip = /^#[0-9a-f]{3,8}$/i.test(String(n.cor || '')) ? n.cor : ''
   const corEstado = corDoContador(n)
-  const sinal = emFila
+  // FORA DA FILA (09/12/2026, ver foraDaFila): no lugar da posicao, a bolinha na cor da tag.
+  const fora = foraDaFila(n)
+  const sinal = fora
+    ? (comPos
+      ? '<span class="pos fora" style="--pc:' + corDaTag(n) + '" title="' + esc(fraseFora(n)) + '"></span>'
+      : '<span class="sinal" style="background:' + corDaTag(n) + '" title="' + esc(fraseFora(n)) + '"></span>')
+    : emFila
     ? '<span class="pos" style="--pc:' + corEstado + '">' + n.fila.pos + '</span>'
     : '<span class="sinal"' + (corChip ? ' style="background:' + corChip + '"' : '') + '></span>'
 
@@ -636,11 +673,12 @@ function linha(n) {
   const sc = prateleira ? seloConn(n) : null
   const falta = prateleira && faltaConectar(n)
   const mexeLim = !prateleira && !ehCobranca(n) && podeMexerLimite(n)
-  const conta = pausa
+  const conta = (pausa || fora)
     // PAUSADO: no lugar do contador (que nao tem o que contar, ele nao recebe), a palavra da tag na cor
     // dela. Junto do WhatsApp amarelo, diz de relance por que ele esta parado.
-    ? '<span class="cnt restrito" style="--cc:' + corTag + '" title="' + esc(fraseDaPausa(n)) + '">'
-      + esc(String(n.status || 'Restrito').toLowerCase()) + '</span>'
+    // FORA DA FILA (09/12/2026): o mesmo. "0/35 desligado" num numero Restrito dizia que bastava ligar.
+    ? '<span class="cnt restrito" style="--cc:' + corTag + '" title="' + esc(pausa ? fraseDaPausa(n) : fraseFora(n)) + '">'
+      + esc(String(n.status || (pausa ? 'Restrito' : 'fora da fila')).toLowerCase()) + '</span>'
     : ehCobranca(n)
     // NUMERO DE COBRANCA: no lugar do contador de lead, o selo. No app do cobrador nem isso (a lista
     // inteira e de cobranca e o topo ja diz); na lista da direcao ele separa o numero do Haynan dos de venda.

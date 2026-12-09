@@ -21,6 +21,9 @@ const ouvintes = {}
 const usoExtra = {}
 // O NUMERO PAUSADO PELA RESTRICAO (08/12/2026): o teste liga e desliga com __poePausado.
 let pausadoNoStub = false
+// O NUMERO FORA DA FILA (09/12/2026): Restrito com a posicao que um worker antigo ainda mandava (1).
+// O teste liga e desliga com __poeFora.
+let foraNoStub = false
 // O CRM DO ATENDIMENTO (23/10/2026): o quadro que o /api/wa/crm devolveria. Um card por etapa e dois
 // em Lead Novo; Em Atendimento passa do limite (1.234 no total, 1 na tela) pra conferir o rodape.
 const agoraS = Math.floor(Date.now() / 1000)
@@ -98,6 +101,9 @@ const ESTADO = () => (cobranca ? {
     // AS SOBRAS DE QUANDO ELE TEVE DONO (dist, fila, lim_dia, leads_hoje) ficam aqui DE PROPOSITO:
     // sao elas que faziam a linha mostrar a posicao "1" e "13/70 sem app aberto" num numero que nao
     // esta em fila nenhuma. A tela tem que IGNORAR tudo isso quando o numero nao tem dono.
+    // FORA DA FILA (09/12/2026): vem PRIMEIRO e com `fila.pos` 1 de proposito, que e o que o worker
+    // antigo mandava pro Restrito. A tela tem que descer ele pro fim do bloco e trocar o 1 pela bolinha.
+    ...(foraNoStub ? [{ numero: '5515977009900', at: 'a1', dono: 'Guilherme', idx: 72, roleta: false, ligado: false, apto: false, dist: 'limite', fila: { pos: 1, st: 'off' }, leads_hoje: 0, lim_dia: 35, cor: '#ecf755', em_uso: true, st: 'ativo', status: 'Restrito' }] : []),
     { numero: '5515974008709', at: '', dono: '', idx: 12, roleta: false, apto: false, dist: 'limite', fila: { pos: 1, st: 'vez' }, leads_hoje: 13, lim_dia: 70, cor: '', st: 'ativo', status: 'Disponível', conn: { st: 'pronto', ts: 0 } },
     { numero: '5515992503977', at: '', dono: '', idx: 32, roleta: false, apto: false, dist: '', leads_hoje: 0, lim_dia: 0, cor: '', st: 'ativo', status: 'Disponível', conn: null },
     { numero: '5511966632248', at: 'a1', dono: 'Guilherme', foto: URL_FOTO_GUI, sigla: 'GS', corDono: '#24c278', roleta: true, dist: 'limite', fila: { pos: 1, st: 'bateu' }, leads_hoje: 70, lim_dia: 70, cor: '', em_uso: true, st: 'ativo' },
@@ -211,6 +217,7 @@ contextBridge.exposeInMainWorld('__fotosChegaram', () => {
 })
 contextBridge.exposeInMainWorld('__poeDirecao', (v) => { direcao = !!v })
 contextBridge.exposeInMainWorld('__poePausado', (v) => { pausadoNoStub = !!v })
+contextBridge.exposeInMainWorld('__poeFora', (v) => { foraNoStub = !!v })
 contextBridge.exposeInMainWorld('__poeCobranca', (v) => { cobranca = !!v })
 contextBridge.exposeInMainWorld('__poeCobPedidos', (lista) => { COB_EXTRA = Array.isArray(lista) ? lista.map((o) => ped(o)) : [] })
 // Ver a nota no teste-painel-preload: array exposto direto nasce congelado.
