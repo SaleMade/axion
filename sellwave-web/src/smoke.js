@@ -213,10 +213,22 @@ async function rodar(ctx) {
     // O PAINEL: injeta motor + painel na MESMA pagina e confere que os dois subiram.
     if (r.carregou && ctx.injeta) {
       const p = await ctx.injeta(r.wc)
-      conta('o motor do WhatsApp (WA-JS) carregou', !!p.wpp, p.wppErro || (p.wpp ? 'window.WPP presente' : ''))
+      // NA TELA DE ENTRADA NOVA (/login/) O MOTOR ESPERA, DE PROPOSITO (09/12/2026). Desde 25/11 o motor
+      // do R2 vem embrulhado (motor-embrulha.js): no /login/ ele so arma (`__swMotorEspera`) e roda quando
+      // o WhatsApp sai dali, que e o que acontece depois de ler o QR. O Mac do GitHub passou a cair no
+      // /login/ toda vez (09/12, tres builds seguidos; o Windows daqui cai no /) e o autoteste reprovava o
+      // pacote pelo comportamento certo. Ali vale o motor ARMADO; a lista de conversas so e conferida fora
+      // do /login/, onde ele roda na hora.
+      const caminho = await r.wc.executeJavaScript('location.pathname').catch(() => '')
+      const loginNovo = /^\/login/.test(String(caminho))
+      const armado = loginNovo && !p.wpp && !p.wppErro
+        ? !!(await r.wc.executeJavaScript('!!window.__swMotorEspera').catch(() => false)) : false
+      conta('o motor do WhatsApp (WA-JS) carregou', !!p.wpp || armado, p.wppErro || (p.wpp ? 'window.WPP presente'
+        : armado ? 'na tela de entrada nova (' + caminho + '): o motor armou e espera a pagina sair dali, como no app' : ''))
       conta('o agente instalou na pagina', !!p.agente, p.painelErro || (p.agente ? '__swEstado, __swManda e __swIndica presentes' : ''))
       conta('o agente responde o estado', !!p.estado, p.estado ? JSON.stringify(p.estado).slice(0, 70) : 'sem resposta')
-      conta('o motor tem a lista de conversas e as mensagens que a varredura das nao lidas usa', p.varredura === true, String(p.varredura))
+      conta('o motor tem a lista de conversas e as mensagens que a varredura das nao lidas usa', p.varredura === true || armado,
+        armado && p.varredura !== true ? 'no /login/ o motor ainda nao rodou: isto so e conferido fora dele' : String(p.varredura))
       // O TESTE QUE IMPEDE LEAD PAGO IR PRA NINGUEM. Na tela do QR o motor ja responde true, mas
       // ninguem pareou aparelho nenhum: se `autenticado` vier true aqui, o sinal de vida vai dizer
       // que o numero esta de pe e a roleta vai entregar lead pra uma sessao sem dono.
@@ -224,8 +236,6 @@ async function rodar(ctx) {
       // uma pagina so de entrada que NAO carrega o app inteiro. Ali o motor nao sobe (sem ChatStore, sem
       // getStreamData) e o agente responde motor=false. Continua valendo o que importa aqui: nao dizer
       // autenticado. Fora do /login/, motor de pe continua obrigatorio.
-      const caminho = await r.wc.executeJavaScript('location.pathname').catch(() => '')
-      const loginNovo = /^\/login/.test(String(caminho))
       conta('na tela do QR o agente NAO se diz autenticado',
         !!p.estado && !p.estado.autenticado && (!!p.estado.motor || loginNovo),
         p.estado ? ('motor=' + p.estado.motor + ' autenticado=' + p.estado.autenticado + ' em ' + caminho + (loginNovo && !p.estado.motor ? ' (tela de entrada nova do WhatsApp, sem o app inteiro)' : '')) : '')
