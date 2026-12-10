@@ -12498,6 +12498,55 @@ async function getAIKey(env, provider) {
   return null;
 }
 
+// CHECKLIST DO RELATORIO FINANCEIRO (10/12/2026). O Bruno pediu um apanhado de lucro, gasto, CPA,
+// conversao e taxa de pagamento de set a dez, e boa parte dos numeros so ele e o Heynan sabem
+// (frete da devolucao, imposto, contador, chip...). Pediu uma checklist ONLINE pro socio ir
+// preenchendo: a tela e /financeiro/checklist e as perguntas moram la (src/pages/produtor/
+// checklist-relatorio.jsx). Aqui so se guarda a resposta de cada pergunta, UMA LINHA POR PERGUNTA
+// no app_config (`chkfin_<id>`): os dois podem preencher ao mesmo tempo sem um apagar o outro.
+// So a direcao (o afiliado nao e isDirector, e o "ver como" responde como a pessoa vista: 403).
+// Cada resposta guarda as 8 anteriores (`hist`): resposta sobrescrita por engano da pra recuperar.
+const _CHKFIN_PREFIXO = 'chkfin_';
+async function handleChecklistFinGet(req, env) {
+  const u = await authUser(req, env);
+  if (!u) return err('Não autenticado', 401);
+  if (!isDirector(u)) return err('Só a direção vê a checklist do relatório', 403);
+  await _ensureConfigTable(env);
+  const r = await env.DB.prepare("SELECT key, value FROM app_config WHERE key >= ? AND key < ?")
+    .bind(_CHKFIN_PREFIXO, _CHKFIN_PREFIXO + '~').all();
+  const respostas = {};
+  for (const x of ((r && r.results) || [])) {
+    try {
+      const v = JSON.parse(x.value || '{}');
+      delete v.hist;
+      respostas[String(x.key).slice(_CHKFIN_PREFIXO.length)] = v;
+    } catch (_) { /* linha estragada vira pergunta sem resposta */ }
+  }
+  return json({ respostas });
+}
+async function handleChecklistFinSet(req, env) {
+  const u = await authUser(req, env);
+  if (!u) return err('Não autenticado', 401);
+  if (!isDirector(u)) return err('Só a direção preenche a checklist do relatório', 403);
+  let body = {};
+  try { body = await req.json(); } catch (_) { return err('Body inválido'); }
+  const id = String((body && body.id) || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 40);
+  if (!id) return err('Pergunta sem id');
+  const chave = _CHKFIN_PREFIXO + id;
+  let antes = null;
+  try { antes = JSON.parse((await _readConfig(env, chave)) || 'null'); } catch (_) { antes = null; }
+  const item = {
+    resposta: String((body && body.resposta) == null ? '' : body.resposta).slice(0, 6000),
+    por: u.id,
+    nome: String(u.name || u.nome || u.id),
+    em: Math.floor(Date.now() / 1000),
+  };
+  const hist = (antes && Array.isArray(antes.hist)) ? antes.hist.slice(0, 7) : [];
+  if (antes && antes.resposta !== item.resposta) hist.unshift({ resposta: antes.resposta, nome: antes.nome, em: antes.em });
+  await _writeConfig(env, chave, JSON.stringify({ ...item, hist }));
+  return json({ ok: true, item });
+}
+
 // GET /api/config/ai-keys → status das keys (sem expor o valor)
 async function handleAIConfigGet(req, env) {
   const u = await authUser(req, env);
@@ -43308,6 +43357,9 @@ export default {
       // conexao existe. Qualquer cargo le - e um punhado de booleanos sobre o proprio mundo, sem
       // chave, sem URL e sem preview.
       if (req.method === 'GET'    && path === '/api/conexoes')                  return handleConexoesGet(req, env);
+      // Checklist do relatorio financeiro (so a direcao). Ver handleChecklistFinGet.
+      if (req.method === 'GET'    && path === '/api/checklist-fin')             return handleChecklistFinGet(req, env);
+      if (req.method === 'POST'   && path === '/api/checklist-fin')             return handleChecklistFinSet(req, env);
       if (req.method === 'GET'    && path === '/api/config/integracoes')        return handleIntegracoesGet(req, env);
       if (req.method === 'POST'   && path === '/api/config/integracoes')        return handleIntegracoesSet(req, env);
       if (req.method === 'POST'   && path === '/api/config/integracoes/testar') return handleIntegracoesTest(req, env);
