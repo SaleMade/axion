@@ -1771,7 +1771,8 @@ async function _efiPago(env, leadId, cid, valor, ms, manual) {
       // A PayLog nao fica sabendo deste pagamento: e aqui que o pedido vira pago em five_orders (receita, DRE).
       const pm = Number(ms) > 1.5e12 ? Number(ms) : Date.now();
       try {
-        await env.DB.prepare("UPDATE five_orders SET charge_status='PAID', charge_method=?, charge_amount=COALESCE(charge_amount, ?), charge_pago=?, charge_updated_at=?, charge_paid_ts=COALESCE(charge_paid_ts, ?), last_status=?, updated_at=? WHERE order_id=? AND (charge_status IS NULL OR charge_status<>'PAID')")
+        await _ensureFiveTables(env);   // a coluna charge_plat nasceu em 10/12
+        await env.DB.prepare("UPDATE five_orders SET charge_status='PAID', charge_method=?, charge_plat='efi', charge_amount=COALESCE(charge_amount, ?), charge_pago=?, charge_updated_at=?, charge_paid_ts=COALESCE(charge_paid_ts, ?), last_status=?, updated_at=? WHERE order_id=? AND (charge_status IS NULL OR charge_status<>'PAID')")
           .bind(cc ? 'credit_card' : 'boleto', v || null, v || null, new Date(pm).toISOString(), Math.floor(pm / 1000), cc ? 'pago no cartão (Efí)' : 'pago pelo boleto (Efí)', Math.floor(Date.now() / 1000), String(l.five_id)).run();
       } catch (e) { console.log('EFI five_orders erro: ' + String((e && e.message) || e)); }
     }
@@ -3729,7 +3730,7 @@ async function _ensureFiveTables(env) {
   // DDL roda, uma vez, em serie, que e o caminho frio de verdade: banco novo ou schema que mudou.
   if (_fiveTablesOk) return;
   try {
-    await env.DB.prepare('SELECT charge_paid_ts FROM five_orders LIMIT 1').first();
+    await env.DB.prepare('SELECT charge_plat FROM five_orders LIMIT 1').first();
     _fiveTablesOk = true;
     return;
   } catch (_) { /* tabela ou coluna faltando: cai na criacao abaixo */ }
@@ -3775,7 +3776,9 @@ async function _ensureFiveTables(env) {
   }
   // frete_real (29/10/2026): o frete que a PayLog cobrou NESTE pedido (order.frete_cents do webhook v2,
   // em reais). Nulo = a plataforma nao informou e a dash usa o frete padrao do cadastro.
-  for (const col of ['charge_pago REAL', 'charge_juros REAL', 'fonte TEXT', 'charge_paid_ts INTEGER', 'shipped_ts INTEGER', 'delivered_ts INTEGER', 'frete_real REAL']) {
+  // charge_plat (10/12/2026): quem cobrou quando nao foi a plataforma do pedido ('efi' = boleto ou cartao da Efi);
+  // a PayLog nao sabe desse pagamento e o `fonte` continua 'paylog'. A dash le pra achar a taxa certa.
+  for (const col of ['charge_pago REAL', 'charge_juros REAL', 'fonte TEXT', 'charge_paid_ts INTEGER', 'shipped_ts INTEGER', 'delivered_ts INTEGER', 'frete_real REAL', 'charge_plat TEXT']) {
     try { await env.DB.prepare('ALTER TABLE five_orders ADD COLUMN ' + col).run(); } catch (_) {}
   }
   try { await env.DB.prepare('ALTER TABLE users ADD COLUMN afiliado_id TEXT').run(); } catch (_) {}
@@ -12352,7 +12355,7 @@ let _waLeadSrcOk = false;                    // o ALTER do /pressels-total.json 
 let _saleDdlOk = false;                      // a DDL do /api/wa/sales ja rodou neste isolate
 // AS COLUNAS DA five_orders, sem `raw` (22/09/2026, ver /api/five/orders). Tiradas do PRAGMA da
 // tabela no banco de producao; coluna nova precisa entrar aqui pra chegar na tela.
-const COLS_FIVE_ORDERS = 'order_id, project_id, project_name, product_id, product_name, offer_id, offer_title, offer_price, offer_qty, customer_name, customer_doc, customer_mail, customer_phone, customer_address, charge_status, charge_method, charge_amount, charge_code, charge_updated_at, commissions, shipping_platform, shipping_code, shipping_status, shipping_core_id, last_event, last_status, created_at, updated_at, estoque_baixado, devolucao_id, charge_pago, charge_juros, fonte, charge_paid_ts, shipped_ts, delivered_ts, frete_real';
+const COLS_FIVE_ORDERS = 'order_id, project_id, project_name, product_id, product_name, offer_id, offer_title, offer_price, offer_qty, customer_name, customer_doc, customer_mail, customer_phone, customer_address, charge_status, charge_method, charge_amount, charge_code, charge_updated_at, commissions, shipping_platform, shipping_code, shipping_status, shipping_core_id, last_event, last_status, created_at, updated_at, estoque_baixado, devolucao_id, charge_pago, charge_juros, fonte, charge_paid_ts, shipped_ts, delivered_ts, frete_real, charge_plat';
 let _cfgTablesOk = false, _waTablesOk = false, _scTablesOk = false, _saleTablesOk = false, _leadTablesOk = false, _attribTablesOk = false, _cpfTablesOk = false, _fiveTablesOk = false;
 async function _ensureConfigTable(env) {
   if (_cfgTablesOk) return;

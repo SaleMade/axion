@@ -338,8 +338,8 @@ w = await wh('tok-cc-pago');
 l = lead(I);
 vale('pago no cartao: Pago, forma Cartao', w.status === 200 && l.spg === 'Pago' && l.pgto === 'Cartão' && l.pago_efi && l.efi_cc.st === 'paid', l.spg + ' ' + l.pgto);
 vale('historico: pago no cartao pela Efi', notas(l, /Pago no cartão pela Efí \(R\$ 297,00\)/) === 1, JSON.stringify((l.hist || []).slice(-3)));
-const foI = sq.prepare("SELECT charge_status, charge_method FROM five_orders WHERE order_id='PL-ORDI'").get();
-vale('five_orders PAID no cartao', foI && foI.charge_status === 'PAID' && foI.charge_method === 'credit_card', JSON.stringify(foI));
+let foI = null; try { foI = sq.prepare("SELECT charge_status, charge_method, charge_plat FROM five_orders WHERE order_id='PL-ORDI'").get(); } catch (e) { foI = { erro: e.message }; }
+vale('five_orders PAID no cartao, cobrado pela Efi', foI && foI.charge_status === 'PAID' && foI.charge_method === 'credit_card' && foI.charge_plat === 'efi', JSON.stringify(foI));
 a = await abre(linkI);
 vale('link do cartao de pedido pago: "ja esta pago"', a.st === 200 && /já está pago/.test(a.html) && umLink() === 1);
 
