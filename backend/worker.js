@@ -1415,6 +1415,8 @@ async function handleShortRedirect(req, env, code) {
   // O LINK DO BOLETO DA EFI (10/12/2026): o codigo aponta pro PEDIDO, nao pra um endereco (ver _efiAbreBoleto).
   // 'efi-boleto:<id>' = o que falta; 'efi-boleto:<id>|<centavos>' = valor escolhido na ficha (parte combinada).
   if (String(row.url || '').startsWith(EFI_LINK_PREFIXO)) { const [lid, cent] = String(row.url).slice(EFI_LINK_PREFIXO.length).split('|'); return _efiAbreBoleto(env, lid, Number(cent) || 0); }
+  // 'efi-cartao:<id>[|<centavos>]' = o mesmo, no link de pagamento so no cartao da Efi.
+  if (String(row.url || '').startsWith(EFI_LINK_CARTAO)) { const [lid, cent] = String(row.url).slice(EFI_LINK_CARTAO.length).split('|'); return _efiAbre(env, lid, Number(cent) || 0, 'cartao'); }
   return new Response(null, { status: 302, headers: { Location: row.url, 'cache-control': 'no-store' } });
 }
 
@@ -1441,6 +1443,12 @@ const EFI_BASE = 'https://cobrancas.api.efipay.com.br';
 const EFI_BASE_SANDBOX = 'https://cobrancas-h.api.efipay.com.br';
 const EFI_UA = 'sellwave-api/1.0';
 const EFI_LINK_PREFIXO = 'efi-boleto:';
+// O CARTAO PELA EFI (10/12/2026): o mesmo desenho do boleto, com o link de pagamento da Efi (o cliente digita o
+// cartao e escolhe as parcelas na pagina dela; a tabela de parcelas e a do painel da conta). Mora em l.efi_cc.
+// Medido em 10/12: a conta ainda nao recebe cartao (a Efi responde "superior ao limite maximo por transacao"
+// ate pra R$ 1, na producao e no sandbox); _efiCartaoOk pergunta isso antes de dar o link, e o dia que a Efi
+// liberar passa a funcionar sozinho.
+const EFI_LINK_CARTAO = 'efi-cartao:';
 const EFI_WEBHOOK_BASE = 'https://axion-api.axion-dash.workers.dev';
 const EFI_CFG_KEY = 'efi_boleto';
 let _efiTok = '', _efiTokAte = 0, _efiTokBase = '';
@@ -1501,13 +1509,16 @@ const _efiNome = (l) => String((l && l.nome) || '').replace(/[^\p{L}\p{M}' .-]/g
 // Telefone so vai se estiver no formato da Efi (DDD + numero, sem 55); errado ela recusaria o boleto inteiro.
 const _efiFone = (l) => { let d = String((l && l.wa) || '').replace(/\D/g, ''); if (/^55\d{10,11}$/.test(d)) d = d.slice(2); return /^[1-9]{2}9?[0-9]{8}$/.test(d) ? d : ''; };
 // Por que este pedido NAO pode ter boleto agora ('' = pode).
-function _efiMotivo(l) {
+// No cartao o cliente digita os dados dele na pagina da Efi: CPF e nome do cadastro nao sao exigidos.
+function _efiMotivo(l, meio) {
+  const cc = meio === 'cartao';
   if (!l) return 'Pedido não encontrado';
-  if (String(l.afl || '')) return 'Pedido de afiliado: o boleto continua pelo checkout da Payt';
+  if (String(l.afl || '')) return 'Pedido de afiliado: o ' + (cc ? 'cartão' : 'boleto') + ' continua pelo checkout da Payt';
   if (_ehPago(l)) return 'Este pedido já está pago';
   if (/^Cancelado/i.test(String(l.col || ''))) return 'Pedido cancelado';
   if (_reenvioSemCobranca(l)) return 'Reenvio sem cobrança';
   if (!(_cobSaldo(l) >= 5)) return 'Valor a cobrar abaixo de R$ 5,00';
+  if (cc) return '';
   if (!_cpfValido(l.cpf)) return 'Falta o CPF do cliente (ou ele está errado)';
   if (!/\S+\s+\S+/.test(_efiNome(l))) return 'O nome do cliente precisa ter nome e sobrenome';
   return '';
@@ -1519,7 +1530,32 @@ const _efiPublico = (e) => (e && typeof e === 'object' && e.id)
 // Ainda serve? Esperando pagamento, nao venceu e e do valor que falta hoje.
 const _efiServe = (e, saldo) => !!(e && typeof e === 'object' && e.id && e.url && e.st === 'waiting'
   && String(e.venc || '') >= _efiDiaBR(0) && Math.abs((Number(e.valor) || 0) - (Number(saldo) || 0)) < 0.01);
-const _efiVai = (u) => new Response(null, { status: 302, headers: { Location: u, 'cache-control': 'no-store' } });
+// O link do cartao serve se ninguem usou ainda (st 'link'), nao venceu e e do valor de hoje.
+const _efiServeCc = (e, saldo) => !!(e && typeof e === 'object' && e.id && e.url && e.st === 'link'
+  && String(e.venc || '') >= _efiDiaBR(0) && Math.abs((Number(e.valor) || 0) - (Number(saldo) || 0)) < 0.01);
+// Cartao ja digitado e em conferencia na Efi: o link volta pra mesma pagina (outro link poderia cobrar duas vezes).
+const _efiCcAndando = (e) => !!(e && typeof e === 'object' && e.id && e.url && (e.st === 'waiting' || e.st === 'approved'));
+// A conta recebe cartao neste valor? Pergunta a tabela de parcelas da Efi (nao cria cobranca). Guarda 30 min
+// (10 min quando a resposta e nao). { ok, parcelas, motivo }.
+const _efiCcCache = new Map();
+async function _efiCartaoOk(env, reais) {
+  const cent = Math.round((Number(reais) || 0) * 100);
+  const k = _efiBase(env) + '|' + cent;
+  const c = _efiCcCache.get(k);
+  if (c && Date.now() < c.ate) return c.r;
+  let r;
+  try {
+    const x = await _efiApi(env, 'GET', '/v1/installments?brand=visa&total=' + cent);
+    const lista = x && x.ok && x.j && x.j.data && Array.isArray(x.j.data.installments) ? x.j.data.installments : null;
+    if (lista && lista.length) r = { ok: true, parcelas: Math.max(...lista.map((p) => Number(p && p.installment) || 1)) };
+    else if (x && x.j && String(x.j.error || '') === 'greater_than_limit') r = { ok: false, motivo: 'A Efí ainda não liberou o cartão nesta conta (ou o valor passa do limite dela)' };
+    else r = { ok: false, motivo: 'A Efí não respondeu sobre o cartão: ' + _efiErroTxt(x && x.j), tmp: true };
+  } catch (e) { r = { ok: false, motivo: 'A Efí não respondeu sobre o cartão agora', tmp: true }; }
+  if (_efiCcCache.size > 200) _efiCcCache.clear();
+  _efiCcCache.set(k, { r, ate: Date.now() + (r.ok ? 1800000 : r.tmp ? 60000 : 600000) });
+  return r;
+}
+const _efiVai =(u) => new Response(null, { status: 302, headers: { Location: u, 'cache-control': 'no-store' } });
 function _efiNota(l, note, de, para) {
   l.hist = Array.isArray(l.hist) ? l.hist : [];
   l.hist.push({ from: de || l.col, to: para || l.col, who: 'efi', time: `${todayBR()} ${nowTimeBR()}`, note });
@@ -1542,9 +1578,9 @@ async function _efiWhChave(env) {
   try { await env.DB.prepare("INSERT OR IGNORE INTO app_config (key, value, updated_at) VALUES ('efi_wh_chave', ?, strftime('%s','now'))").bind(k).run(); } catch (_) {}
   return String((await _readConfig(env, 'efi_wh_chave')) || k);
 }
-async function _efiLinkCurto(env, leadId, quem, centavos) {
+async function _efiLinkCurto(env, leadId, quem, centavos, meio) {
   await _shortEnsure(env);
-  const alvo = EFI_LINK_PREFIXO + String(leadId) + (Number(centavos) > 0 ? '|' + Math.round(Number(centavos)) : '');
+  const alvo = (meio === 'cartao' ? EFI_LINK_CARTAO : EFI_LINK_PREFIXO) + String(leadId) + (Number(centavos) > 0 ? '|' + Math.round(Number(centavos)) : '');
   const ja = await env.DB.prepare('SELECT code FROM short_links WHERE lead_id = ? AND url = ? ORDER BY created_at LIMIT 1').bind(String(leadId), alvo).first();
   if (ja && ja.code) return 'https://sellwave.com.br/checkout/' + ja.code;
   const code = _shortCode();
@@ -1572,6 +1608,23 @@ async function _efiCria(env, l, cfg, reais) {
   if (!r || !r.ok || !d || !d.charge_id) return { ok: false, erro: _efiErroTxt(r && r.j) };
   return { ok: true, efi: { id: String(d.charge_id), valor: valor / 100, venc: String(d.expire_at || venc), url: String(d.billet_link || d.link || ''), linha: String(d.barcode || ''), st: 'waiting', ts: Date.now() } };
 }
+// O link de pagamento so no cartao. O link da Efi nao aceita os dados do cliente (o schema recusa
+// customer.name): ele digita na pagina dela, com o cartao.
+async function _efiCriaCartao(env, l, cfg, reais) {
+  const valor = Math.round((Number(reais) > 0 ? Number(reais) : _cobSaldo(l)) * 100);
+  const venc = _efiDiaBR(cfg.dias);
+  const item = String(l.trat || l.prod || 'Pedido').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Pedido';
+  const corpo = {
+    items: [{ name: item, value: valor, amount: 1 }],
+    metadata: { custom_id: String(l.id), notification_url: EFI_WEBHOOK_BASE + '/webhook/efi/' + (await _efiWhChave(env)) },
+    settings: { payment_method: 'credit_card', expire_at: venc, request_delivery_address: false, message: 'Pedido ' + item },
+  };
+  let r;
+  try { r = await _efiApi(env, 'POST', '/v1/charge/one-step/link', corpo); } catch (e) { return { ok: false, erro: String((e && e.message) || e) }; }
+  const d = r && r.j && r.j.data;
+  if (!r || !r.ok || !d || !d.charge_id || !d.payment_url) return { ok: false, erro: _efiErroTxt(r && r.j) };
+  return { ok: true, efi: { id: String(d.charge_id), valor: valor / 100, venc: String(d.expire_at || venc), url: String(d.payment_url), st: 'link', ts: Date.now() } };
+}
 function _efiPagina(titulo, texto, status) {
   const esc = (s) => String(s || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const html = '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -1584,27 +1637,36 @@ function _efiPagina(titulo, texto, status) {
 // Quem abriu o link do boleto (cliente, cobrador, a previa do WhatsApp): usa o que serve ou gera o boleto agora.
 // `centavos` (opcional): o valor escolhido na ficha; nunca passa do que falta (se outra parte entrou nesse meio
 // tempo, o boleto sai do que falta).
-async function _efiAbreBoleto(env, leadId, centavos) {
+async function _efiAbreBoleto(env, leadId, centavos) { return _efiAbre(env, leadId, centavos, 'boleto'); }
+// O mesmo caminho pro cartao (meio 'cartao'): o link de pagamento mora em l.efi_cc, serve enquanto ninguem usou,
+// e cartao ja digitado (em conferencia) volta pra mesma pagina.
+async function _efiAbre(env, leadId, centavos, meio) {
+  const cc = meio === 'cartao';
+  const campo = cc ? 'efi_cc' : 'efi';
+  const serve = cc ? _efiServeCc : _efiServe;
   const id = String(leadId || '').replace(/[^0-9A-Za-z_-]/g, '').slice(0, 40);
   const cfg = await _efiCfg(env);
-  if (!cfg.on) return _efiPagina('Boleto indisponível no momento', 'Fale com quem está te atendendo que a gente te passa outro jeito de pagar.');
+  if (!cfg.on) return _efiPagina((cc ? 'Pagamento no cartão' : 'Boleto') + ' indisponível no momento', 'Fale com quem está te atendendo que a gente te passa outro jeito de pagar.');
+  const falha = () => _efiPagina(cc ? 'Não deu pra abrir o pagamento no cartão agora' : 'Não deu pra gerar o boleto agora', 'Fale com quem está te atendendo que a gente resolve.');
   const lido = await _leadRapidoLe(env, id, null);
   const l = lido && lido.data.leads[0];
-  const motivo = _efiMotivo(l);
+  const motivo = _efiMotivo(l, meio);
   if (motivo === 'Este pedido já está pago') return _efiPagina('Este pedido já está pago', 'Não precisa pagar de novo. Obrigado!');
-  if (motivo) { await _efiLog(env, '', id, 'sem_boleto', motivo); return _efiPagina('Não deu pra gerar o boleto agora', 'Fale com quem está te atendendo que a gente resolve.'); }
+  if (motivo) { await _efiLog(env, '', id, cc ? 'sem_cartao' : 'sem_boleto', motivo); return falha(); }
+  if (cc && _efiCcAndando(l.efi_cc)) return _efiVai(l.efi_cc.url);
   const quer = (lx) => { const sd = _cobSaldo(lx); const c = Number(centavos) > 0 ? Number(centavos) / 100 : 0; return c > 0 && c < sd ? Math.round(c * 100) / 100 : sd; };
-  if (_efiServe(l.efi, quer(l))) return _efiVai(l.efi.url);
-  const novo = await _efiCria(env, l, cfg, quer(l));
-  if (!novo.ok) { await _efiLog(env, '', id, 'erro', novo.erro); return _efiPagina('Não deu pra gerar o boleto agora', 'Fale com quem está te atendendo que a gente resolve.'); }
-  await _efiLog(env, novo.efi.id, id, 'gerado', _botBRL(novo.efi.valor) + ' vence ' + novo.efi.venc);
+  if (serve(l[campo], quer(l))) return _efiVai(l[campo].url);
+  const novo = cc ? await _efiCriaCartao(env, l, cfg, quer(l)) : await _efiCria(env, l, cfg, quer(l));
+  if (!novo.ok) { await _efiLog(env, '', id, 'erro', (cc ? 'cartão: ' : '') + novo.erro); return falha(); }
+  await _efiLog(env, novo.efi.id, id, 'gerado', (cc ? 'cartão ' : '') + _botBRL(novo.efi.valor) + ' vence ' + novo.efi.venc);
   // Grava no pedido e SO DEPOIS cancela o anterior: cancelar antes e perder a gravacao deixaria o pedido
   // apontando pra um boleto cancelado, e o proximo clique mandaria o cliente pra ele.
   const grava = async (lx) => {
     const p = lx.data.leads[0];
-    const ant = p.efi && typeof p.efi === 'object' && p.efi.id && String(p.efi.id) !== novo.efi.id && p.efi.st === 'waiting' ? p.efi : null;
-    p.efi = { ...novo.efi };
-    _efiNota(p, 'Boleto gerado na Efí: ' + _botBRL(novo.efi.valor) + ', vence ' + _efiDDMM(novo.efi.venc) + (ant ? ' (o anterior foi cancelado)' : ''));
+    const a = p[campo];
+    const ant = a && typeof a === 'object' && a.id && String(a.id) !== novo.efi.id && a.st === (cc ? 'link' : 'waiting') ? a : null;
+    p[campo] = { ...novo.efi };
+    _efiNota(p, (cc ? 'Link do cartão gerado na Efí: ' + _botBRL(novo.efi.valor) : 'Boleto gerado na Efí: ' + _botBRL(novo.efi.valor) + ', vence ' + _efiDDMM(novo.efi.venc)) + (ant ? ' (o anterior foi cancelado)' : ''));
     if (!(await _leadRapidoGrava(env, lx, p, 'efi'))) return false;
     if (ant) { try { await _efiApi(env, 'PUT', '/v1/charge/' + encodeURIComponent(ant.id) + '/cancel'); } catch (_) {} }
     return true;
@@ -1616,26 +1678,26 @@ async function _efiAbreBoleto(env, leadId, centavos) {
     const re = await _leadRapidoLe(env, id, null);
     if (!re) break;
     const lr = re.data.leads[0];
-    if (_efiServe(lr.efi, quer(lr)) && String(lr.efi.id) !== novo.efi.id) {
+    if ((serve(lr[campo], quer(lr)) || (cc && _efiCcAndando(lr.efi_cc))) && String(lr[campo].id) !== novo.efi.id) {
       try { await _efiApi(env, 'PUT', '/v1/charge/' + encodeURIComponent(novo.efi.id) + '/cancel'); } catch (_) {}
-      return _efiVai(lr.efi.url);
+      return _efiVai(lr[campo].url);
     }
     if (await grava(re)) return _efiVai(novo.efi.url);
   }
-  return _efiVai(novo.efi.url);   // o boleto existe na Efi; o aviso de pago acha o pedido pelo custom_id
+  return _efiVai(novo.efi.url);   // a cobranca existe na Efi; o aviso de pago acha o pedido pelo custom_id
 }
-// A parte paga pelo boleto (mesma regra do _paytParteDoLink): null = quitou (segue pro Pago); senao lanca a
-// parcela (ou casa com a que alguem ja anotou) e devolve { valor, falta, gemea }.
-function _efiParcela(v, ms, cid) {
+// A parte paga pelo boleto ou pelo cartao (mesma regra do _paytParteDoLink): null = quitou (segue pro Pago);
+// senao lanca a parcela (ou casa com a que alguem ja anotou) e devolve { valor, falta, gemea }.
+function _efiParcela(v, ms, cid, cc) {
   const t = Number(ms) > 1.5e12 ? Number(ms) : Date.now();
   const d = new Date(t - 3 * 3600000);
   return {
     ts: Math.floor(t / 1000),
     data: String(d.getUTCDate()).padStart(2, '0') + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + '/' + d.getUTCFullYear(),
-    valor: v, obs: 'pago pelo boleto da Efí', who: 'efi', efi: String(cid),
+    valor: v, obs: cc ? 'pago no cartão pela Efí' : 'pago pelo boleto da Efí', who: 'efi', efi: String(cid),
   };
 }
-function _efiParteDoBoleto(lead, valor, cid, ms) {
+function _efiParteDoBoleto(lead, valor, cid, ms, cc) {
   const v = Math.round((Number(valor) || 0) * 100) / 100;
   if (!lead || !(v > 0)) return null;
   const alvo = _cobValorCobrar(lead);
@@ -1647,16 +1709,24 @@ function _efiParteDoBoleto(lead, valor, cid, ms) {
   const depois = gemea ? soma : soma + v;
   if (depois + 0.005 >= alvo) {
     if (gemea) gemea.efi = String(cid);
-    else if (soma > 0) lead.pagamentos = lista.concat([_efiParcela(v, ms, cid)]).slice(-60);
+    else if (soma > 0) lead.pagamentos = lista.concat([_efiParcela(v, ms, cid, cc)]).slice(-60);
     return null;
   }
   if (gemea) gemea.efi = String(cid);
-  else lead.pagamentos = lista.concat([_efiParcela(v, ms, cid)]).sort((a, b) => (Number(a && a.ts) || 0) - (Number(b && b.ts) || 0)).slice(-60);
+  else lead.pagamentos = lista.concat([_efiParcela(v, ms, cid, cc)]).sort((a, b) => (Number(a && a.ts) || 0) - (Number(b && b.ts) || 0)).slice(-60);
   lead.spg = 'Parcial';
   return { valor: v, falta: Math.round((alvo - depois) * 100) / 100, gemea: !!gemea };
 }
-// Boleto pago (ou marcado como pago no painel da Efi: `manual`). true = resolvido (a Efi nao precisa reenviar).
+// Qual campo do pedido guarda esta cobranca: 'efi' (boleto), 'efi_cc' (cartao) ou '' (uma antiga, ja trocada).
+const _efiCampoDe = (l, cid) => (l && l.efi_cc && typeof l.efi_cc === 'object' && String(l.efi_cc.id) === String(cid)) ? 'efi_cc'
+  : (l && l.efi && typeof l.efi === 'object' && String(l.efi.id) === String(cid)) ? 'efi' : '';
+// Cobranca que o pedido nao guarda mais (trocada por outra): a Efi diz se foi cartao. Erro = boleto.
+async function _efiFoiCartao(env, cid) {
+  try { const r = await _efiApi(env, 'GET', '/v1/charge/' + encodeURIComponent(cid)); return !!(r && r.ok && r.j && r.j.data && r.j.data.payment && r.j.data.payment.method === 'credit_card'); } catch (_) { return false; }
+}
+// Boleto ou cartao pago (ou marcado como pago no painel da Efi: `manual`). true = resolvido (a Efi nao precisa reenviar).
 async function _efiPago(env, leadId, cid, valor, ms, manual) {
+  let ccAntigo = null;
   for (let t = 0; t < 4; t++) {
     const lido = await _leadRapidoLe(env, leadId, null);
     if (!lido) { await _efiLog(env, cid, leadId, 'paid', 'pedido não encontrado'); return true; }
@@ -1664,31 +1734,34 @@ async function _efiPago(env, leadId, cid, valor, ms, manual) {
     const ja = Array.isArray(l.efi_pagos) ? l.efi_pagos.map(String) : [];
     if (ja.includes(String(cid))) return true;
     l.efi_pagos = ja.concat([String(cid)]).slice(-10);
-    const meu = !!(l.efi && typeof l.efi === 'object' && String(l.efi.id) === String(cid));
-    if (meu) l.efi = { ...l.efi, st: 'paid' };
-    const v = Math.round((Number(valor) > 0 ? Number(valor) : (meu ? Number(l.efi.valor) || 0 : 0)) * 100) / 100;
+    const campo = _efiCampoDe(l, cid);
+    if (!campo && ccAntigo === null) ccAntigo = await _efiFoiCartao(env, cid);
+    const cc = campo ? campo === 'efi_cc' : !!ccAntigo;
+    const pelo = cc ? 'no cartão pela Efí' : 'pelo boleto da Efí';
+    if (campo) l[campo] = { ...l[campo], st: 'paid' };
+    const v = Math.round((Number(valor) > 0 ? Number(valor) : (campo ? Number(l[campo].valor) || 0 : 0)) * 100) / 100;
     const eraPago = _ehPago(l);
     let pagouTudo = false;
     if (eraPago) {
-      _efiNota(l, 'Boleto da Efí pago (' + _botBRL(v) + '), mas o pedido já estava pago. Confira se o cliente não pagou duas vezes');
+      _efiNota(l, (cc ? 'Cartão' : 'Boleto') + ' da Efí pago (' + _botBRL(v) + '), mas o pedido já estava pago. Confira se o cliente não pagou duas vezes');
     } else {
-      const parte = v > 0 ? _efiParteDoBoleto(l, v, cid, ms) : null;
+      const parte = v > 0 ? _efiParteDoBoleto(l, v, cid, ms, cc) : null;
       if (parte && parte.repetido) return true;
       if (parte) {
-        _efiNota(l, 'Pagou ' + _botBRL(parte.valor) + ' pelo boleto da Efí: pagamento parcial, falta ' + _botBRL(parte.falta) + (parte.gemea ? '. É a parte que já estava anotada no pedido' : ''));
+        _efiNota(l, 'Pagou ' + _botBRL(parte.valor) + ' ' + pelo + ': pagamento parcial, falta ' + _botBRL(parte.falta) + (parte.gemea ? '. É a parte que já estava anotada no pedido' : ''));
       } else {
         pagouTudo = true;
         l.spg = 'Pago';
         l.pago_efi = Math.floor(Date.now() / 1000);
-        l.pgto = 'Boleto';
+        l.pgto = cc ? 'Cartão' : 'Boleto';
         _carimbaPagoTs(l, false, manual ? 0 : ms, { who: 'efi' });
-        _efiNota(l, manual ? 'Marcado como pago no painel da Efí' : 'Pago pelo boleto da Efí (' + _botBRL(v) + ')');
+        _efiNota(l, manual ? 'Marcado como pago no painel da Efí' : 'Pago ' + pelo + ' (' + _botBRL(v) + ')');
         // O card anda como no link da Payt: pedido da PayLog que ja saiu vai pra Pago (o que espera aceite fica
         // onde esta) e pago em Roubos ou Frustrados vai pra Pagos (regra de 30/11).
         const col = String(l.col || '');
         const plSaiu = /^PL-/.test(String(l.five_id || '')) && !['A Enviar', 'Reportado', 'Pago', 'Pagos'].includes(col) && !FIVE_COL_FIM.includes(col);
         if (plSaiu || _soAEquipeDecide(col)) {
-          _efiNota(l, 'pago pelo boleto: o card vai pra Pago', col, 'Pago');
+          _efiNota(l, (cc ? 'pago no cartão' : 'pago pelo boleto') + ': o card vai pra Pago', col, 'Pago');
           l.col = 'Pago'; l.col_plat = 'Pago';
         }
       }
@@ -1698,25 +1771,30 @@ async function _efiPago(env, leadId, cid, valor, ms, manual) {
       // A PayLog nao fica sabendo deste pagamento: e aqui que o pedido vira pago em five_orders (receita, DRE).
       const pm = Number(ms) > 1.5e12 ? Number(ms) : Date.now();
       try {
-        await env.DB.prepare("UPDATE five_orders SET charge_status='PAID', charge_method='boleto', charge_amount=COALESCE(charge_amount, ?), charge_pago=?, charge_updated_at=?, charge_paid_ts=COALESCE(charge_paid_ts, ?), last_status='pago pelo boleto (Efí)', updated_at=? WHERE order_id=? AND (charge_status IS NULL OR charge_status<>'PAID')")
-          .bind(v || null, v || null, new Date(pm).toISOString(), Math.floor(pm / 1000), Math.floor(Date.now() / 1000), String(l.five_id)).run();
+        await env.DB.prepare("UPDATE five_orders SET charge_status='PAID', charge_method=?, charge_amount=COALESCE(charge_amount, ?), charge_pago=?, charge_updated_at=?, charge_paid_ts=COALESCE(charge_paid_ts, ?), last_status=?, updated_at=? WHERE order_id=? AND (charge_status IS NULL OR charge_status<>'PAID')")
+          .bind(cc ? 'credit_card' : 'boleto', v || null, v || null, new Date(pm).toISOString(), Math.floor(pm / 1000), cc ? 'pago no cartão (Efí)' : 'pago pelo boleto (Efí)', Math.floor(Date.now() / 1000), String(l.five_id)).run();
       } catch (e) { console.log('EFI five_orders erro: ' + String((e && e.message) || e)); }
     }
-    await _efiLog(env, cid, leadId, manual ? 'settled' : 'paid', (pagouTudo ? 'pago ' : eraPago ? 'ja estava pago ' : 'parcial ') + _botBRL(v));
+    await _efiLog(env, cid, leadId, manual ? 'settled' : 'paid', (cc ? 'cartão ' : '') + (pagouTudo ? 'pago ' : eraPago ? 'ja estava pago ' : 'parcial ') + _botBRL(v));
     return true;
   }
   return false;
 }
-// Cancelado, vencido, estornado: so anota no boleto do pedido (pagamento nao se desfaz sozinho).
+// Cancelado, vencido, estornado, recusado, em conferencia: so anota na cobranca do pedido (pagamento nao se
+// desfaz sozinho). No cartao o cobrador ve no historico quando o cartao foi recusado ou estornado.
 async function _efiMarcaSt(env, leadId, cid, st) {
   for (let t = 0; t < 2; t++) {
     const lido = await _leadRapidoLe(env, leadId, null, true);   // so a linha: nao traz pedido do arquivo por causa disso
     if (!lido) return true;
     const l = lido.data.leads[0];
-    if (!(l.efi && typeof l.efi === 'object' && String(l.efi.id) === String(cid)) || l.efi.st === st || l.efi.st === 'paid' && st !== 'refunded') return true;
-    l.efi = { ...l.efi, st };
-    if (st === 'refunded') _efiNota(l, 'O boleto da Efí foi estornado. Confira o pagamento deste pedido');
-    if (await _leadRapidoGrava(env, lido, l, 'efi')) { await _efiLog(env, cid, leadId, st, ''); return true; }
+    const campo = _efiCampoDe(l, cid);
+    if (!campo || l[campo].st === st || l[campo].st === 'paid' && st !== 'refunded' && st !== 'contested') return true;
+    const cc = campo === 'efi_cc';
+    l[campo] = { ...l[campo], st };
+    if (st === 'refunded') _efiNota(l, (cc ? 'O pagamento no cartão' : 'O boleto') + ' da Efí foi estornado. Confira o pagamento deste pedido');
+    if (cc && st === 'unpaid') _efiNota(l, 'O cartão foi recusado na Efí (' + _botBRL(l[campo].valor) + '). O link do cartão gera outro na próxima vez que abrir');
+    if (cc && st === 'contested') _efiNota(l, 'O cliente contestou o pagamento no cartão da Efí. Confira o pagamento deste pedido');
+    if (await _leadRapidoGrava(env, lido, l, 'efi')) { await _efiLog(env, cid, leadId, st, cc ? 'cartão' : ''); return true; }
   }
   return false;
 }
@@ -1734,7 +1812,8 @@ function _efiQuando(e) {
 async function _efiAplica(env, leadId, cid, st, e) {
   if (!/^[0-9A-Za-z_-]{1,40}$/.test(String(leadId || ''))) { await _efiLog(env, cid, leadId, st, 'sem custom_id'); return true; }
   if (st === 'paid' || st === 'settled') return _efiPago(env, leadId, cid, (Number(e && e.value) || 0) / 100, _efiQuando(e), st === 'settled');
-  if (['canceled', 'expired', 'unpaid', 'refunded', 'contested'].includes(st)) return _efiMarcaSt(env, leadId, cid, st);
+  // waiting e approved so mudam algo no cartao (cartao digitado, em conferencia); no boleto 'waiting' ja e o que esta.
+  if (['canceled', 'expired', 'unpaid', 'refunded', 'contested', 'waiting', 'approved'].includes(st)) return _efiMarcaSt(env, leadId, cid, st);
   return true;
 }
 // POST /webhook/efi/<chave>: corpo "notification=<token>" (formulario; aceita JSON tambem).
@@ -1776,32 +1855,42 @@ async function handleEfiWebhook(req, env, chave) {
   }
   return falhou ? json({ ok: false, error: 'estado ocupado, reenvie' }, 503) : json({ ok: true });
 }
-// GET /api/efi/link?id=<pedido>[&valor=200,00]: o link do boleto pra ficha da dash. Nao gera boleto (so quem
-// abre gera). Sem `valor` = o que falta; com valor = aquela parte (de R$ 5 ate o que falta).
+// GET /api/efi/link?id=<pedido>[&valor=200,00][&meio=cartao]: o link do boleto (ou do cartao) pra ficha da dash.
+// Nao gera cobranca (so quem abre gera). Sem `valor` = o que falta; com valor = aquela parte (de R$ 5 ate o que
+// falta). Sem `meio` = boleto. `meio` volta na resposta: a tela so mostra o link como cartao se vier 'cartao'.
 async function handleEfiLink(req, env) {
   const u = await authUser(req, env);
   if (!u) return err('Não autenticado', 401);
-  const id = String(new URL(req.url).searchParams.get('id') || '').slice(0, 40);
+  const qs = new URL(req.url).searchParams;
+  const id = String(qs.get('id') || '').slice(0, 40);
+  const meio = String(qs.get('meio') || '').toLowerCase() === 'cartao' ? 'cartao' : 'boleto';
+  const cc = meio === 'cartao';
   const cfg = await _efiCfg(env);
-  if (!cfg.on || noMundoAfiliado(u) || !id) return json({ ok: true, on: false });
+  if (!cfg.on || noMundoAfiliado(u) || !id) return json({ ok: true, on: false, meio });
   const lido = await _leadRapidoLe(env, id, u, true);   // abrir a ficha nao traz pedido do arquivo pra linha
   let l = lido ? lido.data.leads[0] : null;
   if (!l) { try { const row = await env.DB.prepare('SELECT json FROM leads_arquivo WHERE id = ?').bind(id).first(); l = row && row.json ? JSON.parse(row.json) : null; } catch (_) { l = null; } }
   if (!l) return err('Pedido não encontrado', 404);
   if (!(isDirector(u) || _ehCobrador(u) || String(l.at || '') === String(u.id) || String(l.cob || '') === String(u.id))) return err('Sem permissão para esse pedido', 403);
-  if (String(l.afl || '')) return json({ ok: true, on: false, motivo: 'Pedido de afiliado' });
+  if (String(l.afl || '')) return json({ ok: true, on: false, meio, motivo: 'Pedido de afiliado' });
   const saldo = _cobSaldo(l);
-  let motivo = _efiMotivo(l);
-  const vTxt = String(new URL(req.url).searchParams.get('valor') || '').trim();
+  let motivo = _efiMotivo(l, meio);
+  const vTxt = String(qs.get('valor') || '').trim();
   let cent = 0;
   if (vTxt && !motivo) {
     const v = Number(/,\d{1,2}$/.test(vTxt) ? vTxt.replace(/\./g, '').replace(',', '.') : vTxt);
-    if (!(v >= 5)) motivo = 'O boleto precisa ser de pelo menos R$ 5,00';
+    if (!(v >= 5)) motivo = (cc ? 'O pagamento no cartão' : 'O boleto') + ' precisa ser de pelo menos R$ 5,00';
     else if (v > saldo + 0.005) motivo = 'O valor passa do que falta pagar (' + _botBRL(saldo) + ')';
     else if (Math.abs(v - saldo) >= 0.01) cent = Math.round(v * 100);
   }
-  const link = motivo ? '' : await _efiLinkCurto(env, l.id, u.id, cent);
-  return json({ ok: true, on: true, link, motivo, saldo, valor: cent ? cent / 100 : saldo, boleto: _efiPublico(l.efi) });
+  const valor = cent ? cent / 100 : saldo;
+  // No cartao pergunta antes se a conta recebe cartao nesse valor (a Efi ainda nao liberou em 10/12).
+  let parcelas = 0;
+  if (cc && !motivo) { const ok = await _efiCartaoOk(env, valor); if (ok.ok) parcelas = ok.parcelas || 1; else motivo = ok.motivo; }
+  const link = motivo ? '' : await _efiLinkCurto(env, l.id, u.id, cent, meio);
+  const r = { ok: true, on: true, meio, link, motivo, saldo, valor };
+  if (cc) { r.cartao = _efiPublico(l.efi_cc); if (parcelas) r.parcelas = parcelas; } else r.boleto = _efiPublico(l.efi);
+  return json(r);
 }
 // GET/POST /api/efi/cfg (so direcao): liga/desliga e o vencimento.
 async function handleEfiCfg(req, env) {
@@ -1839,15 +1928,20 @@ async function _cronEfi(env) {
   const ult = Number(await _readConfig(env, 'efi_varre_ts')) || 0;
   if (agora - ult < 1200) return;
   await _writeConfig(env, 'efi_varre_ts', String(agora));
+  // Boleto esperando e link do cartao ainda aberto ou em conferencia. Mais de 40: sorteia quem entra na rodada
+  // (pegar sempre os 40 primeiros deixaria o resto sem conferencia nunca).
   let alvos = [];
+  const SQL_ST = (c) => "json_extract(%s, '$.efi.st') = 'waiting' OR json_extract(%s, '$.efi_cc.st') IN ('link','waiting','approved')".replace(/%s/g, c);
+  const cids = (r) => ((r && r.results) || []).flatMap((x) => [x.st === 'waiting' && x.cid ? { id: x.id, cid: x.cid, st0: x.st } : null, ['link', 'waiting', 'approved'].includes(x.st2) && x.cid2 ? { id: x.id, cid: x.cid2, st0: x.st2 } : null]).filter(Boolean);
   try {
-    const r = await env.DB.prepare("SELECT CAST(json_extract(j.value, '$.id') AS TEXT) AS id, CAST(json_extract(j.value, '$.efi.id') AS TEXT) AS cid FROM dashboard_state s, json_each(json_extract(s.data, '$.leads')) j WHERE s.id = 1 AND json_extract(j.value, '$.efi.st') = 'waiting'").all();
-    alvos = (r && r.results) || [];
+    const r = await env.DB.prepare("SELECT CAST(json_extract(j.value, '$.id') AS TEXT) AS id, CAST(json_extract(j.value, '$.efi.id') AS TEXT) AS cid, json_extract(j.value, '$.efi.st') AS st, CAST(json_extract(j.value, '$.efi_cc.id') AS TEXT) AS cid2, json_extract(j.value, '$.efi_cc.st') AS st2 FROM dashboard_state s, json_each(json_extract(s.data, '$.leads')) j WHERE s.id = 1 AND (" + SQL_ST('j.value') + ")").all();
+    alvos = cids(r);
   } catch (_) { alvos = []; }
   try {
-    const r2 = await env.DB.prepare("SELECT id, CAST(json_extract(json, '$.efi.id') AS TEXT) AS cid FROM leads_arquivo WHERE json_extract(json, '$.efi.st') = 'waiting' LIMIT 40").all();
-    alvos = alvos.concat((r2 && r2.results) || []);
+    const r2 = await env.DB.prepare("SELECT id, CAST(json_extract(json, '$.efi.id') AS TEXT) AS cid, json_extract(json, '$.efi.st') AS st, CAST(json_extract(json, '$.efi_cc.id') AS TEXT) AS cid2, json_extract(json, '$.efi_cc.st') AS st2 FROM leads_arquivo WHERE " + SQL_ST('json') + " LIMIT 200").all();
+    alvos = alvos.concat(cids(r2));
   } catch (_) {}
+  for (let i = alvos.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [alvos[i], alvos[k]] = [alvos[k], alvos[i]]; }
   for (const a of alvos.slice(0, 40)) {
     if (!a || !a.cid) continue;
     let r;
@@ -1855,7 +1949,7 @@ async function _cronEfi(env) {
     const d = r && r.ok && r.j && r.j.data;
     if (!d) continue;
     const st = String(d.status || '');
-    if (!st || st === 'waiting' || st === 'new') continue;
+    if (!st || st === 'new' || st === 'link' || st === a.st0) continue;   // nada mudou desde o que o pedido guarda
     const hist = Array.isArray(d.history) ? d.history : [];
     const ultH = hist.length ? hist[hist.length - 1] : null;
     const ev = { value: Number(d.paid_value) || Number(d.total) || 0, created_at: String((d.payment && d.payment.paid_at) || (ultH && ultH.created_at) || ''), received_by_bank_at: String(d.received_by_bank_at || '') };
@@ -10983,6 +11077,9 @@ async function handleCheckoutPlatSave(req, env) {
     const v = String(p[k] == null ? '' : p[k]).trim().slice(0, 1000);
     if (v) limpa[k] = v;
   }
+  // Os cupons de valor fixo da Payt que o botao Cartao da ficha oferece (texto, ex. "47off, 50off, 80off").
+  const cup = String(p.cupons == null ? '' : p.cupons).trim().slice(0, 1000);
+  if (cup) limpa.cupons = cup;
   for (let tent = 0; tent < 6; tent++) {
     const row = await env.DB.prepare('SELECT data, version FROM dashboard_state WHERE id = 1').first();
     if (!row) return err('Estado não encontrado', 404);

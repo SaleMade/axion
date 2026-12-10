@@ -12,7 +12,10 @@
 //     e ela NAO entra em dobro;
 //  8) cancelado/vencido so muda o status do boleto no pedido;
 //  9) o link do pedido ja pago mostra "ja esta pago" e nao gera nada;
-// 10) a ficha do SellWave Web troca o link de boleto pelo da Efi.
+// 10) a ficha do SellWave Web troca o link de boleto pelo da Efi;
+// 11) CARTAO (meio=cartao): conta sem cartao liberado = sem link e com o motivo; liberado = link proprio (sem
+//     exigir CPF), abrir gera o link de pagamento so no cartao, cartao em conferencia volta pra mesma pagina,
+//     pago = Pago com forma Cartao, recusado gera outro link, cobranca antiga paga pergunta a Efi se foi cartao.
 //
 // Uso:
 //   npx wrangler deploy --dry-run --outdir <dir>
@@ -48,6 +51,7 @@ const chamadas = [];
 const cobrancas = {};
 let prox = 45150100;
 let notif = [];
+let ccLiberado = false;
 globalThis.fetch = async (u, init = {}) => {
   const url = String(u);
   if (!url.startsWith(EFI)) throw new Error('rede bloqueada no teste: ' + url.slice(0, 60));
@@ -67,12 +71,23 @@ globalThis.fetch = async (u, init = {}) => {
     cobrancas[cid] = { status: 'waiting', total: body.items[0].value, custom_id: body.metadata.custom_id, body };
     return resp(200, { code: 200, data: { barcode: '23793.' + cid, pix: { qrcode: 'pix', qrcode_image: 'x' }, link: 'https://download.efi/' + cid, billet_link: 'https://visualizacao.efi/' + cid, pdf: { charge: 'https://download.efi/' + cid + '.pdf' }, expire_at: body.payment.banking_billet.expire_at, charge_id: cid, status: 'waiting', total: body.items[0].value, payment: 'banking_billet' } });
   }
+  if (path.startsWith('/v1/installments') && m === 'GET') {
+    if (!ccLiberado) return resp(500, { code: 3500006, error: 'greater_than_limit', error_description: 'O total fornecido é superior ao limite máximo por transação.' });
+    return resp(200, { code: 200, data: { rate: 0, name: 'visa', installments: Array.from({ length: 12 }, (_, i) => ({ installment: i + 1, has_interest: i > 0, value: 100, currency: '1,00' })) } });
+  }
+  if (path === '/v1/charge/one-step/link' && m === 'POST') {
+    if (body.customer) return resp(400, { code: 3500034, error: 'validation_error', error_description: { property: '/customer/name', message: 'Propriedade desconhecida (não está no schema).' } });
+    if (!ccLiberado) return resp(500, { code: 3500006, error: 'greater_than_limit', error_description: 'x' });
+    const cid = ++prox;
+    cobrancas[cid] = { status: 'link', total: body.items[0].value, custom_id: body.metadata.custom_id, body, method: 'credit_card' };
+    return resp(200, { code: 200, data: { charge_id: cid, status: 'link', total: body.items[0].value, custom_id: body.metadata.custom_id, payment_url: 'https://pagamento.efi/' + cid, payment_method: body.settings.payment_method, request_delivery_address: false, expire_at: body.settings.expire_at, created_at: '2026-12-10 12:00:00' } });
+  }
   let mm = path.match(/^\/v1\/charge\/(\d+)\/cancel$/);
   if (mm && m === 'PUT') { if (cobrancas[mm[1]]) cobrancas[mm[1]].status = 'canceled'; return resp(200, { code: 200 }); }
   mm = path.match(/^\/v1\/notification\/(.+)$/);
   if (mm && m === 'GET') return resp(200, { code: 200, data: notif });
   mm = path.match(/^\/v1\/charge\/(\d+)$/);
-  if (mm && m === 'GET') { const c = cobrancas[mm[1]]; return c ? resp(200, { code: 200, data: { charge_id: +mm[1], status: c.status, total: c.total, custom_id: c.custom_id, history: [{ message: 'x', created_at: '2026-12-10 10:00:00' }] } }) : resp(404, {}); }
+  if (mm && m === 'GET') { const c = cobrancas[mm[1]]; return c ? resp(200, { code: 200, data: { charge_id: +mm[1], status: c.status, total: c.total, custom_id: c.custom_id, payment: { method: c.method || 'banking_billet' }, history: [{ message: 'x', created_at: '2026-12-10 10:00:00' }] } }) : resp(404, {}); }
   return resp(404, { error: 'rota' });
 };
 const _log = console.log;
@@ -95,7 +110,7 @@ for (const k of Object.keys(TK)) sq.prepare('INSERT INTO sessions (token,user_id
 try { sq.exec('CREATE TABLE IF NOT EXISTS app_config (key TEXT PRIMARY KEY, value TEXT, updated_at INTEGER)'); } catch (_) {}
 
 const idMs = (dias) => String(Date.now() - dias * 86400000);
-const A = idMs(5), B = idMs(6), C = idMs(7), D = idMs(8), E = idMs(9), F = idMs(10), G = idMs(11);
+const A = idMs(5), B = idMs(6), C = idMs(7), D = idMs(8), E = idMs(9), F = idMs(10), G = idMs(11), H = idMs(12), I = idMs(13), J = idMs(14), K = idMs(15);
 // CPFs validos de teste (os da documentacao da Efi e geradores comuns)
 const estado = {
   leads: [
@@ -106,10 +121,15 @@ const estado = {
     { id: E, nome: 'Edu Pago', cpf: '52998224725', col: 'Pago', spg: 'Pago', at: 'kev', vl: 497 },
     { id: F, nome: 'Fabi', cpf: '52998224725', col: 'Cobrança', spg: 'Pendente', at: 'kev', vl: 497 },
     { id: G, nome: 'Gil Santos', cpf: '52998224725', col: 'Cobrança', spg: 'Pendente', at: 'kev', vl: 497, trat: 'Glico Six - 4 Meses' },
+    { id: H, nome: 'Hugo Cartao', cpf: '52998224725', col: 'Cobrança', spg: 'Pendente', at: 'kev', vl: 397 },
+    { id: I, nome: 'Iris', cpf: '', col: 'Cobrança', spg: 'Pendente', at: 'kev', cob: 'bry', vl: 297, trat: 'Glico Six - 2 Meses', five_id: 'PL-ORDI' },
+    { id: J, nome: 'Joana Recusa', cpf: '', col: 'Cobrança', spg: 'Pendente', at: 'kev', vl: 197 },
+    { id: K, nome: 'Kaio Antigo', cpf: '', col: 'Cobrança', spg: 'Pendente', at: 'kev', vl: 147 },
   ],
 };
 sq.prepare('INSERT INTO dashboard_state (id,data,version) VALUES (1,?,1)').run(JSON.stringify(estado));
 try { sq.prepare("INSERT INTO five_orders (order_id, created_at, updated_at) VALUES ('PL-ORDA', ?, ?)").run(agoraS, agoraS); } catch (e) { _log('five_orders: ' + e.message); }
+try { sq.prepare("INSERT INTO five_orders (order_id, created_at, updated_at) VALUES ('PL-ORDI', ?, ?)").run(agoraS, agoraS); } catch (e) { _log('five_orders: ' + e.message); }
 
 const fonte = readFileSync(bundle, 'utf8').replace(/^import\s*\{([^}]*)\}\s*from\s*['"]cloudflare:[^'"]+['"];?/gm,
   (m, nomes) => nomes.split(',').map((x) => x.trim()).filter(Boolean)
@@ -278,6 +298,68 @@ vale('pedido pago: o link de boleto nao vira Efi', r.st === 200 && p0 && !(p0.li
 r = await chama(TK.bry, '/api/swweb/cobranca/pedido?id=' + lead(B).id);
 const p1 = r.d && Array.isArray(r.d.pedidos) ? r.d.pedidos[0] : null;
 vale('pedido em aberto: o boleto e o link da Efi', p1 && p1.links && p1.links.boleto === linkB, JSON.stringify(p1 && p1.links));
+
+_log('\n11) CARTAO PELA EFI\n');
+r = await chama(TK.dir, '/api/efi/link?id=' + G);
+vale('sem meio = boleto (meio volta na resposta)', r.d.meio === 'boleto' && r.d.boleto !== undefined, JSON.stringify(r.d).slice(0, 120));
+r = await chama(TK.dir, '/api/efi/link?id=' + H + '&meio=cartao');
+vale('conta sem cartao liberado: sem link e com o motivo', r.st === 200 && r.d.on && r.d.meio === 'cartao' && !r.d.link && /não liberou o cartão/.test(r.d.motivo || ''), JSON.stringify(r.d));
+ccLiberado = true;
+r = await chama(TK.bry, '/api/efi/link?id=' + I + '&meio=cartao');
+vale('liberado: link do cartao mesmo sem CPF, com as parcelas', r.d.meio === 'cartao' && /\/checkout\/[A-Za-z0-9]{7}$/.test(r.d.link || '') && r.d.parcelas === 12 && !r.d.motivo, JSON.stringify(r.d));
+const linkI = r.d.link;
+r = await chama(TK.bry, '/api/efi/link?id=' + I);
+vale('o boleto do mesmo pedido continua pedindo CPF', !r.d.link && /CPF/.test(r.d.motivo || ''), JSON.stringify(r.d));
+vale('pedir o cartao de novo devolve o mesmo link', (await chama(TK.dir, '/api/efi/link?id=' + I + '&meio=cartao')).d.link === linkI);
+r = await chama(TK.dir, '/api/efi/link?id=' + C + '&meio=cartao');
+vale('afiliado no cartao fica na Payt', !r.d.on && !r.d.link && r.d.meio === 'cartao', JSON.stringify(r.d));
+const umLink = () => chamadas.filter((c) => c === 'POST /v1/charge/one-step/link').length;
+a = await abre(linkI);
+l = lead(I);
+const ccI = l.efi_cc && l.efi_cc.id;
+vale('abrir gera o link de pagamento e manda pra ele', a.st === 302 && a.loc === 'https://pagamento.efi/' + ccI && umLink() === 1, a.st + ' ' + a.loc);
+const corpoI = cobrancas[ccI] && cobrancas[ccI].body;
+vale('so cartao, R$ 297, custom_id e aviso', corpoI && corpoI.settings.payment_method === 'credit_card' && corpoI.items[0].value === 29700 && corpoI.metadata.custom_id === I && /\/webhook\/efi\//.test(corpoI.metadata.notification_url), JSON.stringify(corpoI));
+vale('o pedido guarda o link do cartao (e nao mexe no boleto)', l.efi_cc && l.efi_cc.st === 'link' && l.efi_cc.valor === 297 && !l.efi, JSON.stringify(l.efi_cc));
+vale('historico: link do cartao gerado', notas(l, /Link do cartão gerado na Efí: R\$ 297,00/) === 1);
+a = await abre(linkI);
+vale('abrir de novo usa o mesmo', a.loc.endsWith('/' + ccI) && umLink() === 1, a.loc + ' ' + umLink());
+notif = [
+  { id: 1, type: 'charge', custom_id: I, status: { current: 'waiting', previous: 'link' }, identifiers: { charge_id: +ccI }, created_at: '2026-12-10 12:05:00' },
+  { id: 2, type: 'charge', custom_id: I, status: { current: 'approved', previous: 'waiting' }, identifiers: { charge_id: +ccI }, created_at: '2026-12-10 12:05:02' },
+];
+w = await wh('tok-cc-aprovado');
+l = lead(I);
+vale('aprovado: so o status, ainda nao e pago', w.status === 200 && l.efi_cc.st === 'approved' && l.spg === 'Pendente', l.efi_cc.st + ' ' + l.spg);
+a = await abre(linkI);
+vale('cartao em conferencia: o link volta pra mesma pagina', a.loc.endsWith('/' + ccI) && umLink() === 1, a.loc + ' ' + umLink());
+notif = [{ id: 3, type: 'charge', custom_id: I, status: { current: 'paid', previous: 'approved' }, identifiers: { charge_id: +ccI }, created_at: '2026-12-10 12:06:00', value: 29700 }];
+w = await wh('tok-cc-pago');
+l = lead(I);
+vale('pago no cartao: Pago, forma Cartao', w.status === 200 && l.spg === 'Pago' && l.pgto === 'Cartão' && l.pago_efi && l.efi_cc.st === 'paid', l.spg + ' ' + l.pgto);
+vale('historico: pago no cartao pela Efi', notas(l, /Pago no cartão pela Efí \(R\$ 297,00\)/) === 1, JSON.stringify((l.hist || []).slice(-3)));
+const foI = sq.prepare("SELECT charge_status, charge_method FROM five_orders WHERE order_id='PL-ORDI'").get();
+vale('five_orders PAID no cartao', foI && foI.charge_status === 'PAID' && foI.charge_method === 'credit_card', JSON.stringify(foI));
+a = await abre(linkI);
+vale('link do cartao de pedido pago: "ja esta pago"', a.st === 200 && /já está pago/.test(a.html) && umLink() === 1);
+
+const linkJ = (await chama(TK.dir, '/api/efi/link?id=' + J + '&meio=cartao')).d.link;
+await abre(linkJ);
+const ccJ1 = lead(J).efi_cc.id;
+notif = [{ id: 1, type: 'charge', custom_id: J, status: { current: 'unpaid', previous: 'waiting' }, identifiers: { charge_id: +ccJ1 }, created_at: '2026-12-10 13:00:00' }];
+w = await wh('tok-cc-recusa');
+l = lead(J);
+vale('recusado: status e aviso no historico', l.efi_cc.st === 'unpaid' && notas(l, /cartão foi recusado/) === 1 && l.spg === 'Pendente', l.efi_cc.st);
+a = await abre(linkJ);
+l = lead(J);
+vale('depois de recusado o link gera outro', l.efi_cc.id !== ccJ1 && l.efi_cc.st === 'link' && umLink() === 3, JSON.stringify(l.efi_cc) + ' ' + umLink());
+vale('o recusado nao e cancelado de novo', !chamadas.includes('PUT /v1/charge/' + ccJ1 + '/cancel'));
+
+cobrancas[99999] = { status: 'paid', total: 14700, custom_id: K, method: 'credit_card' };
+notif = [{ id: 1, type: 'charge', custom_id: K, status: { current: 'paid', previous: 'approved' }, identifiers: { charge_id: 99999 }, created_at: '2026-12-10 14:00:00', value: 14700 }];
+w = await wh('tok-cc-antigo');
+l = lead(K);
+vale('cobranca que o pedido nao guarda: a Efi diz que foi cartao', w.status === 200 && l.spg === 'Pago' && l.pgto === 'Cartão', l.spg + ' ' + l.pgto);
 
 _log('\n' + ok + ' ok, ' + falhas.length + ' falha(s)' + (falhas.length ? ': ' + falhas.join(' | ') : ''));
 process.exit(falhas.length ? 1 : 0);
