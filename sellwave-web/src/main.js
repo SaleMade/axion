@@ -42,6 +42,12 @@ protocol.registerSchemesAsPrivileged([{
 }])
 const path = require('node:path')
 const fs = require('node:fs')
+// A LIGACAO PELA PROXY (20/11/2026; no app desde 10/12/2026, 1.26.33). Ver src/ligacao-proxy.js. Quem
+// liga e o SERVIDOR, por numero ou por pessoa (swweb_cfg.ligProxy, ver _swwebLigPelaProxy no worker),
+// e chega na resposta do GET /api/swweb/proxy de cada abertura. SW_LIGACAO_PROXY=1 forca em todos
+// (so pra teste local).
+const { criaTurn, codigoDaPagina } = require('./ligacao-proxy')
+const LIGACAO_PELA_PROXY = process.env.SW_LIGACAO_PROXY === '1'
 
 // ──────────────────────────────────────────────────────────────────────────────────────────────
 // 1) USER-AGENT: a primeira coisa do arquivo, e tem que ser antes de QUALQUER janela.
@@ -362,14 +368,19 @@ async function puxaProxyDaDash(nk) {
     config.proxies = config.proxies || {}
     if (px && px.host) config.proxies[nk] = px
     else delete config.proxies[nk]
+    // A LIGACAO PELA PROXY fica guardada no disco: com a dash fora do ar, o numero que ja ligava pela
+    // proxy continua ligando por ela (e o lado certo de errar, ver ligacao-proxy.js).
+    config.ligProxy = config.ligProxy || {}
+    if (d && d.ok) { if (d.lig) config.ligProxy[nk] = true; else delete config.ligProxy[nk] }
     gravarConfig()
     // A LIBERACAO VEM JUNTO, e NAO fica gravada no disco de proposito: ela tem hora pra morrer, e
     // copia local de coisa que vence e o jeito de ela sobreviver a propria validade. Se a dash
     // estiver fora do ar, nao existe liberacao - e fechar e o lado certo de errar.
     const exc = d && d.excecao;
-    return { px: px && px.host ? px : null, rede: false, excecao: (exc && Number(exc.ate) > Math.floor(agoraCerto() / 1000)) ? exc : null }
+    return { px: px && px.host ? px : null, rede: false, excecao: (exc && Number(exc.ate) > Math.floor(agoraCerto() / 1000)) ? exc : null, lig: !!config.ligProxy[nk] }
   } catch (_) {
-    return { px: null, rede: true }   // dash fora do ar: segue com a copia local, se houver
+    // dash fora do ar: segue com a copia local, se houver
+    return { px: null, rede: true, lig: !!(config.ligProxy && config.ligProxy[nk]) }
   }
 }
 
@@ -516,6 +527,11 @@ function testaSaida(particao) {
 // 'default_public_interface_only' e nao 'default': as duas deixam a ligacao funcionar, mas a
 // `default` entrega junto a topologia da rede local (os IPs das interfaces internas). Perder o IP
 // publico na ligacao e inevitavel pra ela existir; entregar o resto nao compra nada.
+//
+// DEIXOU DE SER INEVITAVEL EM 10/12/2026 (1.26.33): o servidor liga, por numero ou por pessoa, a
+// LIGACAO PELA PROXY (src/ligacao-proxy.js). Nesse numero a view troca pra 'disable_non_proxied_udp'
+// e o audio sai por um TURN local que solta o UDP pelo SOCKS5 da proxy (~0,38 s de ida e volta).
+// Desligado no servidor, vale o que esta escrito acima.
 app.on('web-contents-created', (_e, wc) => {
   try {
     wc.setWebRTCIPHandlingPolicy('default_public_interface_only')
@@ -922,6 +938,20 @@ async function abreDeVerdade(nk, numero, meu) {
   // branca 10 s em toda abertura, e minutos quando o site redireciona.
   await tiraServiceWorker(nk, 'abrir')
 
+  // A LIGACAO PELA PROXY (ver src/ligacao-proxy.js): o TURN local nasce ANTES da view, porque o
+  // preload pede o codigo da pagina de forma sincrona no inicio do documento.
+  const ligPelaProxy = !!((LIGACAO_PELA_PROXY || busca.lig) && px)
+  let turn = null
+  if (ligPelaProxy) {
+    try {
+      turn = await criaTurn({ proxy: px, log: (t) => anota('[ligacao] ' + nk + ' ' + t) })
+      anota('[ligacao] ' + nk + ' TURN local na porta ' + turn.porta + ': a ligacao sai pela proxy')
+    } catch (e) {
+      anota('[ligacao] ' + nk + ' o TURN local nao subiu: ' + ((e && e.message) || e))
+      contaLigacao(nk, { ev: 'turn_falhou', erro: (e && e.message) || String(e) })
+    }
+  }
+
   const view = new WebContentsView({
     webPreferences: {
       partition: particaoDe(nk),
@@ -943,6 +973,20 @@ async function abreDeVerdade(nk, numero, meu) {
   // 40 e folga pra recarga normal e ainda grita se algo passar disso.
   try { view.webContents.setMaxListeners(40) } catch (_) { /* ok */ }
   const s = { view, nk, numero, carregado: false, ultimoUso: Date.now() }
+  if (ligPelaProxy) {
+    s.turn = turn
+    // FALHA FECHADA: com o modo ligado, nada de UDP direto nesta view. Sem o TURN, a ligacao nao monta,
+    // e e isso que se quer: melhor nao ligar do que ligar pela internet de casa.
+    try { view.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp') } catch (e) { anota('[ligacao] ' + nk + ' politica nao entrou: ' + e.message) }
+    // O registro da pagina ([sw-lig]) vai pro log do app, e o resumo de cada ligacao vai pro servidor.
+    const resumo = resumoDaLigacao(nk)
+    view.webContents.on('console-message', (ev, ...resto) => {
+      const msg = String((ev && ev.message) || resto[1] || '')
+      if (!msg.startsWith('[sw-lig]')) return
+      anota('[ligacao] ' + nk + ' ' + msg.slice(9))
+      resumo(msg.slice(9))
+    })
+  }
   abertos.set(nk, s)
   particaoDoWc.set(view.webContents.id, particaoDe(nk))
   vigiaPareamento(s)
@@ -1149,6 +1193,7 @@ function fechaNumero(nk) {
   // aluguel) segue na `despedida`. Quem chama isto (hibernacao, Fechar, sair) conta com o numero
   // fora de `abertos` quando a funcao volta.
   try { janela.contentView.removeChildView(s.view) } catch (_) { /* ok */ }
+  if (s.turn) { try { s.turn.fecha() } catch (_) { /* ok */ } s.turn = null }
   abertos.delete(nk)
   emFundo.delete(nk)
   if (ativoAgora === nk) ativoAgora = ''
@@ -2489,7 +2534,10 @@ async function pegaMotor() {
 ipcMain.on('sw:codigo', (e) => {
   let agente = ''
   try { agente = agenteAgora() } catch (_) { /* ok */ }
-  e.returnValue = { motor: motorCache || '', agente }
+  // A troca do RTCPeerConnection (ligacao pela proxy, em teste) vai so pra view do numero com TURN.
+  let lig = ''
+  try { for (const s of abertos.values()) if (s.turn && s.view && s.view.webContents === e.sender) lig = codigoDaPagina(s.turn) } catch (_) { /* ok */ }
+  e.returnValue = { motor: motorCache || '', agente, lig }
 })
 
 async function injetaPainel(s) {
@@ -2508,6 +2556,11 @@ async function injetaPainel(s) {
     }
     const temAgente = await wc.executeJavaScript('typeof window.__swEstado === "function"').catch(() => false)
     if (!temAgente) await wc.executeJavaScript(agenteAgora(), true)
+    // A troca da ligacao, se o inicio do documento perdeu (ver sw:codigo). Tarde, mas antes de alguem ligar.
+    if (s.turn) {
+      const temLig = await wc.executeJavaScript('window.__swLig === true').catch(() => false)
+      if (!temLig) { await wc.executeJavaScript(codigoDaPagina(s.turn), true).catch(() => {}); anota('[ligacao] ' + s.nk + ' troca injetada no fim da carga') }
+    }
     // A QUARTA PORTA. Injetou (ou ja estava la): as funcoes estao de pe? Se a copia servida falhar,
     // `confereAgente` volta pra do instalador aqui mesmo, sem reiniciar nada.
     await confereAgente(wc)
@@ -4009,6 +4062,46 @@ ipcMain.handle('sw:proxy-salvar', async (_e, { nk, host, porta, usuario, senha }
     return { ok: false, erro: 'Não deu pra falar com a dash.' }
   }
 })
+
+// CONTA PRO SERVIDOR COMO FOI A LIGACAO PELA PROXY (10/12/2026). Vira uma linha SWWEB_LIG no registro
+// do worker: e por ela que se sabe, sem pedir print, se o audio montou na maquina de cada um. Nao segura
+// nada: falhou o envio, so perde a linha.
+function contaLigacao(nk, dados) {
+  if (!config.token || !nk) return
+  fetch(String(config.apiBase).replace(/\/+$/, '') + '/api/swweb/ligacao', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + config.token, 'x-sw-maquina': maquinaId() },
+    body: JSON.stringify({ nk: String(nk), ...dados }),
+    signal: AbortSignal.timeout(10000),
+  }).catch(() => { /* so registro */ })
+}
+// Le o registro [sw-lig] da pagina (ver codigoDaPagina) e manda TRES coisas por conexao: quando montou
+// (com o IP que o outro lado enxerga e o tempo de ida e volta), quando falhou, e o total no fim.
+// Cada RTCPeerConnection do WhatsApp e uma ligacao (pc1, pc2...).
+function resumoDaLigacao(nk) {
+  const pcs = new Map()
+  const de = (id) => { if (!pcs.has(id)) pcs.set(id, { ini: Date.now(), ok: false, contou: false, ip: '', rtt: null, ent: 0, sai: 0 }); return pcs.get(id) }
+  return (t) => {
+    // a pagina recarregou: a contagem pc1, pc2... recomeca la dentro
+    if (t.startsWith('pronto:')) { pcs.clear(); return }
+    let m = /^(pc\d+) audio entrou (\d+) saiu (\d+)(?: par \S+ (\S+) -> \S+ rtt ([\d.]+))?/.exec(t)
+    if (m) {
+      const p = de(m[1]); p.ent = Number(m[2]); p.sai = Number(m[3]); if (m[4]) p.ip = m[4]; if (m[5]) p.rtt = Number(m[5])
+      if (p.ok && !p.contou) { p.contou = true; contaLigacao(nk, { ev: 'montou', ip: p.ip, rtt: p.rtt, ent: p.ent, sai: p.sai }) }
+      return
+    }
+    m = /^(pc\d+) conexao (\w+)/.exec(t)
+    if (m) {
+      const p = de(m[1]), st = m[2]
+      if (st === 'connected') p.ok = true
+      else if (st === 'failed' && !p.ok) contaLigacao(nk, { ev: 'falhou', seg: (Date.now() - p.ini) / 1000 })
+      else if ((st === 'closed' || st === 'failed') && p.ok && !p.fim) { p.fim = true; contaLigacao(nk, { ev: 'fim', ip: p.ip, rtt: p.rtt, ent: p.ent, sai: p.sai, seg: (Date.now() - p.ini) / 1000 }) }
+      return
+    }
+    m = /^(pc\d+) erro de candidato (\S+) (.*)/.exec(t)
+    if (m) { const p = de(m[1]); if (!p.errou) { p.errou = true; contaLigacao(nk, { ev: 'erro_ice', erro: m[2] + ' ' + m[3] }) } }
+  }
+}
 
 // CONTA PRA DASH POR ONDE A PROXY SAIU (17/10/2026, banco de proxies).
 //

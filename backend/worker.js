@@ -18736,7 +18736,24 @@ async function _botConfereNumero(env, pnid) {
 //
 // POR QUE O PREFIXO E /api/swweb/ E NAO /api/wa/swweb/: o bloco de /api/wa/ tem gate de afiliado e
 // o /five tem catch-all, e subpath novo ali dentro ja foi engolido antes. Prefixo proprio evita.
-const SWWEB_CFG = 'swweb_cfg';          // { travaProxy, exigirBrasil }
+const SWWEB_CFG = 'swweb_cfg';          // { travaProxy, exigirBrasil, maxAbertos, ligProxy }
+// A LIGACAO PELA PROXY (10/12/2026, pedido do Bruno depois de cair 3 numeros de um vendedor de uma vez: "as
+// ligacoes sao feitas por fora da proxy (...) o que a gente pode fazer pra que passem pela proxy?").
+// Ate aqui so o AUDIO da ligacao saia pela internet de casa de quem liga (a mensagem ja ia pela proxy);
+// o app 1.26.33 passa o audio por um TURN local que solta o UDP pelo SOCKS5 da proxy do numero
+// (sellwave-web/src/ligacao-proxy.js). Custo medido: ~0,38 s de ida e volta (a entrada da Decodo e em
+// Los Angeles), entao e INTERRUPTOR NO SERVIDOR, nao no app: liga e desliga sem versao nova.
+//   cfg.ligProxy = true                          -> todo numero
+//   cfg.ligProxy = { nks: [...], users: [...] }  -> so esses numeros (DDD+8) ou quem abre (id do usuario)
+// Qualquer outra coisa (ou nada) = desligado: o audio sai como sempre saiu. App velho ignora o campo.
+function _swwebLigPelaProxy(cfg, nk, uid) {
+  const v = cfg && cfg.ligProxy;
+  if (v === true) return true;
+  if (!v || typeof v !== 'object') return false;
+  if (nk && Array.isArray(v.nks) && v.nks.map(String).includes(String(nk))) return true;
+  if (uid && Array.isArray(v.users) && v.users.map(String).includes(String(uid))) return true;
+  return false;
+}
 const SWWEB_PROXIES = 'swweb_proxies';  // { "<numkey>": { host, porta, usuario, senha, id? } }
 // O BANCO DE PROXIES (17/10/2026, pedido do Bruno: "quero cadastrar a proxy UMA vez, na
 // Contingencia, e so escolher nos numeros"). { "<id>": { apelido, host, porta, usuario, senha, criado } }
@@ -22551,7 +22568,24 @@ async function handleSwWeb(req, env, path) {
     // A ESPERA DEPOIS DE CONECTAR viaja junto pelo mesmo motivo: o app pergunta isto antes de abrir, e
     // o numero pareado no PC da direcao chega ao vendedor ja com a hora (ver SWWEB_ESPERA_PAREADO_S).
     const livre = (await _swwebEmEspera(env, [nk])).get(nk) || 0;
-    return json({ ok: true, nk, proxy: px, excecao: exc ? { ate: exc.ate, por: exc.nome || '' } : null, livre, espera: SWWEB_ESPERA_PAREADO_S });
+    // A LIGACAO PELA PROXY viaja aqui pelo mesmo motivo: o app decide na abertura (ver _swwebLigPelaProxy).
+    const lig = _swwebLigPelaProxy(cfg, nk, u && u.id);
+    return json({ ok: true, nk, proxy: px, excecao: exc ? { ate: exc.ate, por: exc.nome || '' } : null, livre, espera: SWWEB_ESPERA_PAREADO_S, lig });
+  }
+
+  // POST /api/swweb/ligacao — o app conta como foi a ligacao que saiu pela proxy (montou ou nao, por
+  // qual IP, tempo de ida e volta, pacotes). So registro (SWWEB_LIG no Workers Logs): e por ele que se
+  // sabe, sem pedir print a ninguem, se a ligacao pela proxy funciona na maquina de cada um.
+  if (req.method === 'POST' && path === '/api/swweb/ligacao') {
+    let b; try { b = await req.json(); } catch (_) { return err('Body inválido'); }
+    const lim = (x, n) => String(x == null ? '' : x).replace(/[^\w.:\-]/g, '').slice(0, n);
+    const nk = _swwebKeyExata((b && b.nk) || '');
+    if (!nk) return err(_ERRO_NK);
+    const num = (x) => (Number.isFinite(Number(x)) ? Math.round(Number(x) * 1000) / 1000 : '');
+    console.log('SWWEB_LIG nk=' + nk + ' ev=' + lim(b.ev, 20) + ' por=' + lim(u && u.id, 40) + ' maq=' + lim(maquina, 40) +
+      ' ip=' + lim(b.ip, 40) + ' rtt=' + num(b.rtt) + ' ent=' + num(b.ent) + ' sai=' + num(b.sai) + ' seg=' + num(b.seg) +
+      (b.erro ? ' erro=' + String(b.erro).replace(/\s+/g, '_').slice(0, 120) : ''));
+    return json({ ok: true });
   }
 
   // POST /api/swweb/proxy — cadastra ou apaga o proxy de um numero. So a direcao: proxy errado

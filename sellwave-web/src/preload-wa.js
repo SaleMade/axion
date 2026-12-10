@@ -23,7 +23,10 @@ const { contextBridge, ipcRenderer, webFrame } = require('electron')
 // sendSync de proposito: pedir de forma assincrona perderia a janela do document-start, e aqui a
 // espera e por um arquivo que o processo principal ja tem na memoria.
 try {
-  const { motor, agente } = ipcRenderer.sendSync('sw:codigo') || {}
+  const { motor, agente, lig } = ipcRenderer.sendSync('sw:codigo') || {}
+  // A troca da ligacao (em teste) entra PRIMEIRO: o RTCPeerConnection tem que estar trocado antes de o
+  // WhatsApp guardar a referencia dele.
+  if (lig) webFrame.executeJavaScript(lig)
   if (motor) webFrame.executeJavaScript(motor)
   if (agente) webFrame.executeJavaScript(agente)
 } catch (e) {
