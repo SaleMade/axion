@@ -10339,6 +10339,7 @@ async function handleChipSave(req, env) {
   // Sem o "AND version=?" abaixo, uma gravacao concorrente do blob desfazia esta em silencio, e a tela
   // ainda dizia que salvou. E o jeito de um numero que ele tirou da roleta voltar a receber sozinho.
   // Se a versao mudou no meio, refaz do estado novo em vez de sobrescrever o trabalho do outro.
+  let _cobsCasa = null;   // ids dos cobradores, lidos so se o numero ENTRAR em Em uso (ver mais abaixo)
   for (let tent = 0; tent < 6; tent++) {
     const _lido = await _chipsLe(env);   // SO a lista de chips e as tags, nao o estado inteiro (ver _chipsLe)
     if (!_lido) return err('Estado não encontrado', 404);
@@ -10368,6 +10369,9 @@ async function handleChipSave(req, env) {
     // `st` e no `wa_st` logo abaixo - depois nao da mais pra saber se foi uma ENTRADA.
     const _ehAquecId = (wid) => !!wid && (String(wid) === 'aquecimento' || _papelId(wid) === 'aquecimento');
     const _eraAquec = chip.st === 'aquecimento' || _ehAquecId(chip.wa_st);
+    // JA RECEBIA COMO "EM USO" DE VERDADE? Lido antes do patch, pelo mesmo motivo do _eraAquec. Quem
+    // aquece nao conta: na roleta ele ja e fila pela rampa, e sair dele pra Em uso e uma ENTRADA.
+    const _eraEmUso = !_eraAquec && (chip.em_uso === true || _isEmUsoId(chip.wa_st));
     const STR = ['num', 'at', 'mod', 'op', 'rec', 'wa_st', 'wa_st2', 'note', 'st', 'warm_start', 'restab_start', 'proxy'];
     for (const k of STR) if (k in patch) chip[k] = String(patch[k] == null ? '' : patch[k]);
     if ('idx' in patch) chip.idx = Number(patch.idx) || chip.idx;
@@ -10403,7 +10407,10 @@ async function handleChipSave(req, env) {
     // LIMITE DE LEAD POR DIA (13/09/2026, ver _numNoLimite): 0/vazio tira o limite.
     if ('lim_dia' in patch) { const n = Math.floor(Number(patch.lim_dia) || 0); if (n > 0) chip.lim_dia = Math.min(n, 5000); else delete chip.lim_dia; }
     // MODO LIMITE (fila): chip.dist='limite' e a posicao na fila do vendedor (chip.lim_ordem, 1 = primeiro).
-    if ('dist' in patch) { if (String(patch.dist || '') === 'limite') chip.dist = 'limite'; else delete chip.dist; }
+    // 'roleta' fica GRAVADO (11/12/2026): e a escolha dele na tela, e e ela que impede o numero de
+    // voltar pro Limite sozinho quando sai e volta pro Em uso (ver "ENTROU EM EM USO" abaixo). Quem le
+    // o campo compara com 'limite', entao 'roleta' e vazio sao a mesma coisa pra roleta.
+    if ('dist' in patch) { const _d = String(patch.dist || ''); if (_d === 'limite') chip.dist = 'limite'; else if (_d === 'roleta') chip.dist = 'roleta'; else delete chip.dist; }
     if ('lim_ordem' in patch) { const o = Math.floor(Number(patch.lim_ordem) || 0); if (o > 0) chip.lim_ordem = Math.min(o, 99); else delete chip.lim_ordem; }
     if ('lim_livre' in patch) { const d = String(patch.lim_livre || ''); if (/^\d{4}-\d{2}-\d{2}$/.test(d)) chip.lim_livre = d; else delete chip.lim_livre; }
     if ('bkp' in patch) { chip.bkp = !!patch.bkp; if (chip.bkp) chip.em_uso = false; }
@@ -10467,6 +10474,25 @@ async function handleChipSave(req, env) {
         const _ult = data.chips.reduce((m, c) => (c && c !== chip && String(c.at || '').trim() === _donoNovo ? Math.max(m, Number(c.lim_ordem) || 0) : m), 0);
         chip.lim_ordem = Math.min(_ult + 1, 99);
       } else delete chip.lim_ordem;
+    }
+    // ENTROU EM "EM USO": COMECA NO LIMITE (11/12/2026, pedido do Bruno). Palavras dele: "quando eu
+    // coloco um numero la na area de contingencia em uso, ele acaba entrando na area de pressels como
+    // roleta por padrao, eu queria que o padrao fosse o limite". Faz o mesmo que o botao Limite da
+    // pressel (setModo do pressels.jsx): fim da fila do dono e teto de 70, se ainda nao tinha teto.
+    // So na ENTRADA e so quando ninguem escolheu modo: numero que ja e Limite fica com a posicao dele,
+    // e o que ele pos em Roleta na mao (dist 'roleta') continua Roleta. Fora: numero de afiliado (o
+    // modo dele e com ele) e numero de cobrador (nao recebe lead da pressel).
+    const _agoraEmUso = !(chip.st === 'aquecimento' || _ehAquecId(chip.wa_st)) && (chip.em_uso === true || _isEmUsoId(chip.wa_st));
+    if (!_eraEmUso && _agoraEmUso && !('dist' in patch) && !chip.dist && !String(chip.afl || '') && _donoNovo) {
+      if (!_cobsCasa) _cobsCasa = new Set((await _cobradoresDaCasa(env)).map((c) => String(c.id)));
+      if (!_cobsCasa.has(_donoNovo)) {
+        chip.dist = 'limite';
+        if (!('lim_ordem' in patch)) {
+          const _ultF = data.chips.reduce((m, c) => (c && c !== chip && String(c.at || '').trim() === _donoNovo && c.dist === 'limite' ? Math.max(m, Number(c.lim_ordem) || 0) : m), 0);
+          chip.lim_ordem = Math.min(_ultF + 1, 99);
+        }
+        if (!(Number(chip.lim_dia) > 0)) chip.lim_dia = 70;
+      }
     }
     const newVer = await _chipsGrava(env, _lido, data.chips, 'chip:' + String(u.id));
     if (newVer) {
