@@ -26,6 +26,8 @@ const IC_GIRA = svg('<path d="M21 12a9 9 0 1 1-6.2-8.6"/>', 'girando')
 const IC_ZAP = svg('<path d="M13 2 3 14h8l-1 8 10-12h-8l1-8Z"/>')
 const IC_SETA = svg('<path d="m6 9 6 6 6-6"/>', 'seta')
 const IC_ESTRELA = (cheia) => '<svg viewBox="0 0 24 24" fill="' + (cheia ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1L12 2Z"/></svg>'
+// Dois quadradinhos: o copiar da previa das mensagens e o "copiar pra mim" do funil oficial.
+const IC_COPIA = svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>')
 
 let roteiro = { messages: [], sequences: [], media: [], mediaBase: '' }
 let aba = 'itens'
@@ -449,7 +451,12 @@ const urlMidia = (chave) => 'swmedia://arq/' + encodeURIComponent(String(chave |
 // painel e na janela), sem biblioteca nova.
 function corpoDaPrevia(x) {
   const legenda = String(x.caption || '').trim()
-  const rodape = '<span class="prev-hora">agora</span>'
+  // O COPIAR DA PREVIA (12/12/2026, pedido do Bruno): o vendedor copia a mensagem pra mudar um
+  // detalhe antes de mandar (o nome do lead, por exemplo). So o icone, do lado do "agora". Midia
+  // copia a legenda; sem texto nenhum (audio, documento sem legenda) o botao nem aparece.
+  const temTexto = String(x.tipo === 'text' ? x.texto || '' : legenda).trim()
+  const copiar = temTexto ? '<button class="prev-copia" data-copiamsg="' + esc(x.id) + '" title="Copiar mensagem">' + IC_COPIA + '</button>' : ''
+  const rodape = '<span class="prev-rodape">' + copiar + '<span class="prev-hora">agora</span></span>'
   const cap = legenda ? '<div class="prev-cap">' + formatado(legenda) + '</div>' : ''
   if (x.tipo === 'image') {
     return '<div class="prev-balao midia"><img class="prev-img" src="' + esc(urlMidia(x.key)) + '" alt="' + esc(x.label) + '">' + cap + rodape + '</div>'
@@ -620,6 +627,7 @@ function ligaItens(corpo) {
     guardaFavs(); desenha()
   }
   for (const b of corpo.querySelectorAll('[data-envia]')) b.onclick = () => disparaItem(b.dataset.envia)
+  for (const b of corpo.querySelectorAll('[data-copiamsg]')) b.onclick = () => copiaDaPrevia(b)
   // O documento abre no programa do Windows, nao dentro do painel: PDF embutido pediria
   // visualizador e mais um furo na CSP, pra uma coisa que o vendedor olha uma vez.
   for (const b of corpo.querySelectorAll('[data-abredoc]')) {
@@ -633,6 +641,26 @@ function ligaItens(corpo) {
       catch (_) { rodape('não consegui abrir o arquivo', null, true) }
     }
   }
+}
+// O texto copiado sai do ROTEIRO, nao do balao: o balao tem a formatacao do WhatsApp desenhada
+// (negrito sem os asteriscos), e o vendedor precisa colar com os simbolos pra sair igual.
+function textoDaPrevia(id) {
+  const m = achaMsg(id)
+  if (m) return String(m.text || '')
+  const md = achaMidia(id)
+  return md ? String(md.caption || '') : ''
+}
+async function copiaDaPrevia(b) {
+  const t = textoDaPrevia(b.dataset.copiamsg)
+  if (!t.trim()) return
+  let ok = false
+  try { const r = await window.swp.copiar(t); ok = !!(r && r.ok) } catch (_) { ok = false }
+  if (!ok) { try { await navigator.clipboard.writeText(t); ok = true } catch (_) { ok = false } }
+  if (!ok) { rodape('não deu pra copiar'); return }
+  rodape('mensagem copiada')
+  // O check fica 1,5 s no lugar dos quadradinhos: e o unico sinal perto de onde ele clicou.
+  b.classList.add('ok'); b.innerHTML = IC_CHECK_MINI
+  setTimeout(() => { if (b.isConnected) { b.classList.remove('ok'); b.innerHTML = IC_COPIA } }, 1500)
 }
 function ligaFunis(corpo) {
   for (const b of corpo.querySelectorAll('[data-abre]')) b.onclick = () => { aberto = aberto === b.dataset.abre ? '' : b.dataset.abre; desenha() }
@@ -3029,7 +3057,6 @@ const IC_EU = svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/
 const IC_TODOS = svg('<circle cx="9" cy="8" r="4"/><path d="M1 21a8 8 0 0 1 16 0"/><path d="M16 4.1a4 4 0 0 1 0 7.8"/><path d="M23 21a8 8 0 0 0-5-7.4"/>')
 const IC_VOLTA = svg('<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>')
 const IC_RELOGIO = svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')
-const IC_COPIA = svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>')
 const IC_CIMA = svg('<path d="m18 15-6-6-6 6"/>')
 const IC_BAIXO = svg('<path d="m6 9 6 6 6-6"/>')
 const IC_SOBE = svg('<path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/>')

@@ -132,6 +132,25 @@ app.whenReady().then(async () => {
   const abriu = await js('JSON.stringify((window.__ver()).filter(c => c.nome === "abrirMidia").map(c => c.args[0]))')
   conta('e clicar nele manda o app abrir o arquivo', /ddd444\.pdf/.test(abriu), abriu)
 
+  // O COPIAR DA PREVIA (12/12/2026, pedido do Bruno): os quadradinhos do lado do "agora" copiam o
+  // texto do ROTEIRO (com os simbolos do WhatsApp), a legenda na midia, e somem onde nao ha texto.
+  const copias = () => js('JSON.stringify((window.__ver()).filter(c => c.nome === "copiar").map(c => c.args[0]))')
+  const pTxt = await previa('m1')
+  const rod = await js('(() => { const r = document.querySelector(".prev-balao .prev-rodape"); if (!r) return null; const b = r.querySelector(".prev-copia"), h = r.querySelector(".prev-hora"); if (!b || !h) return null; const rb = b.getBoundingClientRect(), rh = h.getBoundingClientRect(); return { ao_lado: rb.right <= rh.left + 1 && Math.abs((rb.top + rb.bottom) / 2 - (rh.top + rh.bottom) / 2) < 4, tam: Math.round(rb.width), svg: !!b.querySelector("svg"), txt: b.textContent.trim() } })()')
+  conta('a previa da mensagem tem o copiar do lado do "agora"', pTxt && /agora/.test(pTxt.txt) && rod && rod.ao_lado && rod.svg && rod.txt === '' && rod.tam <= 20, JSON.stringify(rod))
+  await js('document.querySelector(".prev-balao .prev-copia").click()')
+  await espera(150)
+  const c1 = await copias()
+  conta('e clicar nele copia a mensagem do roteiro', /"Bom dia!"/.test(c1), c1)
+  conta('o icone vira check depois de copiar', await js('!!document.querySelector(".prev-copia.ok")'))
+  await previa('i1')
+  await js('document.querySelector(".prev-balao .prev-copia").click()')
+  await espera(150)
+  const c2 = await copias()
+  conta('na foto ele copia a legenda', /"olha a formula"/.test(c2), c2)
+  await previa('a1')
+  conta('no audio sem legenda o copiar nem aparece', await js('!!document.querySelector(".prev-balao") && !document.querySelector(".prev-copia")'))
+
   // A CSP TEM QUE DEIXAR, E SO ELE. Se alguem apertar a politica de novo, a midia volta a nao
   // aparecer - e o sintoma (balao de texto no lugar da foto) nao parece um problema de CSP.
   const csp = await js('(document.querySelector("meta[http-equiv=\'Content-Security-Policy\']")||{}).content || ""')

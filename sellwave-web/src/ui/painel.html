@@ -178,7 +178,14 @@
   .prev-balao .ita { font-style: italic; }
   .prev-balao .ris { text-decoration: line-through; }
   .prev-balao .mono { font-family: Consolas, "Courier New", monospace; font-size: .92em; }
-  .prev-hora { display: block; margin-top: 2px; text-align: right; font-size: 10px; color: rgba(233,237,239,.6); }
+  .prev-rodape { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 2px; white-space: normal; }
+  .prev-hora { font-size: 10px; line-height: 14px; color: rgba(233,237,239,.6); }
+  /* O copiar da previa: so o icone, no tom do "agora"; acende no mouse e vira check ao copiar. */
+  .prev-copia { display: grid; place-items: center; width: 18px; height: 18px; margin: -2px 0; border-radius: 4px;
+    color: rgba(233,237,239,.6); transition: color .15s, background-color .15s; }
+  .prev-copia:hover { color: #fff; background: rgba(255,255,255,.08); }
+  .prev-copia.ok { color: #5ee9b5; }
+  .prev-copia svg { width: 12px; height: 12px; }
 
   /* A MIDIA DENTRO DO BALAO. Mesma largura do balao do WhatsApp e o conteudo manda na altura; o
      teto de 300px existe pra uma foto em pe nao empurrar a lista inteira pra fora da tela. */

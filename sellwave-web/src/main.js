@@ -3351,7 +3351,8 @@ ipcMain.handle('swp:auto-texto', async (_e, { campo, texto, todos, padrao, quem 
 ipcMain.handle('swp:abrir-link', (_e, { url }) => abreLinkCob(url))
 ipcMain.handle('swp:copiar', (_e, { texto }) => {
   const t = String(texto || '')
-  if (!t || t.length > 2000) return { ok: false }
+  // 20 mil: a mensagem do roteiro copiada pela previa pode passar dos 2 mil de antes.
+  if (!t || t.length > 20000) return { ok: false }
   try { clipboard.writeText(t); return { ok: true } } catch (_) { return { ok: false } }
 })
 
