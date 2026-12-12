@@ -606,6 +606,22 @@ function _valorPago(v) {
 function isDirector(user) {
   return user && ROLE_DIRETOR.includes(user.role);
 }
+// GERENTE (12/12/2026, pedido do Bruno: o Guilherme assume como gerente de vendas em 01/01/2027,
+// "responsavel por toda a operacao, bem dizer (...) quase como um acesso de direcao. Porem, tem
+// algumas coisas que eu sinto que tem que ficar na direcao").
+// O gerente COMANDA A OPERACAO: ve e mexe em todo pedido da casa (etapa, pago, vendedor, cobrador,
+// aceite, retorno), na cobranca (distribuicao e mensagens automaticas) e na captacao (pressel, roleta,
+// contingencia). NAO e diretor: o dinheiro da empresa (lucro, caixa, gastos, ContaSimples, nota),
+// pagar a equipe e saque, mudar comissao, contratar ou arquivar gente, permissao, integracoes,
+// afiliados, trafego e excluir pedido continuam em isDirector. Por isso ele NUNCA entra no
+// ROLE_DIRETOR: cada rota da operacao pergunta _comandaOperacao, e a que nao pergunta continua
+// fechada pra ele. So existe na casa (cargo de afiliado nao tem gerente).
+function isGerente(user) {
+  return !!user && String(user.role || '').toLowerCase() === 'gerente' && !String(user.afiliado_id || '').trim();
+}
+function _comandaOperacao(user) {
+  return isDirector(user) || isGerente(user);
+}
 // O AFILIADO E O DIRETOR DA OPERACAO DELE (24/09/2026). Ele nao e `isDirector` - esse papel e da
 // casa -, mas dentro do mundo dele a regra e a mesma: ve a equipe inteira, como o Bruno ve a
 // casa. Isto ja valia na Chegada de leads desde 21/09; faltava no INBOX, e o resultado era uma
@@ -851,7 +867,7 @@ async function _gateDesligado(req, env, path) {
 // A mesma marca governa a janela de datas e o acesso de escrita de proposito: e UMA coisa so pra
 // administrar ("pessoa nova entra vendo pouco e sem mexer"), e o Bruno controla ligando ou
 // limpando ve_desde no banco, sem tela e sem nada aparecendo na dash.
-const _podeMexerPressel = (u) => !_acessoReduzido(u) && (isDirector(u) || String((u && u.role) || '').toLowerCase() === 'gestor' || isAfiliado(u));
+const _podeMexerPressel = (u) => !_acessoReduzido(u) && (isDirector(u) || isGerente(u) || String((u && u.role) || '').toLowerCase() === 'gestor' || isAfiliado(u));
 const _donoDe = (x) => String((x && x.afl) || '');
 // QUEM MEXE NA NOSSA CONTA DA META. Separado do _podeMexerPressel de proposito: la o afiliado entra
 // porque tem pressel e chip PROPRIOS, com dono. Aqui nao ha "dele": a WABA, o token da Graph e os
@@ -1872,7 +1888,7 @@ async function handleEfiLink(req, env) {
   let l = lido ? lido.data.leads[0] : null;
   if (!l) { try { const row = await env.DB.prepare('SELECT json FROM leads_arquivo WHERE id = ?').bind(id).first(); l = row && row.json ? JSON.parse(row.json) : null; } catch (_) { l = null; } }
   if (!l) return err('Pedido não encontrado', 404);
-  if (!(isDirector(u) || _ehCobrador(u) || String(l.at || '') === String(u.id) || String(l.cob || '') === String(u.id))) return err('Sem permissão para esse pedido', 403);
+  if (!(_comandaOperacao(u) || _ehCobrador(u) || String(l.at || '') === String(u.id) || String(l.cob || '') === String(u.id))) return err('Sem permissão para esse pedido', 403);
   if (String(l.afl || '')) return json({ ok: true, on: false, meio, motivo: 'Pedido de afiliado' });
   const saldo = _cobSaldo(l);
   let motivo = _efiMotivo(l, meio);
@@ -7062,6 +7078,9 @@ async function _stateProtegido(env, u, novo, atual) {
     // ja em etapa de dinheiro ou despacho. Teto de 20 por gravacao, igual ao afiliado.
     if (!_soCampW) {
       const _meuW = String((u && u.id) || '');
+      // O GERENTE (12/12/2026) anota em qualquer pedido da casa, nao so no dele, e cadastra no nome do
+      // vendedor que ele escolher. O resto (etapa, pago, valor, dono) segue pelas rotas proprias.
+      const _gerW = isGerente(u);
       const _leadsBanco = Array.isArray(atual.leads) ? atual.leads : [];
       if (Array.isArray(novo.leads) && _meuW) {
         const LIVRE = ['obs', 'tags', 'comments', 'fu', 'hist', 'comprovante_url', 'comprovante_mime', 'comprovantes', 'transp'];
@@ -7073,7 +7092,7 @@ async function _stateProtegido(env, u, novo, atual) {
         const _saida = _leadsBanco.map((lb) => {
           if (!lb || typeof lb !== 'object') return lb;
           _idsBanco.add(String(lb.id));
-          if (String(lb.at || '') !== _meuW) return lb;
+          if (String(lb.at || '') !== _meuW && !_gerW) return lb;
           const ln = _mapaNovo.get(String(lb.id));
           if (!ln) return lb;
           const m = { ...lb };
@@ -7085,7 +7104,7 @@ async function _stateProtegido(env, u, novo, atual) {
           .filter((l) => l && typeof l === 'object' && l.id != null && !_idsBanco.has(String(l.id)))
           .slice(0, 20)
           .map((l) => {
-            const n = { ...l, at: _meuW };
+            const n = { ...l, at: (_gerW && String(l.at || '').trim()) ? String(l.at) : _meuW };
             for (const k of NASCE_SEM) delete n[k];
             if (COL_AVANCADA.includes(String(n.col || ''))) n.col = 'A Enviar';
             return n;
@@ -7177,7 +7196,8 @@ async function _stateTeam(req, env, uVis) {
       // ganha (sem isso a comissao dele aparece como R$ 0,00 no painel dele).
       // Gente de AFILIADO fica de fora: quanto o vendedor do Giovane ganha e assunto do Giovane, e
       // aqui e so mapa de nome.
-      ...((dir && !x.afiliado_id) || String(x.id) === String(uVis.id) ? { com_pct: x.com_pct } : {}),
+      // O gerente (12/12/2026) tambem ve a taxa do time da casa: ele acompanha a comissao de cada um.
+      ...(((dir || isGerente(uVis)) && !x.afiliado_id) || String(x.id) === String(uVis.id) ? { com_pct: x.com_pct } : {}),
     }));
   } catch (_) { team = []; }
   return team;
@@ -8026,7 +8046,7 @@ const _SO_VER_PEDIDO = 'Este pedido é de outro vendedor. Você pode ver, mas n�
 // Quem pode gravar num pedido da casa: diretor, cobrador ou o dono (vendedor do pedido). O mundo do
 // afiliado tem regra propria (o `owns` do handleUpdateLead conta o afiliado como dono do mundo dele).
 function _soVePedido(u, at) {
-  if (!u || isDirector(u)) return false;
+  if (!u || _comandaOperacao(u)) return false;
   if (noMundoAfiliado(u) || afiliadoSemVinculo(u)) return false;
   if (String(u.role || '').toLowerCase() === 'cobrador') return false;
   return String(at || '') !== String(u.id || '');
@@ -8063,7 +8083,7 @@ async function handleMoveLead(req, env, leadId) {
   // O afiliado toca o funil DELE: sem isso a dash dele teria um Kanban que nao move, e trabalhar o
   // pedido e justamente o que ele vai fazer o dia inteiro. QUAL card e dele so da pra saber depois
   // de achar o lead, entao a checagem de dono fica logo abaixo, dentro do laco.
-  const _dir = isDirector(u), _afl = noMundoAfiliado(u);
+  const _dir = _comandaOperacao(u), _afl = noMundoAfiliado(u);
   const body = await req.json().catch(() => ({}));
   const col = body && body.col;
   if (!col) return err('col obrigatório');
@@ -8490,7 +8510,7 @@ async function _aceitarComPaylog(env, u, leadId) {
 async function handleAceitarLead(req, env, leadId) {
   const u = await authUser(req, env);
   if (!u) return err('Não autenticado', 401);
-  if (!isDirector(u)) return err('Sem permissão', 403);
+  if (!_comandaOperacao(u)) return err('Sem permissão', 403);
   const body = await req.json().catch(() => ({}));
   const col = (body && body.col) || 'Enviado';
   const soDig = (v) => String(v == null ? '' : v).replace(/\D/g, '');
@@ -8639,7 +8659,7 @@ async function handleAceitarLead(req, env, leadId) {
 async function handleSetAgend(req, env, leadId) {
   const u = await authUser(req, env);
   if (!u) return err('Não autenticado', 401);
-  if (!isDirector(u)) return err('Sem permissão', 403);
+  if (!_comandaOperacao(u)) return err('Sem permissão', 403);
   const body = await req.json().catch(() => ({}));
   const agend = body && typeof body.agend === 'string' ? body.agend : '';
   for (let attempt = 0; attempt < 6; attempt++) {
@@ -8975,7 +8995,7 @@ async function _leadRapidoGrava(env, lido, lead, quem) {
 // seguidas da trava de texto, e qualquer falha da leitura curta.
 async function _leadMoveRapido(env, u, leadId, col) {
   if (_COLS_VENDA_CANCELADA.includes(String(col))) return null;
-  const _dir = isDirector(u), _afl = noMundoAfiliado(u);
+  const _dir = _comandaOperacao(u), _afl = noMundoAfiliado(u);
   for (let tent = 0; tent < 3; tent++) {
     const lido = await _leadRapidoLe(env, leadId, u);
     if (!lido) return null;   // pedido no arquivo, indice estranho, banco sem json_each: o longo resolve
@@ -9070,7 +9090,9 @@ async function _avisaSaidaDeEtapa(env, u, lead, saiu, deCol) {
 async function handleUpdateLead(req, env, leadId, ctx) {
   const u = await authUser(req, env);
   if (!u) return err('Não autenticado', 401);
-  const dir = isDirector(u);
+  // O GERENTE (12/12/2026) mexe no pedido como a direcao (vendedor, cobrador, valor, pago, etapa), menos
+  // a COMISSAO: a taxa do vendedor e decisao da direcao (ver a trava do com_pct logo abaixo).
+  const dir = _comandaOperacao(u);
   // cobrador gerencia a cobrança (reagendar, marcar pago, mover etapa), mas NÃO reatribui/valor/comissão
   const canManage = dir || String(u.role || '').toLowerCase() === 'cobrador';
   let body = {};
@@ -9225,6 +9247,7 @@ async function handleUpdateLead(req, env, leadId, ctx) {
     // `cob` (o cobrador do pedido) entra junto do `at` de proposito: sao o mesmo tipo de campo -
     // quem fica com o pedido, e quem por isso recebe por ele. Decisao de diretor, nunca do proprio.
     nega(dir, 'at', 'com_pct', 'cob');
+    if (!negados.includes('com_pct')) nega(isDirector(u), 'com_pct');   // gerente: comissao e da direcao
     nega(_podeVl, 'vl');
     nega(canManage, 'spg', 'col');
     // O COBRADOR LEVA PRA QUALQUER ETAPA (03/12/2026, ver _COB_SEM_ACEITE, la em cima). So o pedido
@@ -9333,16 +9356,19 @@ async function handleUpdateLead(req, env, leadId, ctx) {
           }
         }
       }
+      // A taxa do pedido so a DIRECAO grava (12/12/2026): o gerente passa por este bloco, e a ficha dele
+      // manda o formulario inteiro, com a taxa que ja estava. Pra ele o campo e como se nao viesse.
+      const _comPatch = ('com_pct' in patch) && isDirector(u);
       if ('at' in patch) {
         const _atAntes = String(lead.at || '');
         lead.at = patch.at;
         // TROCOU O VENDEDOR, A TAXA CONGELADA ERA DO OUTRO (06/12/2026): volta pro vazio e a varredura
         // (_cronCobrador) grava a do vendedor novo. So na casa e so se a mesma edicao nao trouxe taxa.
-        if (String(lead.at || '') !== _atAntes && !lead.afl && !('com_pct' in patch) && lead.com_pct !== '' && lead.com_pct != null) lead.com_pct = '';
+        if (String(lead.at || '') !== _atAntes && !lead.afl && !_comPatch && lead.com_pct !== '' && lead.com_pct != null) lead.com_pct = '';
       }
       // Valor invalido virava 12%, um numero que ninguem combinou. Agora vira VAZIO, e a dash usa
       // a taxa cadastrada do vendedor. String vazia tambem passa: e como o front limpa a taxa.
-      if ('com_pct' in patch) { const c = Number(patch.com_pct); lead.com_pct = (patch.com_pct === '' || isNaN(c)) ? '' : c; }
+      if (_comPatch) { const c = Number(patch.com_pct); lead.com_pct = (patch.com_pct === '' || isNaN(c)) ? '' : c; }
     }
     // Fora do bloco de gestao: o vendedor grava o valor pago do PROPRIO pedido.
     // O `nega()` acima so MARCA o campo como recusado, quem grava e esta linha. Na primeira versao
@@ -9551,7 +9577,9 @@ async function handleUpdateLead(req, env, leadId, ctx) {
       if (_marcaVenda) await _waSalesMarcaCancelada(env, lead, leads);
       // COBRADOR TIROU DE PAGOS OU DE ROUBOS (03/12/2026): a direcao fica sabendo. So depois de gravar, e
       // uma vez por gravacao. Vai no fundo (waitUntil) pra nao segurar a tela dele.
-      const _saiu = _souCobrador ? _saidaAvisada(_antesEtapa, lead) : '';
+      // O GERENTE TAMBEM AVISA (12/12/2026): ele pode desfazer pagamento como a direcao, e o dinheiro
+      // continua sendo assunto da direcao. Mesmo aviso do cobrador, com o nome dele no titulo.
+      const _saiu = (_souCobrador || isGerente(u)) ? _saidaAvisada(_antesEtapa, lead) : '';
       if (_saiu) {
         const _av = _avisaSaidaDeEtapa(env, u, lead, _saiu, _antesEtapa.col);
         if (ctx && ctx.waitUntil) ctx.waitUntil(_av); else await _av;
@@ -10263,7 +10291,7 @@ async function handleMeuNumero(req, env) {
     const chip = chips.find((c) => String(c.id) === chipId);
     if (!chip) return err('Número não encontrado', 404);
     // Só o dono do número escolhe (o diretor pode escolher por qualquer um, pra socorrer).
-    if (!isDirector(u) && String(chip.at || '') !== String(u.id)) return err('Esse número não é seu', 403);
+    if (!_comandaOperacao(u) && String(chip.at || '') !== String(u.id)) return err('Esse número não é seu', 403);
     // Só número EM USO dispara. Estacionado/aquecendo não: era exatamente assim que lead ia parar
     // em chip parado e queimava número (regra antiga da roleta, vale aqui também).
     const emUsoIds = _emUsoIdsDe(data);
@@ -10972,7 +11000,8 @@ async function handleContConfig(req, env) {
   const u = await authUser(req, env);
   if (!u) return err('Não autenticado', 401);
   // O afiliado gerencia a contingencia DELE. Sem isto a tela abria e nenhum botao funcionava.
-  if (!isDirector(u) && !isAfiliado(u)) return err('Sem permissão', 403);
+  // O gerente (12/12/2026) mexe na da casa, como a direcao (_sufAfl dele e '').
+  if (!_comandaOperacao(u) && !isAfiliado(u)) return err('Sem permissão', 403);
   if (afiliadoSemVinculo(u)) return err('Sem permissão', 403);
   const body = await req.json().catch(() => ({}));
   // CONFERE A VERSAO AO GRAVAR (06/10/2026, item 5 da auditoria). Esta rota lia o blob, mexia numa chave
@@ -11014,7 +11043,7 @@ async function handleTagsSave(req, env) {
   if (!u) return err('Não autenticado', 401);
   const _cob = String(u.role || '').toLowerCase() === 'cobrador';
   const _afl = noMundoAfiliado(u) || afiliadoSemVinculo(u);
-  if (!isDirector(u) && !_cob && !_afl) return err('Sem permissão', 403);
+  if (!_comandaOperacao(u) && !_cob && !_afl) return err('Sem permissão', 403);
   if (_afl && !aflDe(u)) return err('Cadastro de afiliado incompleto', 403);
   const body = await req.json().catch(() => ({}));
   if (!Array.isArray(body.tags)) return err('tags obrigatório');
@@ -11058,7 +11087,7 @@ async function handleComentProntosSave(req, env) {
   // O COBRADOR DA CASA TAMBEM (17/11/2026, pedido do Bryan via Bruno: o lapis pra deixar a frase
   // pronta no app). Ele e quem mais anota pedido; a lista continua uma so pra casa toda.
   const _cobDaCasa = !_afl && _ehCobrador(u);
-  if (!isDirector(u) && !(_afl && _ehAfiliado) && !_cobDaCasa) return err('Sem permissão para editar os comentários prontos', 403);
+  if (!_comandaOperacao(u) && !(_afl && _ehAfiliado) && !_cobDaCasa) return err('Sem permissão para editar os comentários prontos', 403);
   if (_afl && !aflDe(u)) return err('Cadastro de afiliado incompleto', 403);
 
   const body = await req.json().catch(() => ({}));
@@ -12109,6 +12138,9 @@ async function handleListUsers(req, env) {
       // acima ja garante que usuario de afiliado so aparece pro proprio mundo dele.
       ...(r.afiliado_id ? { afiliado_id: r.afiliado_id } : {}),
       ...(linhaCheia(r) ? { com_pct: r.com_pct, com_ant: r.com_ant, com_ent: r.com_ent, email: r.email, salario: r.salario, created_at: r.created_at, has_password: r.has_password } : {}),
+      // O GERENTE VE A TAXA DO TIME DA CASA (12/12/2026): ele acompanha a comissao de cada vendedor e
+      // cobrador (Analise por vendedor, Demonstrativo). Salario, e-mail e login continuam so da direcao.
+      ...(!linhaCheia(r) && isGerente(u) && !r.afiliado_id ? { com_pct: r.com_pct, com_ant: r.com_ant, com_ent: r.com_ent } : {}),
     })) });
   }
   // banner tambem sai da lista: e imagem grande e NENHUMA tela de lista usa (so o proprio perfil,
@@ -20902,7 +20934,7 @@ function _cobAutoProprios(pess, nomes) {
 async function handleCobAuto(req, env) {
   const u = await authUser(req, env);
   if (!u) return err('Não autenticado', 401);
-  if (!isDirector(u) || _mundoDeQuem(u)) return err('Só a direção mexe nas mensagens automáticas', 403);
+  if (!_comandaOperacao(u) || _mundoDeQuem(u)) return err('Só a direção mexe nas mensagens automáticas', 403);
   if (req.method === 'POST') {
     const b = await req.json().catch(() => ({}));
     // {limpa: {uid, campo}} — a direcao devolve ao texto da casa a mensagem que um cobrador mudou no app.
@@ -28547,7 +28579,7 @@ async function handleLeadsContagem(req, env) {
   // NAO e full, mas o total de leads e o numero que ele precisa pra decidir verba - e volume de
   // anuncio, nao dado de cliente - entao ele entra na lista de quem ve o total.
   const papel = String(u.role || '').toLowerCase();
-  const veTudo = isDirector(u) || papel === 'gestor';
+  const veTudo = _comandaOperacao(u) || papel === 'gestor';
   try {
     if (veTudo) {
       // Lead de afiliado nao entra na contagem da casa (12/09/2026).
@@ -39219,7 +39251,7 @@ async function handleTtAnuncios(req, env){
 async function handlePresselsTotalJson(req, env){
   const u=await authUser(req, env);
   if(!u) return err('Não autenticado', 401);
-  const full=isDirector(u);
+  const full=_comandaOperacao(u);
   const url=new URL(req.url);
   let day=url.searchParams.get('day')||'';
   if(!/^\d{4}-\d{2}-\d{2}$/.test(day)) day=_brDay();
@@ -41990,7 +42022,7 @@ function _cobContagens(leads, ids, regra) {
 async function handleCobRegra(req, env) {
   const u = await authUser(req, env);
   if (!u) return err('Não autenticado', 401);
-  const dir = isDirector(u);
+  const dir = _comandaOperacao(u);   // a direcao e o gerente (12/12/2026)
   if (!dir && !_ehCobrador(u)) return err('Sem permissão', 403);
   const cobs = await _cobradoresDaCasa(env);
   const ids = cobs.map((c) => String(c.id));
