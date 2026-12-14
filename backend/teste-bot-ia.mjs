@@ -333,7 +333,7 @@ function monta(mundo) {
     },
   };
   const nomes = Object.keys(deps);
-  const f = new Function(...nomes, CODIGO + '\n;return { _botCfgPadrao, _botNormaliza, _botIaPadrao, _botIaNormaliza, _botIaEscuta, _botIaQuem, _botIaFreio, _botIaChamar, _botIaLimpa, _botIaNorm, _botIaNumerosDe, _botIaAcharPedidos, _botIaPedidoTexto, _botIaResponder, _botIaMensagem, _botIaAck, _botIaFaxina, _botIaProvocaTick, _botIaSistema, _botCfgLer, _cobNomes, _cobTagMap, handleBotAgente, handleBotChat, handleBotIaTeste, BOT_IA_SEM_TEXTO, BOT_IA_MODELOS, _botIaGrupoDe, _botIaEhTeste, _botIaTesteTexto, _botIaTesteMudou, _botIaProvocaTeste, _botIaTextoSemMarca, BOT_IA_HORA, BOT_IA_DIA, BOT_IA_PESSOA_10MIN, BOT_IA_EXEMPLOS, BOT_IA_MARCADO, BOT_IA_NAO_SEI_QUEM, BOT_IA_MANUAL, _botIaManualPara, _botIaPseudo, _botIaNomeBonito, _botIaGemFora, _botMetaMes, _botMetaTxt, _botDados, _botIaPlacarTexto, META_MENSAL, BOT_IA_TOM_VELHOS, _botIaIntensidade, _botIaSemVocativo, BOT_IA_ASSUNTO_VENDA_RE, BOT_IA_GRITO_RE, _botIaTextoProblema, _botIaFichaCurta, _botIaChamouOutroPeloNome, BOT_IA_MARCA_OUTRO_RE, _botIaLinhaDoTempo, _botIaSoRiso, _botIaEscolheForma, _botIaTempero, _botIaRepete, _botIaFormaDe, _botIaMarcoAgora, BOT_IA_QUEM_MANDA_RE, _botIaVersaoOk, _botIaComMidia, _botIaCitouResposta, _botIaReacaoOk, BOT_IA_TOM_VEND, BOT_IA_TOM_COB, BOT_IA_CAIU, BOT_IA_CAIU_SEM_AVISO, BOT_IA_FESTA_REACOES, _botIaNumeroCaiu, _botIaFoneParecido, _botIaFoneFora, _botIaListaTipo, _botIaConfirma, _botIaFilaDe, _botIaListaTexto, _botIaOndeAparece, _botCobSituacao, _botDadosCob, _botTextoCobranca, _botIaMascaraNum, _botIaPendChave, _botSabePeriodo, _botSabeLinhas, _botSabeMov, _botSabeAgora, _botSabeBase, _botSabeTexto, _botSabeRelatorio, _botSabeListaEv, _botSabePedeRelatorio, _botSabeLiga, _botSabeAnuncio, _botSabeAnuncioDe, _botIaEhSala, BOT_SABE_GLOSSARIO };');
+  const f = new Function(...nomes, CODIGO + '\n;return { _botCfgPadrao, _botNormaliza, _botIaPadrao, _botIaNormaliza, _botIaEscuta, _botIaQuem, _botIaFreio, _botIaChamar, _botIaLimpa, _botIaNorm, _botIaNumerosDe, _botIaAcharPedidos, _botIaPedidoTexto, _botIaResponder, _botIaMensagem, _botIaAck, _botIaFaxina, _botIaProvocaTick, _botIaSistema, _botCfgLer, _cobNomes, _cobTagMap, handleBotAgente, handleBotChat, handleBotIaTeste, BOT_IA_SEM_TEXTO, BOT_IA_MODELOS, _botIaGrupoDe, _botIaEhTeste, _botIaTesteTexto, _botIaTesteMudou, _botIaProvocaTeste, _botIaTextoSemMarca, BOT_IA_HORA, BOT_IA_DIA, BOT_IA_PESSOA_10MIN, BOT_IA_EXEMPLOS, BOT_IA_MARCADO, BOT_IA_NAO_SEI_QUEM, BOT_IA_MANUAL, _botIaManualPara, _botIaPseudo, _botIaNomeBonito, _botIaGemFora, _botMetaMes, _botMetaTxt, _botDados, _botIaPlacarTexto, META_MENSAL, BOT_IA_TOM_VELHOS, _botIaIntensidade, _botIaSemVocativo, BOT_IA_ASSUNTO_VENDA_RE, BOT_IA_GRITO_RE, _botIaTextoProblema, _botIaFichaCurta, _botIaChamouOutroPeloNome, BOT_IA_MARCA_OUTRO_RE, _botIaLinhaDoTempo, _botIaSoRiso, _botIaEscolheForma, _botIaTempero, _botIaRepete, _botIaFormaDe, _botIaMarcoAgora, BOT_IA_QUEM_MANDA_RE, _botIaVersaoOk, _botIaComMidia, _botIaCitouResposta, _botIaReacaoOk, BOT_IA_TOM_VEND, BOT_IA_TOM_COB, BOT_IA_CAIU, BOT_IA_CAIU_SEM_AVISO, BOT_IA_FESTA_REACOES, _botIaNumeroCaiu, _botIaFoneParecido, _botIaFoneFora, _botIaListaTipo, _botIaConfirma, _botIaFilaDe, _botIaListaTexto, _botIaOndeAparece, _botCobSituacao, _botDadosCob, _botTextoCobranca, _botIaMascaraNum, _botIaPendChave, _botSabePeriodo, _botSabeLinhas, _botSabeMov, _botSabeAgora, _botSabeBase, _botSabeTexto, _botSabeRelatorio, _botSabeListaEv, _botSabePedeRelatorio, _botSabeLiga, _botSabeAnuncio, _botSabeAnuncioDe, _botIaEhSala, BOT_SABE_GLOSSARIO, BOT_IA_POLITICA_MSG_RE, _botIaPolitica, _botFrasesDe, _botSorteia, _botSorteioGuarda, BOT_FRASE_PROPRIA_CHANCE };');
   return { api: f(...nomes.map((n) => deps[n])), env, cfgdb, chat, quem, fila, envios, chamadas, pushes, tetos, estado, mundo, gravacoes, curtos };
 }
 
@@ -1807,9 +1807,10 @@ titulo('39. Zoeira sem placar, sem o nome de quem falou, festa sem repetir e o b
   conf(!/Mesa de/.test(m7.chamadas[0].user) && /Placar e fila ficaram de fora/.test(m7.chamadas[0].user), 'cobradores: zoeira sem a mesa do dia');
   // a persona e os limites no prompt
   const sys = m.chamadas[0].system;
-  conf(/bolsonarista assumido, 22 na veia/.test(sys) && /Nunca diga que não fala de política/.test(sys) && !/Falar de cliente \(nem zoando\), política/.test(sys), 'persona politica no prompt; politica saiu da lista do NUNCA');
+  conf(/Política é um assunto SÓ quando a mensagem pergunta de política/.test(sys) && /Nunca diga que não fala de política/.test(sys) && !/Falar de cliente \(nem zoando\), política/.test(sys) && !/22 na veia/.test(sys), 'persona politica no prompt, so quando perguntam (14/12: sem "22 na veia" de modelo)');
+  conf(/Fora dessas perguntas, política NÃO EXISTE pra você/.test(sys) && /nunca use "22"/.test(sys), 'fora de pergunta de politica: nada de 22, Bolsonaro, Lula... como piada de outro assunto');
   conf(/sem dizer que eleição ou urna é fraudada e sem violência/.test(sys) && /nunca pra alguém do grupo/.test(sys), 'a zoeira politica tem o limite (sem fraude, sem violencia, sem mirar alguem do grupo)');
-  conf(/"Vc é lula ou bolsonaro barbadinho\?" \(Guilherme\) -> 22 na veia/.test(sys) && /-> realmente, odeio pagar imposto$/m.test(sys), 'os exemplos do Lula ou Bolsonaro e do imposto (sem kkkkk desde 07/11)');
+  conf(/"Vc é lula ou bolsonaro barbadinho\?" \(Guilherme\) -> Lula\? deus me livre/.test(sys) && /-> eu\? pago imposto chorando, irmão$/m.test(sys) && !/22 na veia|no 22 KKKK/.test(m.api.BOT_IA_EXEMPLOS.vend.join('\n') + m.api.BOT_IA_EXEMPLOS.cob.join('\n')), 'os exemplos de politica variam e nenhum ensina o "22 na veia" (14/12)');
   conf(/O nome de quem falou quase nunca/.test(sys) && /Empurrar pro Bruno ou pra dash sem precisar/.test(sys), 'as regras do nome e do "Bruno na dash"');
   const ex = m.api.BOT_IA_EXEMPLOS.vend.concat(m.api.BOT_IA_EXEMPLOS.cob);
   const comBruno = ex.filter((e) => /Bruno (lá )?na dash|reclama com ele/.test(e.split('->')[1] || '') && !/Quem é quem/.test(e));
@@ -2691,6 +2692,49 @@ const doHeynan = (texto, extra) => ({ ...pacote({ jid: GC, de_jid: '552499213866
   conf(r.resposta === '' && m.chamadas.length === 1 && /sala da direção: quem escreveu não é da direção/.test(m.chat[m.chat.length - 1].motivo), 'quem nao e da direcao nao tem resposta na sala, nem marcando');
   r = await m.api._botIaMensagem(m.env, cfg, naSala({ texto: 'me manda o relatório de ontem' }));
   conf(/^\*Operação · ontem \(04\/11\)\*/.test(r.resposta) && /Pagos: 1 · R\$ 297,00/.test(r.resposta) && m.chamadas.length === 1, 'relatorio na sala: sem IA e com os valores');
+}
+
+{
+  // POLITICA SO QUANDO PERGUNTAM, FRASES DO VENDEDOR MISTURADAS E SORTEIO QUE DEMORA A REPETIR (14/12/2026, pedido do
+  // Bruno: "está se repetindo muito as mensagens (...) faz mensagens personalizadas para cada um dos meus vendedores (...)
+  // ele começou a falar do 22 (...) isso está ficando meio chato").
+  const { api } = monta({});
+  const c = (o) => ({ sorte: 0, reage: true, pergunta: false, marcado: false, festa: false, hist: [], ditas: [], semPolitica: true, ...o });
+  const jPol = { texto: 'peidar eu não peido, só solto os 22 na veia', curta: 'só 22 na veia', minima: 'jamais', reacao: '😂', melhor: 'texto' };
+  let e = api._botIaEscolheForma(jPol, c({ sorte: 0 }));
+  conf(e.barrouPolitica && !/22/.test(e.texto) && ['minima', 'reacao'].includes(e.forma), 'mensagem que nao e de politica: a forma com "22 na veia" sai, sobra a que nao fala de politica');
+  e = api._botIaEscolheForma({ texto: 'tô 100% bolsonarista kkkk', curta: 'petista aqui não', minima: '', reacao: '😂' }, c({}));
+  conf(e.forma === 'reacao' && e.texto === '😂' && e.barrouPolitica, 'todas as formas com politica: vira reacao');
+  e = api._botIaEscolheForma({ texto: 'tô 100% bolsonarista kkkk' }, c({ reage: false }));
+  conf(e.texto === '' && e.barrouPolitica, 'todas com politica e sem reacao: nada (calado, ou a resposta padrao se marcaram)');
+  e = api._botIaEscolheForma({ texto: 'Lula? deus me livre', curta: '', minima: '' }, c({ semPolitica: false }));
+  conf(e.texto === 'Lula? deus me livre' && !e.barrouPolitica, 'perguntaram de politica: a resposta politica vale');
+  e = api._botIaEscolheForma({ texto: 'TÁ LIGADO NO 220, PORRAAA', curta: '', minima: '' }, c({ festa: true }));
+  conf(e.texto === 'TÁ LIGADO NO 220, PORRAAA' && !e.barrouPolitica && !api._botIaPolitica('faltam 22 pro 200') && !api._botIaPolitica('fiz 22 hj') && api._botIaPolitica('aqui é 22 kkkk') && api._botIaPolitica('o capitão mandou'), '"220", "faltam 22" e "fiz 22" nao sao politica; "aqui é 22" e o capitao sao');
+  conf(api.BOT_IA_POLITICA_MSG_RE.test('vc é lula ou bolsonaro?') && api.BOT_IA_POLITICA_MSG_RE.test('barbadinho petista') && !api.BOT_IA_POLITICA_MSG_RE.test('ta chapando barbadinho') && !api.BOT_IA_POLITICA_MSG_RE.test('peida n barbadinho') && !api.BOT_IA_POLITICA_MSG_RE.test('E tu nao vai converter hoje?'), 'o que e mensagem de politica (e os tres casos reais de 30 dias nao sao)');
+  // ponta a ponta: o caso real de 17/11 ("ta chapando" -> "100% bolsonarista, 22 na veia")
+  const m = monta({ ...MUNDO, ia: [{ json: { leitura: 'zoando o bot', responder: true, texto: 'chapado nada, tô 100% bolsonarista, 22 na veia kkkkkk', curta: '22 na veia', minima: '', melhor: 'texto' } }] });
+  const r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: '@Barbadinho ta chapando', menciona: true, marcado: true }));
+  conf(!/22|bolsonar/i.test(r.resposta) && r.viu.includes('tirou política fora de hora'), 'ponta a ponta: "ta chapando" nao ganha mais 22 na veia');
+  const m2 = monta({ ...MUNDO, ia: [{ json: { leitura: 'pergunta de politica', responder: true, texto: 'Lula? deus me livre', curta: '', minima: '', melhor: 'texto' } }] });
+  const r2 = await m2.api._botIaResponder(m2.env, cfgDe(m2.api), pacote({ texto: '@Barbadinho vc é lula ou bolsonaro?', menciona: true, marcado: true }));
+  conf(r2.resposta === 'Lula? deus me livre' && !r2.viu.includes('tirou política fora de hora'), 'ponta a ponta: pergunta de politica continua com resposta');
+  // frases do vendedor junto com as de todos (a Barbara so com as dela)
+  const item = { n: 5, frases: ['geral A {nome}', 'geral B {nome}'], frases_midia: [null, null], por_vendedor: { v1: { frases: ['so do v1 {nome}'], frases_midia: [null] }, vb: { frases: ['limpa da Barbara {nome}'], frases_midia: [null] } } };
+  const d = api._botFrasesDe(item, 'v1', 'marco_5', 'Kevin Marques', 0.1), g = api._botFrasesDe(item, 'v1', 'marco_5', 'Kevin Marques', 0.9);
+  conf(d.propria && d.chave === 'marco_5_v1' && d.frases[0] === 'so do v1 {nome}' && !g.propria && g.chave === 'marco_5' && g.frases.length === 2, 'vendedor com frase propria: as dele numa parte das vezes, as de todos no resto (cada uma com o seu rodizio)');
+  conf(api.BOT_FRASE_PROPRIA_CHANCE > 0.5 && api.BOT_FRASE_PROPRIA_CHANCE < 1, 'as dele saem mais que as de todos, sem sumir com as de todos');
+  conf(api._botFrasesDe(item, 'vb', 'marco_5', 'Barbara Marin', 0.99).propria, 'a Barbara (zoeira limpa) so recebe as dela, nunca as de todos (palavrao e duplo sentido)');
+  conf(!api._botFrasesDe(item, 'v9', 'marco_5', 'Borba', 0.1).propria && api._botFrasesDe({ ...item, frases: [] }, 'v1', 'marco_5', 'Kevin', 0.99).propria, 'sem frase propria: as de todos; sem frase de todos: as dele');
+  // o sorteio evita boa parte da lista
+  conf(api._botSorteioGuarda(1) === 0 && api._botSorteioGuarda(2) === 1 && api._botSorteioGuarda(6) === 4 && api._botSorteioGuarda(40) === 24 && api._botSorteioGuarda(200) === 36, 'o sorteio evita ~60% da lista (6 -> 4, 40 -> 24, teto 36)');
+  const lista = Array.from({ length: 10 }, (_, i) => 'frase numero ' + i + ' {nome}');
+  const saiu = [];
+  for (let i = 0; i < 40; i++) saiu.push(await api._botSorteia(m.env, 'teste_sorteio', lista));
+  const guarda = api._botSorteioGuarda(10);
+  let repetiu = false;
+  for (let i = 0; i < saiu.length; i++) for (let k = 1; k <= guarda && i - k >= 0; k++) if (saiu[i] === saiu[i - k]) repetiu = true;
+  conf(!repetiu && new Set(saiu).size === 10, 'em 40 sorteios de uma lista de 10, nenhuma volta antes de 6 outras e todas saem');
 }
 
 console.log('\n' + (falhas.length ? 'FALHOU' : 'OK') + ': ' + ok + ' de ' + (ok + falhas.length) + ' conferencias');

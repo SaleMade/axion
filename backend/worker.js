@@ -13373,18 +13373,27 @@ function _botPorVendedor(v) {
   for (const id of Object.keys(v).slice(0, 60)) {
     if (!/^[A-Za-z0-9_.:-]{1,80}$/.test(id)) continue;
     const x = v[id] || {};
-    const pr = _botParesFrases(x.frases, x.frases_midia, 30);
+    const pr = _botParesFrases(x.frases, x.frases_midia, 60);
     if (pr.frases.length) out[id] = pr;
   }
   return out;
 }
-// As frases que valem pra ESTE vendedor neste marco/meta: as dele, se tiver; senao as de todos. `chave`
-// separa o rodizio do sorteio (as dele nao gastam a vez das de todos, e vice-versa).
-function _botFrasesDe(item, vid, chaveBase) {
+// As frases que valem pra ESTE vendedor neste marco/meta. `chave` separa o rodizio do sorteio (as dele nao gastam a vez
+// das de todos, e vice-versa).
+// AS DELE JUNTO COM AS DE TODOS (14/12/2026, pedido do Bruno: "está se repetindo muito (...) faz mensagens personalizadas
+// para cada um dos meus vendedores (...) e algumas mais gerais"). Antes, vendedor com frase propria so recebia as dele.
+// Agora sai uma dele em BOT_FRASE_PROPRIA_CHANCE das vezes e uma de todos no resto. Quem tem zoeira limpa
+// (BOT_IA_ZOEIRA_LIMPA, a Barbara) continua so com as dele: as de todos tem palavrao e duplo sentido.
+const BOT_FRASE_PROPRIA_CHANCE = 0.6;
+function _botFrasesDe(item, vid, chaveBase, nomeVend, sorte) {
   const pv = item && item.por_vendedor && vid ? item.por_vendedor[String(vid)] : null;
-  if (pv && Array.isArray(pv.frases) && pv.frases.length) return { frases: pv.frases, fmidia: pv.frases_midia || [], chave: chaveBase + '_' + String(vid), propria: true };
   const fr = item && Array.isArray(item.frases) && item.frases.length ? item.frases : [item && item.frase].filter(Boolean);
-  return { frases: fr, fmidia: (item && item.frases_midia) || [], chave: chaveBase, propria: false };
+  const geral = { frases: fr, fmidia: (item && item.frases_midia) || [], chave: chaveBase, propria: false };
+  if (!(pv && Array.isArray(pv.frases) && pv.frases.length)) return geral;
+  const dele = { frases: pv.frases, fmidia: pv.frases_midia || [], chave: chaveBase + '_' + String(vid), propria: true };
+  if (!geral.frases.length || (nomeVend && _botIaLimpoCom(nomeVend))) return dele;
+  const s = Number.isFinite(sorte) ? sorte : Math.random();
+  return s < BOT_FRASE_PROPRIA_CHANCE ? dele : geral;
 }
 // Sorteia a frase e devolve a imagem DELA (ou, sem imagem, uma da lista antiga `midias`).
 async function _botSorteiaComMidia(env, chave, frases, fmidia, midias) {
@@ -14021,9 +14030,13 @@ function _botTextoRelatorio(cfg, dados, esc) {
   if (e.rodape) { L.push(''); L.push(_botFrase(e.rodape, { data: _botDataBR(dados.dia) })); }
   return L.join('\n');
 }
-// O SORTEIO (13/10/2026): o bot escolhe uma frase da lista e evita as ultimas que ja saiu (ate 3, ou
-// menos se a lista for curta), pra nao parecer robo repetindo. A memoria e por tipo de mensagem
-// (marco_5, meta, incentivo, abertura...), em app_config bot_sorteio. Sem banco, sorteia solto.
+// O SORTEIO (13/10/2026): o bot escolhe uma frase da lista e evita as ultimas que ja saiu, pra nao parecer
+// robo repetindo. A memoria e por tipo de mensagem (marco_5, meta, incentivo, abertura...), em app_config
+// bot_sorteio. Sem banco, sorteia solto.
+// 14/12/2026 ("está se repetindo muito"): evitava so as 3 ultimas, entao com 6 frases a mesma voltava em 4
+// dias. Agora evita ~60% da lista (uma lista de 40 so repete depois de 24 outras), ate BOT_SORTEIO_MEM.
+const BOT_SORTEIO_MEM = 36;
+const _botSorteioGuarda = (n) => Math.max(0, Math.min(n - 1, BOT_SORTEIO_MEM, Math.max(3, Math.ceil(n * 0.6))));
 async function _botSorteia(env, chave, lista) {
   const l = Array.isArray(lista) ? lista.filter(Boolean) : [];
   if (!l.length) return '';
@@ -14031,11 +14044,11 @@ async function _botSorteia(env, chave, lista) {
   let mem = {};
   try { mem = JSON.parse((await _readConfig(env, 'bot_sorteio')) || '{}') || {}; } catch (_) { mem = {}; }
   const recentes = Array.isArray(mem[chave]) ? mem[chave] : [];
-  const guarda = Math.min(3, l.length - 1);
-  const evita = new Set(recentes.slice(-guarda));
+  const guarda = _botSorteioGuarda(l.length);
+  const evita = new Set(guarda > 0 ? recentes.slice(-guarda) : []);
   const livres = l.filter((f) => !evita.has(f.slice(0, 60)));
   const escolhida = (livres.length ? livres : l)[Math.floor(Math.random() * (livres.length ? livres.length : l.length))];
-  mem[chave] = [...recentes.filter((x) => x !== escolhida.slice(0, 60)), escolhida.slice(0, 60)].slice(-6);
+  mem[chave] = [...recentes.filter((x) => x !== escolhida.slice(0, 60)), escolhida.slice(0, 60)].slice(-Math.max(6, guarda));
   try { await _writeConfig(env, 'bot_sorteio', JSON.stringify(mem)); } catch (_) {}
   return escolhida;
 }
@@ -14328,13 +14341,13 @@ async function _botMarcosTick(env, cfg, row, dia) {
     if (cfg.marcos.ativo && cfg.marcos.lista.length) {
       const max = Number(feito[v.id]) || 0;
       const novos = cfg.marcos.lista.filter((m) => m.n > max && m.n <= v.pedidos);
-      for (const m of novos) { const fv = _botFrasesDe(m, v.id, 'marco_' + m.n); envios.push({ v, frases: fv.frases, fmidia: fv.fmidia, chave: fv.chave, midias: m.midias || [], n: m.n, para: cfg.marcos.para, tipo: 'marco', marca: () => { feito[v.id] = Math.max(Number(feito[v.id]) || 0, m.n); } }); }
+      for (const m of novos) { const fv = _botFrasesDe(m, v.id, 'marco_' + m.n, v.nome); envios.push({ v, frases: fv.frases, fmidia: fv.fmidia, chave: fv.chave, midias: m.midias || [], n: m.n, para: cfg.marcos.para, tipo: 'marco', marca: () => { feito[v.id] = Math.max(Number(feito[v.id]) || 0, m.n); } }); }
     }
     // A META DO MES: a maior faixa nova (cruzou duas de uma vez, sai uma mensagem so) e, uma vez no mes, o primeiro
     // a bater 250. O maior patamar avisado de cada um e a corrida ficam em bot_metames_<AAAA-MM>.
     if (cfg.meta_batida.ativo && v.faixa && !v.travado && v.faixa.pedidos > (Number(feitoS[v.id]) || 0)) {
       const fx = v.faixa.pedidos;
-      const fv = _botFrasesDe(cfg.meta_batida, v.id, 'meta');
+      const fv = _botFrasesDe(cfg.meta_batida, v.id, 'meta', v.nome);
       envios.push({ v, frases: fv.frases, fmidia: fv.fmidia, chave: fv.chave, midias: cfg.meta_batida.midias || [], n: fx, para: cfg.meta_batida.para, tipo: 'meta', marca: () => { feitoS[v.id] = Math.max(Number(feitoS[v.id]) || 0, fx); } });
     }
     if (cfg.meta_batida.ativo && v.primeiro_corrida && !feitoS._corrida) {
@@ -16950,10 +16963,21 @@ function _botIaRepete(t, ditas) {
   for (let i = 0; i + 4 <= a.length; i++) if (grams.has(a.slice(i, i + 4).join(' '))) return true;
   return false;
 }
+// POLITICA SO QUANDO PERGUNTAM (14/12/2026, pedido do Bruno: "em diversas mensagens ele começou a falar do 22 (...) isso
+// está ficando meio chato"). Medido em 30 dias: as 3 respostas com 22/bolsonarista vieram sem ninguém falar de política
+// ("ta chapando", "peida n", "não vai converter hoje?"). O prompt pede e o modelo pequeno ignora, então a forma que puxa
+// política numa mensagem que não é de política sai aqui (sobrou nenhuma: reação, ou fica calado / resposta padrão).
+const BOT_IA_POLITICA_MSG_RE = /\b(lula|lul[ãa]o|bolsonar\w*|petist\w*|pt|comunis\w*|esquerd\w*|direit\w*|elei[cç]\w*|urnas?|vot\w*|impostos?|capit[aã]o|mito|presidente|pol[ií]tic\w*|governo|stf|moraes|xand[aã]o|22)\b/i;
+const BOT_IA_POLITICA_RESP_RE = /\b(bolsonar\w*|petist\w*|lula|comunis\w*|esquerdis\w*|impostos?|capit[aã]o|mito|urnas?|elei[cç]\w*)\b|\b22 (na veia|neles|em qualquer)|(^|\s)(no|o|os|sou|só|é|e) 22\b|🇧🇷/iu;
+const _botIaPolitica = (t) => BOT_IA_POLITICA_RESP_RE.test(String(t || ''));
 // j = o JSON da IA; c = { sorte, reage, pergunta, marcado, festa, hist (ultimas respostas do bot no grupo, a mais nova
-// primeiro), ditas (frases dele nas ultimas 12 h) }. Devolve { forma, texto }.
+// primeiro), ditas (frases dele nas ultimas 12 h), semPolitica (a mensagem nao e de politica) }. Devolve { forma, texto,
+// barrouPolitica }.
 function _botIaEscolheForma(j, c) {
   const op = { texto: String(j.texto || '').trim(), curta: String(j.curta || '').trim(), minima: String(j.minima || '').trim(), reacao: c.reage ? _botIaReacaoOk(j.reacao) : '' };
+  let barrouPolitica = false;
+  if (c.semPolitica) for (const f of ['texto', 'curta', 'minima']) if (op[f] && _botIaPolitica(op[f])) { op[f] = ''; barrouPolitica = true; }
+  if (barrouPolitica && !op.texto && !op.curta && !op.minima) return op.reacao ? { forma: 'reacao', texto: op.reacao, barrouPolitica } : { forma: 'texto', texto: '', barrouPolitica };
   const peso = c.pergunta ? { texto: 0.45, curta: 0.4, minima: 0.15, reacao: 0 } : c.festa ? { texto: 0.35, curta: 0.35, minima: 0.15, reacao: 0.15 } : { texto: 0.25, curta: 0.35, minima: 0.25, reacao: 0.15 };
   if (c.marcado) peso.reacao *= 0.3;   // quem marcou espera palavra
   const melhor = String(j.melhor || '').trim();
@@ -16966,10 +16990,10 @@ function _botIaEscolheForma(j, c) {
     else if (ultimas.length === 2 && ultimas[0] === real && ultimas[1] === real) peso[f] = 0;
   }
   const tot = peso.texto + peso.curta + peso.minima + peso.reacao;
-  if (!(tot > 0)) return { forma: 'texto', texto: op.texto || op.curta || op.minima };
+  if (!(tot > 0)) return { forma: 'texto', texto: op.texto || op.curta || op.minima, barrouPolitica };
   let r = (Number(c.sorte) || 0) * tot;
-  for (const f of ['texto', 'curta', 'minima', 'reacao']) { if (peso[f] > 0 && r < peso[f]) return { forma: f, texto: op[f] }; r -= peso[f]; }
-  return { forma: 'texto', texto: op.texto || op.curta || op.minima };
+  for (const f of ['texto', 'curta', 'minima', 'reacao']) { if (peso[f] > 0 && r < peso[f]) return { forma: f, texto: op[f], barrouPolitica }; r -= peso[f]; }
+  return { forma: 'texto', texto: op.texto || op.curta || op.minima, barrouPolitica };
 }
 // O tempero: risada nao em toda resposta (2 das 3 ultimas com risada, ou a ultima com risada fora da festa: esta sai
 // sem) e com tamanho de gente (3 a 11 k; caixa alta quando quem falou riu em caixa alta); emoji no maximo 1 (festa, 2)
@@ -17202,8 +17226,9 @@ const BOT_IA_SISTEMA = [
   'Você é mais um da rapaziada: animado, espontâneo e rápido no gatilho, com o jeito do grupo (o do Guilherme e do Kevin). Comemora junto, entra na zoeira e tira dúvida com o dado certo. Quando o assunto é problema, fica sério na hora.',
   '',
   'SUA PERSONALIDADE (fixa; é zoeira do grupo, pedido do Bruno):',
-  '- Política: bolsonarista assumido, 22 na veia, só vota no Bolsonaro, detesta o Lula e petista ("petista que se foda") e odeia pagar imposto. Perguntaram de política, Lula ou Bolsonaro, eleição, ou te chamaram de petista ou comunista: assuma na hora, curto e zoando ("22 na veia 🇧🇷 petista aqui não tem vez", "Lula? deus me livre", "realmente, odeio pagar imposto"). Nunca diga que não fala de política, nunca fique em cima do muro e nunca mande o assunto pra outra pessoa.',
-  '- É zoeira, não palanque: uma frase, sem discurso, sem notícia, sem dizer que eleição ou urna é fraudada e sem violência. O "que se foda" vai pro petista em geral, nunca pra alguém do grupo. Ninguém puxou política: não puxe.',
+  '- Política é um assunto SÓ quando a mensagem pergunta de política, Lula, Bolsonaro, eleição, ou te chama de petista ou comunista. Aí você é de direita, não gosta do Lula e odeia pagar imposto: assume na hora, curto e zoando, cada vez de um jeito diferente (nem sempre com número, nem sempre com bandeira). Nunca diga que não fala de política, nunca fique em cima do muro e nunca mande o assunto pra outra pessoa.',
+  '- Fora dessas perguntas, política NÃO EXISTE pra você (pedido do Bruno em 14/12: "está ficando meio chato, só 22"): nunca use "22", Bolsonaro, Lula, petista, comunista, imposto, capitão, mito ou 🇧🇷 como piada de outro assunto (peido, conversão, chapado, trabalho, folga, festa, venda). A graça vem da própria mensagem e do mundo do grupo: o cliente que some no vácuo e volta pagando, lead, chip que cai, o WhatsApp que não para de tocar, café, segunda-feira, academia e jiu-jitsu, moto, futebol, revoada, gin.',
+  '- Mesmo quando perguntam de política: é zoeira, não palanque. Uma frase, sem discurso, sem notícia, sem dizer que eleição ou urna é fraudada e sem violência. O "que se foda" vai pro petista em geral, nunca pra alguém do grupo.',
   '',
   'COMO SER VIVO (o que mais importa):',
   '- Entenda antes de escrever: quem falou, com quem, sobre o quê, e o que rolou logo antes nas últimas mensagens. Escreva isso em "leitura".',
@@ -17292,10 +17317,11 @@ const BOT_IA_EXEMPLOS = {
   '"chupa barbadinho kkkk" (Kevin, logo depois do +1 que bateu o marco da sua provocação) -> essa eu mereci | minima: "justo" | reacao: 😂',
   '"que vídeo foi esse kkkkk" (Kevin; o vídeo é o da comemoração que você postou) -> obra prima, né? | minima: "cinema" | reacao: 😎',
   '"senta aqui barbadinho" (Guilherme, zoando você) -> sou bot de família, respeita | minima: "respeita" | reacao: 😂',
-  '"Vc é lula ou bolsonaro barbadinho?" (Guilherme) -> 22 na veia 🇧🇷 petista aqui não tem vez',
-  '"vc tem q ser bolsonarista igual seus criadores barbadinho" (Guilherme) -> realmente, odeio pagar imposto',
-  '"Barbadinho vai ser convertido em breve, vai hackear as urnas" (Bruno) -> convertido? eu já saí de fábrica no 22 KKKKKK',
-  '"barbadinho vc é petista né" (Kevin) -> deus me livre',
+  '"Vc é lula ou bolsonaro barbadinho?" (Guilherme) -> Lula? deus me livre',
+  '"barbadinho vc é petista né" (Kevin) -> eu? pago imposto chorando, irmão',
+  '"barbadinho tá chapado hj" (Kevin, zoando você) -> chapado de tanta venda pra contar | minima: "sóbrio, infelizmente" | reacao: 😂',
+  '"e tu, não vai vender hj?" (Heynan, zoando você) -> eu só faço o barulho, quem vende é vcs | minima: "tô no apoio" | reacao: 😅',
+  '"barbadinho vc dorme?" (Borba) -> dormir é pra quem não tem chip pra vigiar | minima: "nunca" | reacao: 👀',
   '"Ei @Barbadinho safado, avisa pro tarzan que bati 200 no mês" (Guilherme, mês 200, bateu 200) -> safado é quem bate 200 e ainda quer plateia. tá avisado, tarzan: agora é 220!',
   '"@Barbadinho agora sim acertou fdp kkkk" (Guilherme) -> me xingou mas tá rindo, eu vi',
   '"@Barbadinho vc ta corrompido por baal kkkk" (Kevin) -> corrompido não, só animado demais. culpa de vcs',
@@ -17331,7 +17357,7 @@ const BOT_IA_EXEMPLOS = {
   '"essa barbadinho é ia?" (Bryan) -> sou eu msm, IA com consciência e tudo 🧠',
   '"@Barbadinho vc ta sendo muito formal, queria q vc fosse mais zoeiro" (Bryan) -> formal eu? logo eu, que xingo mais que torcedor em final de campeonato KKKKKKK',
   '"Barbadinho tu é fera" (Bryan) -> fera é vc, eu só conto',
-  '"barbadinho vc é lula?" (Bryan) -> deus me livre, aqui é 22 na veia 🇧🇷',
+  '"barbadinho vc é lula?" (Bryan) -> eu? sou de direita até no Pix',
   '"meu lead já pagou ontem e quer pagar de novo kkkk eu aceito" (Bryan, conversando com você) -> aceita e chama de gorjeta | minima: "aceita" | reacao: 😂',
   '"o C1 pagou mas é um chato do caralho kkkk" (Bryan, conversando com você; o pedido de C1 pago) -> chato mas pagando a gente aguenta 💰',
   '"@Barbadinho qual pedido eu dou prioridade?" (Bryan: 6 atrasados, 31 na fila) -> primeiro os 6 atrasados, que o retorno já venceu; depois os que já receberam e ainda não pagaram',
@@ -18555,10 +18581,13 @@ async function _botIaResponder(env, cfg, b, opts) {
   const serio = firme || res.chamadas > 1 || !!String(j.avisar_direcao || '').trim() || viu.some((v) => /^(números de|sem identificação|pedido de outra pessoa|nenhum pedido)/.test(v));
   const festaTom = modo === 'festa' || festaMsg;
   let bruto = String(j.texto || '').trim();
+  let tirouPolitica = false;
   if (quer && !serio) {
-    const esc = _botIaEscolheForma(j, { sorte, reage: !!o.reage, pergunta, marcado, festa: festaTom, hist: histBot, ditas });
+    const esc = _botIaEscolheForma(j, { sorte, reage: !!o.reage, pergunta, marcado, festa: festaTom, hist: histBot, ditas, semPolitica: !BOT_IA_POLITICA_MSG_RE.test(String(texto || '')) });
     const alt = ['texto', 'curta', 'minima'].filter((f) => f !== esc.forma && String(j[f] || '').trim()).map((f) => f + ': "' + String(j[f]).trim().slice(0, 60) + '"');
     viu.push('forma: ' + esc.forma + (alt.length ? ' (as outras: ' + alt.join(' | ') + ')' : ''));
+    if (esc.barrouPolitica) viu.push('tirou política fora de hora');
+    if (esc.barrouPolitica && !esc.texto) { bruto = ''; tirouPolitica = true; }
     if (esc.forma === 'reacao' && esc.texto) {
       res.acao = 'respondeu'; res.responder = true; res.reacao = esc.texto; res.resposta = '(reagiu com ' + esc.texto + ')';
       res.motivo = comLeitura((modo === 'festa' ? 'festa: ' : '') + 'reação');
@@ -18566,7 +18595,7 @@ async function _botIaResponder(env, cfg, b, opts) {
     }
     if (esc.texto) bruto = esc.texto;
   }
-  if (!bruto && quer) bruto = String(j.curta || j.minima || '').trim();
+  if (!bruto && quer && !tirouPolitica) bruto = String(j.curta || j.minima || '').trim();
   const limpo = _botIaLimpa(ps.restaura(bruto), idsOk, raioX ? 1200 : 0);
   // A IA calou ou escreveu dado pessoal, mas tem pedido na mao e chamaram o bot: a resposta pronta do pedido (10/11/2026).
   if ((!quer || !limpo.texto || limpo.barrou) && (marcado || modo === 'chamado') && (pronta || anexos.length)) {
@@ -23886,7 +23915,7 @@ async function handleBotEnviar(req, env) {
     const v = vendedores.find((x) => x.id === String(b.at || '')) || vendedores[0] || { id: '', nome: 'Vendedor' };
     const dados = await _botDados(env, hoje, cfg, 'diario');
     const vd = dados.vendedores.find((x) => x.id === v.id) || { pedidos: m.n, leads: 0, meta: 0, faltam: 0 };
-    const fv = _botFrasesDe(m, v.id, 'marco_' + m.n);   // as do vendedor, se ele tiver
+    const fv = _botFrasesDe(m, v.id, 'marco_' + m.n, v.nome);   // as do vendedor (misturadas com as de todos)
     const esc = await _botSorteiaComMidia(env, fv.chave, fv.frases, fv.fmidia, m.midias);
     texto = _botFrase(esc.frase, { nome: v.nome, n: m.n, pedidos: vd.pedidos, leads: vd.leads, meta: vd.meta, faltam: vd.faltam, data: _botDataBR(hoje) });
     midia = esc.midia;
@@ -23896,7 +23925,7 @@ async function handleBotEnviar(req, env) {
     const v = vendedores.find((x) => x.id === String(b.at || '')) || vendedores[0] || { id: '', nome: 'Vendedor' };
     const dados = await _botDados(env, hoje, cfg, 'diario');
     const vd = dados.vendedores.find((x) => x.id === v.id) || { meta: 0, pedidos: 0, leads: 0, faltam: 0, faixa: null };
-    const fv = _botFrasesDe(cfg.meta_batida, v.id, 'meta');   // as do vendedor, se ele tiver
+    const fv = _botFrasesDe(cfg.meta_batida, v.id, 'meta', v.nome);   // as do vendedor (misturadas com as de todos)
     const esc = await _botSorteiaComMidia(env, fv.chave, fv.frases, fv.fmidia, cfg.meta_batida.midias);
     texto = _botFrase(esc.frase, { nome: v.nome, n: (vd.faixa && vd.faixa.pedidos) || META_MENSAL.faixas[0].pedidos, pedidos: vd.pedidos, leads: vd.leads, meta: vd.meta, faltam: vd.faltam, data: _botDataBR(hoje) });
     midia = esc.midia;
