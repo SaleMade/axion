@@ -37,7 +37,8 @@ const db = new DatabaseSync(':memory:')
 db.exec(`CREATE TABLE five_orders (order_id TEXT PRIMARY KEY, shipping_status TEXT, shipping_code TEXT, charge_status TEXT, last_status TEXT, created_at INTEGER);
          CREATE TABLE push_avisos (chave TEXT PRIMARY KEY, ts INTEGER);
          CREATE TABLE app_config (k TEXT PRIMARY KEY, v TEXT);
-         CREATE TABLE dashboard_state (id INTEGER PRIMARY KEY, data TEXT, version INTEGER);`)
+         CREATE TABLE dashboard_state (id INTEGER PRIMARY KEY, data TEXT, version INTEGER);
+         CREATE TABLE leads_arquivo (id TEXT PRIMARY KEY, json TEXT NOT NULL, col TEXT, ts INTEGER);`)
 const DB = {
   prepare(sql) {
     let args = []
@@ -242,6 +243,14 @@ const b1 = para('cob_bryan')
 conta('so o dono recebe, com o nome do cliente', b1.length === 1 && /^Juliana Teste: a PayLog não aceitou o endereço/.test(b1[0].body) && para('cob_vini').length === 0, JSON.stringify(avisos))
 conta('e o aviso abre a ficha do pedido no Kanban', b1[0].url === '/apps/projects/kanban?pedido=L7', b1[0].url)
 conta('a direcao e o gerente recebem o mesmo pedido', ['dir_bruno', 'dir_heynan', 'ger_gui'].every((id) => para(id).length === 1 && para(id)[0].title === 'PayLog pede o endereço certo'))
+
+console.log('\npedido que ja foi pro arquivo:')
+db.prepare('INSERT INTO leads_arquivo (id, json, col, ts) VALUES (?, ?, ?, ?)').run('L9', JSON.stringify({ id: 'L9', five_id: 'PL-ORDARQ', cob: 'cob_vini', col: 'A Enviar' }), 'A Enviar', agora)
+poe('PL-ORDARQ', { criado: agora - 5 * 86400, ls: 'Pedido Aprovado' })
+pl.ORDARQ = { status: 'aguardando_endereco', criado: agora - 5 * 86400, nome: 'Arquivada Teste' }
+avisos.length = 0
+r = await _plVigiaNaoLiberados(env)
+conta('parado ha dias e ja no arquivo: o dono da cobranca recebe mesmo assim', para('cob_vini').length === 1 && para('cob_vini')[0].url === '/apps/projects/kanban?pedido=L9' && para('cob_bryan').length === 0, JSON.stringify(avisos))
 
 console.log('\nnao liberado (Cadastrado) nao vai pro cobrador:')
 leadsDash.push({ id: 'L8', five_id: 'PL-ORDCADVINI', cob: 'cob_vini' })

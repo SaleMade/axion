@@ -2645,17 +2645,25 @@ async function _plAvisaNaoLiberados(env, itens, nomes, agoraS) {
 }
 // O PEDIDO DA DASH DE CADA CODIGO DA PAYLOG (five_id 'PL-<code>'): id, dono da cobranca e afiliado.
 // Le direto da linha do estado (json_each), sem baixar o estado inteiro: a vigia roda de meia em meia
-// hora. Pedido que ja foi pro arquivo (leads_arquivo) nao aparece: o aviso do endereco sai na primeira
-// vigia depois de parar, muito antes de o pedido envelhecer pro arquivo.
+// hora. O que nao estiver la procura no ARQUIVO (leads_arquivo): pedido em andamento parado ha 3 dias
+// vai pra la, e a PayLog pode pedir o endereco de um pedido que esperou dias em A Enviar (conferido no
+// ar em 15/12: os dois da Correcao estavam no arquivo). A ficha abre igual: o /api/state junta o arquivo.
 async function _plLeadsDosPedidos(env, fids) {
   const out = new Map();
   if (!fids || !fids.length) return out;
-  const r = await env.DB.prepare("SELECT CAST(json_extract(j.value, '$.id') AS TEXT) AS id, CAST(json_extract(j.value, '$.five_id') AS TEXT) AS fid,"
+  const guarda = (r) => { for (const x of ((r && r.results) || [])) if (x && x.fid && !out.has(String(x.fid))) out.set(String(x.fid), { id: String(x.id || ''), cob: x.cob || '', afl: x.afl || '' }); };
+  guarda(await env.DB.prepare("SELECT CAST(json_extract(j.value, '$.id') AS TEXT) AS id, CAST(json_extract(j.value, '$.five_id') AS TEXT) AS fid,"
     + " CAST(json_extract(j.value, '$.cob') AS TEXT) AS cob, CAST(json_extract(j.value, '$.afl') AS TEXT) AS afl"
     + " FROM dashboard_state s, json_each(json_extract(s.data, '$.leads')) j"
     + " WHERE s.id = 1 AND json_extract(j.value, '$.five_id') IN (SELECT value FROM json_each(?))")
-    .bind(JSON.stringify(fids)).all().catch(() => null);
-  for (const x of ((r && r.results) || [])) if (x && x.fid && !out.has(String(x.fid))) out.set(String(x.fid), { id: String(x.id || ''), cob: x.cob || '', afl: x.afl || '' });
+    .bind(JSON.stringify(fids)).all().catch(() => null));
+  const faltam = fids.filter((f) => !out.has(String(f)));
+  if (faltam.length) {
+    guarda(await env.DB.prepare("SELECT CAST(id AS TEXT) AS id, CAST(json_extract(json, '$.five_id') AS TEXT) AS fid,"
+      + " CAST(json_extract(json, '$.cob') AS TEXT) AS cob, CAST(json_extract(json, '$.afl') AS TEXT) AS afl"
+      + " FROM leads_arquivo WHERE json_extract(json, '$.five_id') IN (SELECT value FROM json_each(?))")
+      .bind(JSON.stringify(faltam)).all().catch(() => null));
+  }
   return out;
 }
 
