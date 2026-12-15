@@ -1776,6 +1776,44 @@ app.whenReady().then(async () => {
   await js2('limites.clear(); desenhaLista()')
   await espera(150)
 
+  // A REGRA DOS 50 DO VENDEDOR (15/12/2026, pedido do Bruno depois de um numero em "sem limite"
+  // receber 109 leads num dia). QUEM DECIDE E O SERVIDOR, pelos campos do numero (lim_sem, lim_max,
+  // lim_regra, a mesma conta da rota /api/chip/limite): a janela so deixa de oferecer o que ele vai
+  // recusar. Oferecer o 100 e o "Sem limite" pra tomar erro depois parece defeito do app.
+  const abreLim = async () => {
+    await js2('(() => { const c = document.querySelector(\'.num[data-numero="5519995983293"] .cnt.edita\'); c.click(); c.click() })()')
+    await espera(250)
+    return js2('(() => { const c = document.getElementById("modal-corpo");'
+      + ' return { aberta: document.getElementById("modal").classList.contains("on"),'
+      + '   zero: !!document.getElementById("lim-zero"),'
+      + '   travados: [...c.querySelectorAll(".lim-atalhos button")].filter(b => b.disabled).map(b => b.textContent),'
+      + '   regra: (c.querySelector(".lim-regra") || {}).textContent || "",'
+      + '   valor: (c.querySelector("#lim-valor") || {}).value || "" } })()')
+  }
+  await js2('window.__poeLimRegra({ lim_sem: false, lim_max: 70, lim_regra: "Acima de 50 só no dia em que dois números seus chegarem a 50 leads. Hoje: 1 de 2." })')
+  await js2('recarregaEstado()')
+  await espera(200)
+  const vend = await abreLim()
+  conta('vendedor: a janela NAO oferece "Sem limite"', vend.aberta && !vend.zero, JSON.stringify(vend))
+  conta('o 100 vem travado (acima do que o servidor aceita hoje) e o 70, que e o teto de agora, nao',
+    vend.travados.join(',') === '100', JSON.stringify(vend.travados))
+  conta('e a regra aparece com quantos numeros ja chegaram a 50', /dois números/.test(vend.regra) && /1 de 2/.test(vend.regra), vend.regra)
+  const vMais = await js2('(() => { document.getElementById("lim-mais").click(); return document.getElementById("lim-valor").value })()')
+  conta('o mais nao passa do maximo dele (70), so baixa', vMais === '70', vMais)
+  const v100 = await js2('(() => { document.querySelector(\'.lim-atalhos button[data-at="100"]\').click(); return document.getElementById("lim-valor").value })()')
+  conta('e clicar no 100 travado nao faz nada', v100 === '70', v100)
+  await js2('document.getElementById("modal").classList.remove("on")')
+  await js2('window.__poeLimRegra({ lim_sem: false, lim_max: 100, lim_regra: "Hoje dois números seus chegaram a 50 leads: dá pra passar de 50 até a meia-noite." })')
+  await js2('recarregaEstado()')
+  await espera(200)
+  const lib = await abreLim()
+  conta('com os dois numeros cheios: nada travado, ate 100', lib.aberta && lib.travados.length === 0, JSON.stringify(lib))
+  conta('a regra diz que vale ate a meia-noite, e o "Sem limite" continua fora', /meia-noite/.test(lib.regra) && !lib.zero, JSON.stringify(lib))
+  await js2('document.getElementById("modal").classList.remove("on")')
+  await js2('window.__poeLimRegra(null)')
+  await js2('recarregaEstado()')
+  await espera(200)
+
   // UM CLIQUE SO ABRE O NUMERO, NAO O LIMITE (30/10/2026, pedido do Bruno: "as vezes eu clico no
   // numero pra entrar e acabo clicando errado nesse botaozinho; aparece a tela de limite e eu nao
   // queria ter aberto ela"). A pilula tem 10px de altura e fica no caminho de quem so quer entrar

@@ -10433,7 +10433,7 @@ async function handleChipSave(req, env) {
     if ('dia_uso' in patch) chip.dia_uso = (patch.dia_uso === null || patch.dia_uso === '') ? null : Number(patch.dia_uso);
     if ('api' in patch) chip.api = !!patch.api;
     // LIMITE DE LEAD POR DIA (13/09/2026, ver _numNoLimite): 0/vazio tira o limite.
-    if ('lim_dia' in patch) { const n = Math.floor(Number(patch.lim_dia) || 0); if (n > 0) chip.lim_dia = Math.min(n, 5000); else delete chip.lim_dia; }
+    if ('lim_dia' in patch) { const n = Math.floor(Number(patch.lim_dia) || 0); if (n > 0) chip.lim_dia = Math.min(n, 5000); else delete chip.lim_dia; delete chip.lim_vend; }   // o da direcao fica (ver LIM_VEND_TETO)
     // MODO LIMITE (fila): chip.dist='limite' e a posicao na fila do vendedor (chip.lim_ordem, 1 = primeiro).
     // 'roleta' fica GRAVADO (11/12/2026): e a escolha dele na tela, e e ela que impede o numero de
     // voltar pro Limite sozinho quando sai e volta pro Em uso (ver "ENTROU EM EM USO" abaixo). Quem le
@@ -22378,6 +22378,12 @@ async function handleSwWeb(req, env, path) {
       const _x = await _pLh;
       if (_x) { lh = _x.lh || {}; leadPorAt = _x.porAt || {}; }
     } catch (_) { lh = {}; }
+    // A REGRA DOS 50 DO VENDEDOR (15/12/2026, ver LIM_VEND_TETO): o app desenha a janelinha do limite
+    // com o que o servidor vai aceitar, em vez de oferecer "Sem limite" e o 100 pra recusar depois.
+    // Mesma conta da rota (o placar acima ja aqueceu o cache: nao custa consulta).
+    const _limTudo = _podeMexerPressel(u) && !_roletaResumida(u);
+    let _limCheios = 0;
+    if (!_limTudo) { try { _limCheios = await _limVendCheios(env, u.id); } catch (_) { _limCheios = 0; } }
     // A FILA DO MODO LIMITE, pro app mostrar o MESMO que a Chegada de leads mostra.
     //
     // O Bruno pediu a lista do app "parecida com a area de Pressels": posicao na fila, limite e
@@ -22592,6 +22598,10 @@ async function handleSwWeb(req, env, path) {
         // Desligado so ate a meia-noite: o dia em que o cron religa. Vazio = desligado de vez (ou ligado).
         volta: voltaDe[String(c.at || '') + ':' + _swwebK8(c.num)] || '',
         lim_dia: Number(c.lim_dia) || 0,
+        // O que ESTA pessoa pode gravar neste numero (a rota confere de novo). App ate a 1.26.34 ignora.
+        lim_max: Math.min(LIM_DIA_TETO, (_limTudo || _limCheios >= 2 || !(Number(c.lim_dia) > 0)) ? LIM_DIA_TETO : Math.max(LIM_VEND_TETO, Number(c.lim_dia) || 0)),
+        lim_sem: _limTudo,
+        lim_regra: _limTudo ? '' : (_limCheios >= 2 ? 'Hoje dois números seus chegaram a 50 leads: dá pra passar de 50 até a meia-noite.' : LIM_VEND_REGRA + ' Hoje: ' + _limCheios + ' de 2.'),
         leads_hoje: Number(lh[k8]) || 0,
         // 'limite' = este numero esta numa fila; '' = roleta normal, sem teto.
         // Quem aquece esta SEMPRE em fila, mesmo com o campo do chip vazio - e o worker que forca
@@ -34031,11 +34041,11 @@ function _resolvePresselSellers(p, chips, liveSet, emUsoIds, foraIds, aquecIds, 
 // número do mesmo vendedor. Medido em 22/07: claimed dava 90/53/33/11/1 enquanto o lead real era
 // 97/45/25/13/1. wa_lead bate exatamente com o que a dash mostra (143 x 38, total 181).
 // Cache de 30s por isolate: o placar anda ~1 lead a cada 3min, então não precisa ler a cada clique.
-let _leadDiaCache=null, _leadDiaT=0, _leadDiaKey=0, _leadNovoCache=null, _leadAtCache=null, _leadSemInstCache=null;
+let _leadDiaCache=null, _leadDiaT=0, _leadDiaKey=0, _leadNovoCache=null, _leadAtCache=null, _leadSemInstCache=null, _leadAtNkCache=null;
 async function _leadsHojePorNumero(env, dayStart){
   const agora=Date.now();
   if(_leadDiaCache && _leadDiaKey===dayStart && (agora-_leadDiaT)<30000) return _leadDiaCache;
-  const out={}, novos={}, porAt={}, semInst={};
+  const out={}, novos={}, porAt={}, semInst={}, porAtNk={};
   try{
     // O `inst` entrou no GROUP BY (21/10/2026) pra sair daqui tambem o LEAD POR VENDEDOR. Ele e o
     // dono NA HORA em que o lead chegou (ax_<at>_<8digitos>), e e a unica fonte que nao muda quando
@@ -34051,9 +34061,11 @@ async function _leadsHojePorNumero(env, dayStart){
       if(!inst){ semInst[k]=(semInst[k]||0)+n; return; }
       const at=_atFromInst(inst);
       if(at) porAt[at]=(porAt[at]||0)+n;
+      // lead NOVO por dono da hora e numero: o que a regra dos 50 do vendedor conta (_limVendCheios)
+      if(at){ const kk=at+'|'+k; porAtNk[kk]=(porAtNk[kk]||0)+(Number(x.nv)||0); }
     });
   }catch(_){ return _leadDiaCache || {}; }   // erro de leitura não pode zerar o placar
-  _leadDiaCache=out; _leadNovoCache=novos; _leadAtCache=porAt; _leadSemInstCache=semInst; _leadDiaT=agora; _leadDiaKey=dayStart;
+  _leadDiaCache=out; _leadNovoCache=novos; _leadAtCache=porAt; _leadSemInstCache=semInst; _leadAtNkCache=porAtNk; _leadDiaT=agora; _leadDiaKey=dayStart;
   return out;
 }
 // LEAD NOVO DE HOJE POR NUMERO - o que o LIMITE do modo fila conta (13/09/2026, pedido do Bruno: "so
@@ -35964,6 +35976,64 @@ async function handlePresselNum(req, env) {
 // servidor. O /api/chip/save (do diretor, pela Contingencia) segue com o limite velho de 5000 - la
 // e a tela de cadastro, onde ele manda em tudo.
 const LIM_DIA_TETO = 100;
+// O TETO DO VENDEDOR (15/12/2026, pedido do Bruno). O Kevin pos o numero dele em "sem limite" e
+// recebeu 109 leads num numero e 2 no outro no mesmo dia: "isso pode matar o chip de tanto chegar
+// leads, quero que eles nao consigam colocar nessa opcao, e so consigam colocar para mais de 50 leads
+// caso dois dos numeros tenha batido mais de 50 leads juntos. Isso tambem conta dos chips que
+// acabaram caindo mas estavam com ele". Ele escolheu: vale O MESMO DIA, e no dia seguinte trava.
+//
+// QUEM NAO E DA DIRECAO (o mesmo `_daDirecao` do handleChipLimite: direcao, gerente e o afiliado no
+// mundo dele mexem em tudo):
+//   - "sem limite" (0) nunca;
+//   - ate 50, sempre;
+//   - acima de 50 so no dia em que DOIS numeros dele ja chegaram a 50 leads novos. "Chegaram a 50"
+//     e nao "passaram de 50": com o teto em 50 o numero para em 50, e exigir 51 deixaria a regra
+//     quase impossivel de cumprir (so passa do teto na rajada, ver o comentario do LIMITE DE LEAD).
+//   - baixar nunca e recusado: tirar de 100 pra 70 so diminui o risco.
+// A CONTA E PELO DONO DA HORA (`inst` do lead, ax_<at>_<8dig>), a mesma do placar da equipe: e
+// assim que o numero que caiu e saiu do nome dele continua contando, que e o que ele pediu.
+// O VALOR ACIMA DE 50 POSTO PELO VENDEDOR VALE SO NAQUELE DIA: a marca `lim_vend` (o dia) faz o
+// _limVendVolta devolver o numero pra 50 depois da meia-noite. O que a direcao poe nao leva marca e
+// fica.
+const LIM_VEND_TETO = 50;
+async function _limVendCheios(env, at) {
+  const dia = Math.floor(new Date(_brDay() + 'T00:00:00-03:00').getTime() / 1000);
+  await _leadsHojePorNumero(env, dia);
+  const m = _leadAtNkCache || {};
+  let n = 0;
+  const pre = String(at || '') + '|';
+  for (const k of Object.keys(m)) if (k.startsWith(pre) && (Number(m[k]) || 0) >= LIM_VEND_TETO) n++;
+  return n;
+}
+const LIM_VEND_REGRA = 'Acima de 50 só no dia em que dois números seus chegarem a 50 leads.';
+// Meia-noite: o que o vendedor subiu acima de 50 ontem volta pra 50. Roda no passo 'agenda' do cron;
+// a marca do dia no app_config faz ele ler os chips UMA vez por dia, nao a cada batida.
+async function _limVendVolta(env) {
+  const hoje = _brDay();
+  if (String(await _readConfig(env, 'lim_vend_volta') || '') === hoje) return;
+  for (let tent = 0; tent < 6; tent++) {
+    const lido = await _chipsLe(env);
+    if (!lido || !Array.isArray(lido.data.chips)) return;
+    const chips = lido.data.chips;
+    const feitos = [];
+    let mexeu = false;
+    for (const c of chips) {
+      if (!c || !c.lim_vend || String(c.lim_vend) >= hoje) continue;
+      if ((Number(c.lim_dia) || 0) > LIM_VEND_TETO) { feitos.push(String(c.num || '') + ':' + c.lim_dia); c.lim_dia = LIM_VEND_TETO; }
+      delete c.lim_vend;
+      mexeu = true;
+    }
+    if (!mexeu) { await _writeConfig(env, 'lim_vend_volta', hoje); return; }
+    const v = await _chipsGrava(env, lido, chips, 'lim-vend-volta');
+    if (v) {
+      try { _dashCache = null; } catch (_) {}
+      if (feitos.length) console.log('LIM_VEND_VOLTA pra ' + LIM_VEND_TETO + ': ' + feitos.join(' '));
+      await _writeConfig(env, 'lim_vend_volta', hoje);
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 15 * (tent + 1)));
+  }
+}
 // POST /api/chip/limite { num, lim } -> grava chip.lim_dia. lim 0 = sem limite.
 //
 // POR QUE ROTA NOVA E NAO /api/chip/save (pedido do Bruno em 28/10: "gostaria tambem que os meus
@@ -35985,6 +36055,7 @@ async function handleChipLimite(req, env) {
   const _daDirecao = _podeMexerPressel(u) && !_roletaResumida(u);
   const _meuAfl = isAfiliado(u) ? aflDe(u) : null;
   if (isAfiliado(u) && !_meuAfl) return err('Cadastro de afiliado incompleto', 403);
+  let cheios = null;   // quantos numeros do vendedor chegaram a 50 hoje: lido uma vez so, fora das tentativas
   for (let tent = 0; tent < 6; tent++) {
     const _lido = await _chipsLe(env);   // so chips e tags (ver _chipsLe)
     if (!_lido) return err('Estado não encontrado', 404);
@@ -36008,7 +36079,19 @@ async function handleChipLimite(req, env) {
     if (_chipAquecendo(chip, _aquecIdsDe(data))) {
       return err('Esse número está em aquecimento: quem manda no teto dele é a rampa, não este campo', 400);
     }
+    // A REGRA DOS 50 DO VENDEDOR (15/12/2026, ver LIM_VEND_TETO).
+    if (!_daDirecao) {
+      const atual = Number(chip.lim_dia) || 0;
+      if (!lim) return err('Sem limite só a direção coloca. Você pode pôr até 50. ' + LIM_VEND_REGRA, 403);
+      const baixando = !atual || lim <= atual;
+      if (lim > LIM_VEND_TETO && !baixando) {
+        if (cheios == null) cheios = await _limVendCheios(env, u.id);
+        if (cheios < 2) return err(LIM_VEND_REGRA + ' Hoje: ' + cheios + ' de 2.', 403);
+      }
+    }
     if (lim > 0) chip.lim_dia = lim; else delete chip.lim_dia;
+    // Acima de 50 pelo vendedor vale so hoje (o _limVendVolta devolve pra 50); o da direcao fica.
+    if (!_daDirecao && lim > LIM_VEND_TETO) chip.lim_vend = _brDay(); else delete chip.lim_vend;
     const newVer = await _chipsGrava(env, _lido, chips, 'chip-limite:' + String(u.id));
     if (newVer) {
       try { _dashCache = null; } catch (_) {}
@@ -43130,6 +43213,7 @@ export default {
       } else if (passo === 'agenda') {
         // numero desligado "ate amanha" volta pro lugar dele na roleta (ver _presselVoltaTick)
         try { await _presselVoltaTick(env); } catch (e) { console.error('[cron] volta da roleta falhou: ' + String((e && e.message) || e)); }
+        try { await _limVendVolta(env); } catch (e) { console.error('[cron] teto do vendedor falhou: ' + String((e && e.message) || e)); }   // acima de 50 do vendedor volta pra 50 (15/12/2026)
         try { await _aquecDiaComLead(env); } catch (e) { console.error('[cron] dia do aquecimento falhou: ' + String((e && e.message) || e)); }   // so anda em dia com lead (19/10/2026)
         await _agendaTick(env);   // avisa quem marcou retorno pra agora
         try { await _ldOnlineAviso(env); } catch (e) { console.error('[cron] aviso dos 14 dias falhou: ' + String((e && e.message) || e)); }   // celular do LDPlayer parado (17/10/2026)

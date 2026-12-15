@@ -335,6 +335,10 @@
     transition: background .12s, color .12s, border-color .12s; }
   .lim-atalhos button:hover { background: rgba(255, 255, 255, .07); color: var(--texto); }
   .lim-atalhos button.sel { border-color: var(--verde); color: var(--verde); background: var(--verde-fraco); }
+  /* Acima do que o servidor aceita pra esta pessoa (a regra dos 50 do vendedor, 15/12/2026). */
+  .lim-atalhos button:disabled { opacity: .35; cursor: not-allowed; }
+  .lim-atalhos button:disabled:hover { background: none; color: var(--apagado); }
+  .lim-regra { margin: 9px 16px 0; font-size: 11px; line-height: 1.45; color: var(--apagado); }
   /* O ERRO FICA NA JANELA, nao num aviso que some: o servidor recusa por motivo (numero em
      aquecimento, numero que nao e seu) e a pessoa precisa LER o motivo pra saber o que fazer. */
   .lim-erro { margin: 10px 16px 0; padding: 7px 9px; border-radius: 8px; font-size: 11px;

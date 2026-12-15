@@ -1155,7 +1155,15 @@ function janelaLimite(nk) {
   const n = (estado.numeros || []).find((x) => numKey(x.numero) === String(nk))
   if (!n || !podeMexerLimite(n)) return
   const leads = Number(n.leads_hoje) || 0
-  let valor = tetoDe(n) || 50
+  // A REGRA DOS 50 DO VENDEDOR (15/12/2026, pedido do Bruno depois de um numero em "sem limite"
+  // receber 109 leads num dia): quem nao e da direcao nao poe "sem limite" e so passa de 50 no dia em
+  // que dois numeros dele chegaram a 50 leads. QUEM DECIDE E O SERVIDOR (lim_sem, lim_max e lim_regra
+  // em cada numero, a mesma conta da rota): a janela so deixa de oferecer o que vai ser recusado.
+  // Servidor antigo, sem os campos: tudo como antes.
+  const podeSem = n.lim_sem !== false
+  const limMax = Number(n.lim_max) > 0 ? Math.min(LIM_TETO, Number(n.lim_max)) : LIM_TETO
+  const regra = String(n.lim_regra || '')
+  let valor = Math.min(limMax, tetoDe(n) || 50)
   const ICO = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
     + 'stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/>'
     + '<path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>'
@@ -1173,20 +1181,22 @@ function janelaLimite(nk) {
       + '<input id="lim-valor" inputmode="numeric" value="' + valor + '">'
       + '<button id="lim-mais" title="Mais 5">+</button></div>'
       + '<div class="lim-atalhos">'
-      + LIM_ATALHOS.map((x) => '<button data-at="' + x + '"' + (valor === x ? ' class="sel"' : '') + '>' + x + '</button>').join('')
+      + LIM_ATALHOS.map((x) => '<button data-at="' + x + '"' + (valor === x ? ' class="sel"' : '')
+        + (x > limMax ? ' disabled title="' + esc(regra) + '"' : '') + '>' + x + '</button>').join('')
       + '</div>'
+      + (regra ? '<div class="lim-regra">' + esc(regra) + '</div>' : '')
       + '<div class="lim-erro" id="lim-erro" hidden></div>'
-      + '<div class="lim-pe"><button id="lim-zero" class="fraco">Sem limite</button>'
+      + '<div class="lim-pe">' + (podeSem ? '<button id="lim-zero" class="fraco">Sem limite</button>' : '')
       + '<button id="lim-ok" class="forte">Salvar</button></div>'
     const campo = $('lim-valor')
-    const le = () => Math.max(0, Math.min(LIM_TETO, Math.floor(Number(String(campo.value).replace(/\D/g, '')) || 0)))
-    const poe = (v) => { valor = Math.max(0, Math.min(LIM_TETO, Math.floor(Number(v) || 0))); desenha() }
+    const le = () => Math.max(0, Math.min(limMax, Math.floor(Number(String(campo.value).replace(/\D/g, '')) || 0)))
+    const poe = (v) => { valor = Math.max(0, Math.min(limMax, Math.floor(Number(v) || 0))); desenha() }
     $('lim-menos').onclick = () => poe(Math.max(5, le() - 5))
     $('lim-mais').onclick = () => poe(le() + 5)
     campo.oninput = () => { valor = le() }
     campo.onkeydown = (e) => { if (e.key === 'Enter') { valor = le(); salvar(valor) } }
     for (const b of modalCorpo.querySelectorAll('.lim-atalhos button')) b.onclick = () => poe(b.dataset.at)
-    $('lim-zero').onclick = () => salvar(0)
+    if ($('lim-zero')) $('lim-zero').onclick = () => salvar(0)
     $('lim-ok').onclick = () => { valor = le(); salvar(valor) }
     campo.focus()
     campo.select()

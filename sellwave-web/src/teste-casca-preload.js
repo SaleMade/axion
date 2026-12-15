@@ -12,6 +12,9 @@ let maxAbertos = 6
 // QUEM ESTA LOGADO E DA DIRECAO? (31/10/2026) O teto de numeros abertos virou ajuste da OPERACAO: a
 // direcao muda, o vendedor so ve. O teste troca pra vendedor com __poeDirecao(false) e volta.
 let direcao = true
+// A REGRA DOS 50 DO VENDEDOR (15/12/2026): os campos que o servidor manda no numero (lim_sem, lim_max,
+// lim_regra). null = servidor antigo, sem os campos. O teste poe com __poeLimRegra e tira no fim.
+let limRegra = null
 // AS FOTOS DA EQUIPE (23/10/2026): comecam VAZIAS, como no app de verdade (o main baixa depois da
 // lista chegar e avisa por 'sw:fotos'). O teste chama __fotosChegaram e confere que a barra redesenha.
 const URL_FOTO_GUI = 'https://axion-api.axion-dash.workers.dev/api/users/foto/a1/h1'
@@ -107,7 +110,7 @@ const ESTADO = () => (cobranca ? {
     { numero: '5515974008709', at: '', dono: '', idx: 12, roleta: false, apto: false, dist: 'limite', fila: { pos: 1, st: 'vez' }, leads_hoje: 13, lim_dia: 70, cor: '', st: 'ativo', status: 'Disponível', conn: { st: 'pronto', ts: 0 } },
     { numero: '5515992503977', at: '', dono: '', idx: 32, roleta: false, apto: false, dist: '', leads_hoje: 0, lim_dia: 0, cor: '', st: 'ativo', status: 'Disponível', conn: null },
     { numero: '5511966632248', at: 'a1', dono: 'Guilherme', foto: URL_FOTO_GUI, sigla: 'GS', corDono: '#24c278', roleta: true, dist: 'limite', fila: { pos: 1, st: 'bateu' }, leads_hoje: 70, lim_dia: 70, cor: '', em_uso: true, st: 'ativo' },
-    { numero: '5519995983293', at: 'a1', dono: 'Guilherme', roleta: true, dist: 'limite', fila: { pos: 2, st: 'vez' }, leads_hoje: 32, lim_dia: 70, cor: '', em_uso: true, st: 'ativo' },
+    { numero: '5519995983293', at: 'a1', dono: 'Guilherme', roleta: true, dist: 'limite', fila: { pos: 2, st: 'vez' }, leads_hoje: 32, lim_dia: 70, cor: '', em_uso: true, st: 'ativo', ...(limRegra || {}) },
     // LIGADO E SEM APP ABERTO (19/10/2026): o interruptor esta ligado (`ligado`), mas ninguem tem o numero aberto,
     // entao `roleta` (recebe agora) e falso. A chave tem que aparecer LIGADA.
     { numero: '5515974060653', at: 'a2', dono: 'Heynan Dantas', foto: '', sigla: 'HD', corDono: '#7c3aed', roleta: false, ligado: true, vivo: false, dist: 'roleta', leads_hoje: 0, lim_dia: 70, cor: '', em_uso: true, st: 'ativo' },
@@ -216,6 +219,7 @@ contextBridge.exposeInMainWorld('__fotosChegaram', () => {
   for (const fn of ouvintes['sw:fotos'] || []) fn({})
 })
 contextBridge.exposeInMainWorld('__poeDirecao', (v) => { direcao = !!v })
+contextBridge.exposeInMainWorld('__poeLimRegra', (o) => { limRegra = o ? JSON.parse(JSON.stringify(o)) : null })
 contextBridge.exposeInMainWorld('__poePausado', (v) => { pausadoNoStub = !!v })
 contextBridge.exposeInMainWorld('__poeFora', (v) => { foraNoStub = !!v })
 contextBridge.exposeInMainWorld('__poeCobranca', (v) => { cobranca = !!v })
