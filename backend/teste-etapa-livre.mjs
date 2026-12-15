@@ -40,10 +40,11 @@ const exp = Math.floor(Date.now() / 1000) + 86400
 const user = (id, nome, role, afl) => sq.prepare('INSERT INTO users (id,login,pwd_hash,name,abbr,role,afiliado_id) VALUES (?,?,?,?,?,?,?)').run(id, id, 'x', nome, nome.slice(0, 2).toUpperCase(), role, afl || null)
 user('dir', 'Socio Um', 'diretor'); user('soc', 'Socio Dois', 'socio'); user('vend', 'Vendedor', 'atendente'); user('cob', 'Cobra Dor Silva', 'cobrador')
 user('dono_afl', 'Dono Afiliado', 'afiliado', 'afl_1'); user('cob_afl', 'Cobrador Dele', 'cobrador', 'afl_1')
-const TK = { dir: 'd'.repeat(64), vend: 'a'.repeat(64), cob: 'b'.repeat(64), cob_afl: 'c'.repeat(64) }
+user('ger', 'Gerente Gui', 'gerente')   // 15/12/2026: o gerente tambem fica sabendo
+const TK = { dir: 'd'.repeat(64), vend: 'a'.repeat(64), cob: 'b'.repeat(64), cob_afl: 'c'.repeat(64), ger: 'e'.repeat(64) }
 for (const id of Object.keys(TK)) sq.prepare('INSERT INTO sessions (token,user_id,expires_at) VALUES (?,?,?)').run(TK[id], id, exp)
 // so um dos dois socios tem WhatsApp conhecido pelo bot (jid), o outro tem telefone
-sq.prepare('INSERT INTO app_config (key,value,updated_at) VALUES (?,?,0)').run('bot_wa', JSON.stringify({ ativo: true, pessoas: [{ id: 'dir', nome: 'Socio Um', fone: '5524900000001', jid: '111222333@lid' }, { id: 'soc', nome: 'Socio Dois', fone: '554900000002' }] }))
+sq.prepare('INSERT INTO app_config (key,value,updated_at) VALUES (?,?,0)').run('bot_wa', JSON.stringify({ ativo: true, pessoas: [{ id: 'dir', nome: 'Socio Um', fone: '5524900000001', jid: '111222333@lid' }, { id: 'soc', nome: 'Socio Dois', fone: '554900000002' }, { id: 'ger', nome: 'Gerente Gui', fone: '5519900000003' }] }))
 
 const COLS = ['A Enviar', 'Preparando', 'Enviados', 'Saiu para Entrega', 'Entregues', 'Retirar nos Correios', 'Requer Atenção', 'Pagos', 'Frustrados', 'Roubos', 'Devolvido com Reverso', 'Retornado', 'Cancelado sem Custo']
 const PERDA = new Set(['Frustrados', 'Roubos', 'Devolvido com Reverso', 'Retornado', 'Cancelado sem Custo'])
@@ -110,7 +111,7 @@ console.log('\n2. O AVISO')
   t(/Joao Teste · R\$\s497,00 · agora em Cobrança/.test(n.description) && n.link === '/apps/projects/kanban?pedido=10', 'diz o cliente, o valor, a etapa nova e abre o pedido', n)
   t(lead('10').hist.slice(-1)[0].who === 'kanban:cob' && /pagamento desfeito/.test(lead('10').hist.slice(-1)[0].note), 'o historico do pedido guarda quem tirou e que o pagamento foi desfeito', lead('10').hist)
   const z = zap()
-  t(z.length === 2 && z[0].jid === '111222333@lid' && z[1].jid === '554900000002@s.whatsapp.net' && z.every((x) => x.status === 'pend' && /Cobra Dor tirou um pedido de Pagos/.test(x.texto) && /kanban\?pedido=10/.test(x.texto)), 'sem celular recebendo, os dois socios recebem no WhatsApp, no privado', z)
+  t(z.length === 3 && z[0].jid === '111222333@lid' && z[1].jid === '554900000002@s.whatsapp.net' && z[2].jid === '5519900000003@s.whatsapp.net' && z.every((x) => x.status === 'pend' && /Cobra Dor tirou um pedido de Pagos/.test(x.texto) && /kanban\?pedido=10/.test(x.texto)), 'sem celular recebendo, os dois socios e o gerente recebem no WhatsApp, no privado', z)
   r = await salva(TK.cob, '11', { col: 'Requer Atenção', antes: { spg: 'Pendente', col: 'Roubos' } })
   t(r.j.avisada === true && avisos()[0].title === 'Cobra Dor tirou um pedido de Roubos' && /agora em Requer Atenção/.test(avisos()[0].description), 'sair de Roubos avisa')
   const n0 = avisos().length
@@ -124,6 +125,15 @@ console.log('\n2. O AVISO')
   noMeio = () => { const d = st(); d.notifs.unshift({ id: 999, type: 'pago', title: 'no meio' }); sq.prepare('UPDATE dashboard_state SET data=?, version=version+1 WHERE id=1').run(JSON.stringify(d)) }
   poe([novo('20', 'Pagos')]); r = await salva(TK.cob, '20', { col: 'Frustrados' })
   t(avisos().length === 1 && st().notifs.some((x) => x.title === 'no meio'), 'outro aviso gravado no meio: ficam os dois', st().notifs)
+}
+
+console.log('\n2b. O GERENTE TIRANDO DE PAGOS')
+{
+  poe([novo('15', 'Pagos', { nome: 'Rosa Teste' })])
+  const r = await salva(TK.ger, '15', { col: 'Entregues', antes: { spg: 'Pago', col: 'Pagos' } })
+  const z = zap()
+  t(r.j.avisada === true && avisos().length === 1 && avisos()[0].title === 'Gerente Gui tirou um pedido de Pagos', 'o gerente tirando de Pagos avisa', avisos())
+  t(z.length === 2 && z.every((x) => x.jid !== '5519900000003@s.whatsapp.net'), 'a direcao recebe; o gerente nao recebe o proprio aviso', z)
 }
 
 console.log('\n3. A FICHA DE PARCELAS')

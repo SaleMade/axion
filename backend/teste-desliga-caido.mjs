@@ -438,6 +438,17 @@ console.log('\nNUMERO PARADO NAO ACORDA NINGUEM\n');
   solta(nkK);
 }
 
+console.log('\nO GERENTE TAMBEM RECEBE (15/12/2026)\n');
+estadoInicial(); sq.exec('DELETE FROM pressel_num_log; DELETE FROM wa_api_numbers'); pushes.length = 0; config.clear();
+sq.exec("INSERT INTO users VALUES ('ger','gerente',0,NULL),('ger_afl','gerente',0,'afl_1'),('ger_saiu','gerente',1,NULL)");
+{
+  sq.prepare("INSERT INTO wa_api_numbers VALUES (?,?,?,?)").run('74076200', '+' + G1, 'gui', 'BANNED');
+  await F._desligaBanidos(env);
+  const ids = pushes.map((p) => p.id).sort().join(',');
+  conta('numero banido: a direcao e o gerente da casa recebem; gerente de afiliado e arquivado nao', ids === 'dir,ger', ids);
+}
+sq.exec("DELETE FROM users WHERE id IN ('ger','ger_afl','ger_saiu')");
+
 console.log('\nAS LIGACOES NO WORKER\n');
 conta('o POST /api/swweb/conexao chama a marca depois de gravar o estado',
   /INSERT INTO swweb_conn[\s\S]{0,900}?_swwebMarcaQueda\(env, nk, st, u, b\)/.test(fonte));

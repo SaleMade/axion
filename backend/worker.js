@@ -51,6 +51,12 @@ function cmpVer(a, b) {
 }
                                      // (era 30 dias — sessão zumbi viva por 1 mês se token vazasse)
 const ROLE_DIRETOR = ['diretor','socio','produtor'];
+// QUEM RECEBE AVISO DE OPERACAO NO CELULAR (15/12/2026): a direcao da casa e o GERENTE (ver isGerente).
+// Numero caido, bloqueado, banido, mudo, app que parou de registrar, pressel sem numero: cada um le
+// `lower(role) IN ('diretor','socio','produtor','gerente')` no proprio SELECT (o SQL fica dentro da funcao
+// porque os testes recortam a funcao sozinha). O gerente comanda pressel, roleta e contingencia, entao o
+// aviso que pede pra agir nelas e dele tambem. O aviso do LDPlayer (central de celulares) continua so da
+// direcao: a central nao e do gerente.
 // CARGO AFILIADO (23/08/2026). Gente de FORA que vende pra gente e ganha uma dash propria: o
 // afiliado ve os pedidos DELE, a equipe DELE e a comissao DELE, e mais nada da nossa operacao.
 // Nunca entra em ROLE_DIRETOR: aquela lista governa financeiro da empresa, folha e permissoes.
@@ -2596,12 +2602,61 @@ async function _plAvisaNaoLiberados(env, itens, nomes, agoraS) {
         tag: 'pl-endereco', url: '/pressels/aceitacoes', aviso: true,
       });
     }
+    // A direcao e o gerente recebem os dois (15/12/2026: o gerente comanda as Aceitacoes).
+    const operacao = [...new Set([...(apoio.diretoresDaCasa || []), ...(apoio.gerentesDaCasa || [])])];
     for (const aviso of avisos) {
-      for (const id of apoio.diretoresDaCasa) await _wpParaPessoa(env, id, aviso, aviso.tag);
+      for (const id of operacao) await _wpParaPessoa(env, id, aviso, aviso.tag);
+    }
+    // O COBRADOR DO PEDIDO RECEBE O DO ENDERECO (15/12/2026, pedido do Bruno: "queria saber se os meus
+    // cobradores tambem recebem (...) preciso que eles fiquem bem antenados"). So o do endereco: e o que
+    // ele resolve, falando com o cliente. O de Cadastrado e um clique no painel da PayLog, que ele nao tem.
+    // Vai pro DONO da cobranca (lead.cob); pedido sem dono (a divisao ainda nao passou) ou com dono que
+    // saiu vai pra todos os cobradores; dono da direcao ou do gerente nao chama cobrador (ja recebeu
+    // acima); pedido de afiliado e pedido que a dash nao achou ficam de fora.
+    if (end.length && (apoio.cobradoresDaCasa || []).length) {
+      const cobs = new Set(apoio.cobradoresDaCasa);
+      const leads = await _plLeadsDosPedidos(env, end.map((x) => 'PL-' + x.code));
+      const porCob = new Map();
+      for (const it of end) {
+        const l = leads.get('PL-' + it.code);
+        if (!l || l.afl) continue;
+        const dono = String(l.cob || '');
+        const para = cobs.has(dono) ? [dono] : (operacao.includes(dono) ? [] : [...cobs]);
+        for (const id of para) {
+          if (!porCob.has(id)) porCob.set(id, []);
+          porCob.get(id).push({ ...it, lead: String(l.id) });
+        }
+      }
+      for (const [id, lista] of porCob) {
+        const um = lista.length === 1;
+        await _wpParaPessoa(env, id, {
+          title: um ? 'PayLog pede o endereço certo' : 'PayLog pede o endereço certo de ' + lista.length + ' pedidos',
+          body: (um ? (nomes[lista[0].code] || 'Cliente') + ': a' : 'A') + ' PayLog não aceitou o endereço, quase sempre o CEP geral da cidade.'
+            + ' Fale com o cliente, pegue o CEP da rua e anote no pedido.',
+          tag: 'pl-endereco', icon: '/icons/venda-192.png?v=2',
+          url: '/apps/projects/kanban' + (um ? '?pedido=' + encodeURIComponent(lista[0].lead) : ''),
+          aviso: true,
+        }, 'pl-endereco');
+      }
     }
   } catch (e) {
     console.error('[push] aviso de pedido nao liberado falhou: ' + String((e && e.message) || e));
   }
+}
+// O PEDIDO DA DASH DE CADA CODIGO DA PAYLOG (five_id 'PL-<code>'): id, dono da cobranca e afiliado.
+// Le direto da linha do estado (json_each), sem baixar o estado inteiro: a vigia roda de meia em meia
+// hora. Pedido que ja foi pro arquivo (leads_arquivo) nao aparece: o aviso do endereco sai na primeira
+// vigia depois de parar, muito antes de o pedido envelhecer pro arquivo.
+async function _plLeadsDosPedidos(env, fids) {
+  const out = new Map();
+  if (!fids || !fids.length) return out;
+  const r = await env.DB.prepare("SELECT CAST(json_extract(j.value, '$.id') AS TEXT) AS id, CAST(json_extract(j.value, '$.five_id') AS TEXT) AS fid,"
+    + " CAST(json_extract(j.value, '$.cob') AS TEXT) AS cob, CAST(json_extract(j.value, '$.afl') AS TEXT) AS afl"
+    + " FROM dashboard_state s, json_each(json_extract(s.data, '$.leads')) j"
+    + " WHERE s.id = 1 AND json_extract(j.value, '$.five_id') IN (SELECT value FROM json_each(?))")
+    .bind(JSON.stringify(fids)).all().catch(() => null);
+  for (const x of ((r && r.results) || [])) if (x && x.fid && !out.has(String(x.fid))) out.set(String(x.fid), { id: String(x.id || ''), cob: x.cob || '', afl: x.afl || '' });
+  return out;
 }
 
 // GET /api/paylog/nao-liberados - a lista da vigia (ver _plVigiaNaoLiberados), so codigos e data.
@@ -9050,7 +9105,9 @@ async function _avisaSaidaDeEtapa(env, u, lead, saiu, deCol) {
       destino = dono; alvos = [{ id: dono, nome: '' }];
     } else {
       const r = await env.DB.prepare("SELECT id, name, role FROM users WHERE COALESCE(archived,0)=0 AND (afiliado_id IS NULL OR afiliado_id='')").all().catch(() => null);
-      alvos = ((r && r.results) || []).filter((x) => isDirector(x)).map((x) => ({ id: String(x.id), nome: String(x.name || '') }));
+      // O GERENTE TAMBEM (15/12/2026): ele cuida dos cobradores. Quem tirou nao recebe o proprio aviso (o
+      // gerente que tira de Pagos avisa a direcao, nao a si mesmo). O SINO continua 'diretor'.
+      alvos = ((r && r.results) || []).filter((x) => (isDirector(x) || isGerente(x)) && String(x.id) !== String(u.id)).map((x) => ({ id: String(x.id), nome: String(x.name || '') }));
     }
     const link = afl ? '/afiliados/kanban' : '/apps/projects/kanban?pedido=' + encodeURIComponent(String(lead.id));
     // 1) o sino. So a chave `notifs` (ver _estadoLe): a gravacao de outro pedido no meio nao derruba.
@@ -36130,7 +36187,7 @@ async function _swwebAvisaQueda(env, nk, st, b) {
     ? bonito + ' foi bloqueado pelo WhatsApp' + _motivo + '. Se nao voltar em 2 minutos, eu desligo ele da roleta; confira o celular dele.'
     : bonito + ' desconectou sozinho, sem ninguem fechar' + _motivo + '. Se nao voltar em 2 minutos, eu desligo ele da roleta.';
   try {
-    const us = await env.DB.prepare("SELECT id FROM users WHERE COALESCE(archived,0)=0 AND (afiliado_id IS NULL OR afiliado_id='') AND lower(role) IN ('diretor','socio','produtor')").all();
+    const us = await env.DB.prepare("SELECT id FROM users WHERE COALESCE(archived,0)=0 AND (afiliado_id IS NULL OR afiliado_id='') AND lower(role) IN ('diretor','socio','produtor','gerente')").all();
     for (const x of ((us && us.results) || [])) {
       await _wpParaPessoa(env, String(x.id), {
         title: st === 'bloqueado' ? 'WhatsApp bloqueou um numero' : 'Numero desconectou sozinho',
@@ -36527,7 +36584,7 @@ async function _alarmeNumeroMudo(env) {
     } catch (_) {}
     let direcao = [];
     try {
-      const us = await env.DB.prepare("SELECT id FROM users WHERE COALESCE(archived,0)=0 AND (afiliado_id IS NULL OR afiliado_id='') AND lower(role) IN ('diretor','socio','produtor')").all();
+      const us = await env.DB.prepare("SELECT id FROM users WHERE COALESCE(archived,0)=0 AND (afiliado_id IS NULL OR afiliado_id='') AND lower(role) IN ('diretor','socio','produtor','gerente')").all();
       direcao = ((us && us.results) || []).map((x) => String(x.id));
     } catch (_) {}
     for (const nk of pend) {
@@ -36620,7 +36677,7 @@ async function _alarmeCapturaParada(env) {
   try { await _writeConfig(env, K, JSON.stringify(ja)); } catch (_) {}
   let direcao = [];
   try {
-    const us = await env.DB.prepare("SELECT id FROM users WHERE COALESCE(archived,0)=0 AND (afiliado_id IS NULL OR afiliado_id='') AND lower(role) IN ('diretor','socio','produtor')").all();
+    const us = await env.DB.prepare("SELECT id FROM users WHERE COALESCE(archived,0)=0 AND (afiliado_id IS NULL OR afiliado_id='') AND lower(role) IN ('diretor','socio','produtor','gerente')").all();
     direcao = ((us && us.results) || []).map((x) => String(x.id));
   } catch (_) {}
   for (const [at, o] of avisar) {
@@ -36915,7 +36972,7 @@ async function _desligaCaidos(env) {
     const body = bonito + ' ' + porque + (doWa ? ' (motivo: ' + doWa + ')' : '') + '. ' + fiz.charAt(0).toUpperCase() + fiz.slice(1) + '.'
       + (bloq ? '' : ' Quando conectar de novo, volte o status dele na Contingencia e religue o interruptor.');
     try {
-      const us = await env.DB.prepare("SELECT id FROM users WHERE COALESCE(archived,0)=0 AND (afiliado_id IS NULL OR afiliado_id='') AND lower(role) IN ('diretor','socio','produtor')").all();
+      const us = await env.DB.prepare("SELECT id FROM users WHERE COALESCE(archived,0)=0 AND (afiliado_id IS NULL OR afiliado_id='') AND lower(role) IN ('diretor','socio','produtor','gerente')").all();
       const ids = new Set(((us && us.results) || []).map((u) => String(u.id)));
       if (dono && !/^ccol_/i.test(dono)) ids.add(String(dono));
       for (const id of ids) {
@@ -37019,7 +37076,7 @@ async function _desligaBanidos(env) {
   try { await _writeConfig(env, K_JA, JSON.stringify(ja)); } catch (_) {}
   if (!avisar.length) return;
   try {
-    const us = await env.DB.prepare("SELECT id FROM users WHERE COALESCE(archived,0)=0 AND (afiliado_id IS NULL OR afiliado_id='') AND lower(role) IN ('diretor','socio','produtor')").all();
+    const us = await env.DB.prepare("SELECT id FROM users WHERE COALESCE(archived,0)=0 AND (afiliado_id IS NULL OR afiliado_id='') AND lower(role) IN ('diretor','socio','produtor','gerente')").all();
     for (const f of avisar) {
       // `_fmtFone` do worker e LOCAL de outra funcao (23504), nao da pra usar aqui.
       const _d = String(f.numero || '').replace(/\D/g, '').replace(/^55/, '');
@@ -37075,7 +37132,7 @@ async function _presselSemNumeroAvisa(env, p, noTeto) {
     const afl = String((p && p.afl) || '');
     const r = afl
       ? await env.DB.prepare("SELECT id FROM users WHERE COALESCE(archived,0)=0 AND afiliado_id=? AND lower(role)='afiliado'").bind(afl).all()
-      : await env.DB.prepare("SELECT id FROM users WHERE COALESCE(archived,0)=0 AND (afiliado_id IS NULL OR afiliado_id='') AND lower(role) IN ('diretor','socio','produtor')").all();
+      : await env.DB.prepare("SELECT id FROM users WHERE COALESCE(archived,0)=0 AND (afiliado_id IS NULL OR afiliado_id='') AND lower(role) IN ('diretor','socio','produtor','gerente')").all();
     const nome = String((p && p.nome) || ('Pressel ' + pid)).trim();
     for (const x of ((r && r.results) || [])) {
       await _wpParaPessoa(env, String(x.id), {
@@ -41244,6 +41301,10 @@ async function _wpApoio(env, st) {
     // "ele nao vai receber notificacao de venda, ele vai receber notificacao de cobranca". O que
     // chega pra eles e outra coisa, com outro texto: a hora de cobrar um lead, e o lead que pagou.
     cobradoresDaCasa: users.filter((u) => String(u.role || '').toLowerCase() === 'cobrador' && !u.afiliado_id).map((u) => String(u.id)),
+    // O GERENTE DA CASA (15/12/2026, pedido do Bruno: "preciso que eles fiquem bem antenados"). Recebe os
+    // avisos de OPERACAO que a direcao recebe (PayLog parada, numero caido, pressel sem numero...), nunca o
+    // de venda com o valor: dinheiro da empresa e da direcao (ver isGerente).
+    gerentesDaCasa: users.filter((u) => isGerente(u)).map((u) => String(u.id)),
     cfgAviso: _wpCfgAviso(st),
   };
 }

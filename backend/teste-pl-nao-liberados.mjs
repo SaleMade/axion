@@ -23,6 +23,7 @@ const codigo = [
   /const _PL_NAO_LIB_ESPERA_S = [^\n]*\n/.exec(src)[0],
   recorta('async function _plVigiaNaoLiberados('),
   recorta('async function _plAvisaNaoLiberados('),
+  recorta('async function _plLeadsDosPedidos('),
   recorta('async function handlePaylogNaoLiberados('),
 ].join('\n')
 
@@ -35,7 +36,8 @@ const conta = (nome, bom, detalhe) => {
 const db = new DatabaseSync(':memory:')
 db.exec(`CREATE TABLE five_orders (order_id TEXT PRIMARY KEY, shipping_status TEXT, shipping_code TEXT, charge_status TEXT, last_status TEXT, created_at INTEGER);
          CREATE TABLE push_avisos (chave TEXT PRIMARY KEY, ts INTEGER);
-         CREATE TABLE app_config (k TEXT PRIMARY KEY, v TEXT);`)
+         CREATE TABLE app_config (k TEXT PRIMARY KEY, v TEXT);
+         CREATE TABLE dashboard_state (id INTEGER PRIMARY KEY, data TEXT, version INTEGER);`)
 const DB = {
   prepare(sql) {
     let args = []
@@ -67,6 +69,7 @@ const _plApi = async (_env, caminho, mundo) => {
   return { ok: true, dados: { data } }
 }
 const avisos = []
+let apoio = { diretoresDaCasa: ['dir_bruno', 'dir_heynan'] }   // a secao do cobrador e do gerente troca no fim
 const stubs = {
   _ehDashDaCasa: () => true,
   _plMundoPronto: async () => ({ ok: true }),
@@ -75,7 +78,7 @@ const stubs = {
   _writeConfig: async (_e, k, v) => { db.prepare('INSERT INTO app_config (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').run(k, v) },
   _ensurePushTables: async () => {},
   _wpChaves: async () => true,
-  _wpApoio: async () => ({ diretoresDaCasa: ['dir_bruno', 'dir_heynan'] }),
+  _wpApoio: async () => apoio,
   _wpParaPessoa: async (_e, id, payload) => { avisos.push({ id, ...payload }); return 1 },
   isDirector: (u) => u && u.role === 'diretor',
   authUser: async (req) => req.__user || null,
@@ -200,6 +203,55 @@ conta('corrigiu e a etiqueta saiu: sai na hora', !doCodigo(g, 'ORDENDERECO') && 
 db.prepare("UPDATE five_orders SET charge_status = 'CANCELED' WHERE order_id = 'PL-ORDENDNOVO'").run()
 g = await pede(DIR)
 conta('cancelado sai na hora tambem', !doCodigo(g, 'ORDENDNOVO'), codigos(g))
+
+// O COBRADOR E O GERENTE (15/12/2026, pedido do Bruno: "preciso que eles fiquem bem antenados").
+console.log('\ncobrador do pedido e gerente:')
+apoio = { diretoresDaCasa: ['dir_bruno', 'dir_heynan'], gerentesDaCasa: ['ger_gui'], cobradoresDaCasa: ['cob_vini', 'cob_bryan'] }
+const leadsDash = [
+  { id: 'L1', five_id: 'PL-ORDCOBVINI', cob: 'cob_vini', nome: 'Cliente Um' },
+  { id: 'L2', five_id: 'PL-ORDSEMDONO', nome: 'Cliente Dois' },
+  { id: 'L3', five_id: 'PL-ORDDIRECAO', cob: 'dir_heynan' },
+  { id: 'L4', five_id: 'PL-ORDAFL', cob: 'cob_bryan', afl: 'afl_1' },
+  { id: 'L5', five_id: 'PL-ORDSAIU', cob: 'cob_haynan' },
+  { id: 'L6', five_id: 'PL-ORDDOGER', cob: 'ger_gui' },
+]
+db.prepare('INSERT INTO dashboard_state (id, data, version) VALUES (1, ?, 1)').run(JSON.stringify({ _arq: 3, leads: leadsDash }))
+for (const c of ['ORDCOBVINI', 'ORDSEMDONO', 'ORDDIRECAO', 'ORDAFL', 'ORDSAIU', 'ORDDOGER', 'ORDSEMLEAD']) {
+  poe('PL-' + c, { criado: agora - 3600, ls: 'Pedido Aprovado' })
+  pl[c] = { status: 'aguardando_endereco', criado: agora - 3600, nome: 'Nome ' + c }
+}
+avisos.length = 0
+r = await _plVigiaNaoLiberados(env)
+const para = (id) => avisos.filter((a) => a.id === id)
+conta('direcao e gerente recebem o aviso do endereco, um cada, dos 7', ['dir_bruno', 'dir_heynan', 'ger_gui'].every((id) => para(id).length === 1 && para(id)[0].title === 'PayLog pede o endereço certo de 7 pedidos' && para(id)[0].url === '/pressels/aceitacoes'), JSON.stringify(avisos))
+const vini = para('cob_vini'), bryan = para('cob_bryan')
+conta('o cobrador recebe UM aviso juntando os dele: o pedido dele, o sem dono e o de quem saiu (3)', vini.length === 1 && vini[0].title === 'PayLog pede o endereço certo de 3 pedidos', JSON.stringify(vini))
+conta('o outro cobrador recebe so o sem dono e o de quem saiu (2): o do colega nao', bryan.length === 1 && bryan[0].title === 'PayLog pede o endereço certo de 2 pedidos', JSON.stringify(bryan))
+conta('pedido da direcao, do gerente, do afiliado e sem pedido na dash nao chamam cobrador', avisos.filter((a) => a.id.startsWith('cob_')).length === 2)
+conta('o texto do cobrador manda falar com o cliente e anotar no pedido (ele nao tem a AfterPayLog)', /Fale com o cliente, pegue o CEP da rua e anote no pedido\.$/.test(vini[0].body) && !/AfterPayLog/.test(vini[0].body), vini[0].body)
+conta('com varios pedidos, abre o Kanban', vini[0].url === '/apps/projects/kanban' && vini[0].aviso === true)
+
+console.log('\num so pro cobrador:')
+leadsDash.push({ id: 'L7', five_id: 'PL-ORDBRYAN', cob: 'cob_bryan' })
+db.prepare('UPDATE dashboard_state SET data = ? WHERE id = 1').run(JSON.stringify({ _arq: 3, leads: leadsDash }))
+poe('PL-ORDBRYAN', { criado: agora - 3600, ls: 'Pedido Aprovado' })
+pl.ORDBRYAN = { status: 'aguardando_endereco', criado: agora - 3600, nome: 'Juliana Teste Souza' }
+avisos.length = 0
+r = await _plVigiaNaoLiberados(env)
+const b1 = para('cob_bryan')
+conta('so o dono recebe, com o nome do cliente', b1.length === 1 && /^Juliana Teste: a PayLog não aceitou o endereço/.test(b1[0].body) && para('cob_vini').length === 0, JSON.stringify(avisos))
+conta('e o aviso abre a ficha do pedido no Kanban', b1[0].url === '/apps/projects/kanban?pedido=L7', b1[0].url)
+conta('a direcao e o gerente recebem o mesmo pedido', ['dir_bruno', 'dir_heynan', 'ger_gui'].every((id) => para(id).length === 1 && para(id)[0].title === 'PayLog pede o endereço certo'))
+
+console.log('\nnao liberado (Cadastrado) nao vai pro cobrador:')
+leadsDash.push({ id: 'L8', five_id: 'PL-ORDCADVINI', cob: 'cob_vini' })
+db.prepare('UPDATE dashboard_state SET data = ? WHERE id = 1').run(JSON.stringify({ _arq: 3, leads: leadsDash }))
+poe('PL-ORDCADVINI', { criado: agora - 2 * 3600 })
+pl.ORDCADVINI = { status: 'cadastrado', criado: agora - 2 * 3600, nome: 'Pedro Teste' }
+avisos.length = 0
+r = await _plVigiaNaoLiberados(env)
+conta('direcao e gerente recebem o "nao liberou"', ['dir_bruno', 'dir_heynan', 'ger_gui'].every((id) => para(id).length === 1 && para(id)[0].title === 'PayLog não liberou um pedido'), JSON.stringify(avisos))
+conta('o cobrador nao (aprovar e um clique na PayLog, que ele nao tem)', para('cob_vini').length === 0 && para('cob_bryan').length === 0)
 
 console.log('\n' + ok + ' ok, ' + ruim + ' ruim')
 process.exit(ruim ? 1 : 0)
