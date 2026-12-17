@@ -131,6 +131,9 @@ function desenhaLista() {
 
   // AGRUPA POR VENDEDOR (pedido do Bruno em 16/10). Quem atende vem primeiro, e dentro do grupo os
   // que estão recebendo lead sobem.
+  // A ORDEM DOS BLOCOS VEM DO SERVIDOR (16/12/2026, pedido do Bruno: "primeiro os cobradores, depois
+  // os vendedores, por ordem alfabetica"): o /api/swweb/numeros ja manda cobradores A-Z, o resto A-Z
+  // e os sem dono no fim, e o Map abaixo guarda a ordem em que cada dono aparece.
   const grupos = new Map()
   for (const n of nums) {
     const k = n.dono || DISPONIVEIS
@@ -172,8 +175,10 @@ function desenhaLista() {
   if (barraFina) {
     const trabalho = []
     const aquece = []
-    for (const [, itens] of grupos) {
-      itens.filter((x) => !naAreaAquec(x)).sort(ordena).forEach((x) => trabalho.push(x))
+    for (const [dono, itens] of grupos) {
+      // Na prateleira, os conectados antes dos que faltam conectar (a mesma divisao da barra larga).
+      const ord = dono === DISPONIVEIS ? (a, b) => (faltaConectar(a) ? 1 : 0) - (faltaConectar(b) ? 1 : 0) || ordena(a, b) : ordena
+      itens.filter((x) => !naAreaAquec(x)).sort(ord).forEach((x) => trabalho.push(x))
       itens.filter(naAreaAquec).sort(ordena).forEach((x) => aquece.push(x))
     }
     lista.innerHTML = trabalho.map(linhaFina).join('')
@@ -218,12 +223,23 @@ function desenhaLista() {
       // "recebendo/total" dos vendedores nao diria nada: numero sem dono nao recebe lead nenhum, e
       // o proprio selo no lugar do interruptor ja explica isso linha por linha.
       if (dono === DISPONIVEIS) {
-        const faltam = normais.filter(faltaConectar).length
+        // A PRATELEIRA PARTE EM DUAS (16/12/2026, pedido do Bruno: "essa divisoria ali de numeros que
+        // estao conectando e numeros que, de fato, estao disponiveis para mim passar para outra
+        // pessoa"). Em cima o que JA conectou (pronto pra atribuir na Contingencia); embaixo, depois
+        // de um risco, o que ainda pede o QR. Conectou, a proxima leitura da lista sobe ele sozinho.
+        // A coluna Disponiveis da Contingencia parte do mesmo jeito, pela mesma conta (`faltaConectar`).
+        const prontos = normais.filter((x) => !faltaConectar(x))
+        const conectar = normais.filter(faltaConectar)
         html += '<div class="vend disp"><span>' + esc(DISPONIVEIS) + '</span><span class="risco"></span>'
-          + '<span class="qtd" title="' + (faltam
-            ? 'Abra cada um e leia o QR. Depois é só atribuir o número a um vendedor na Contingência.'
-            : 'Todos conectados. Já dá pra atribuir a um vendedor na Contingência.')
-          + '">' + (faltam ? faltam + ' a conectar' : 'conectados') + '</span></div>'
+          + '<span class="qtd" title="Conectados: já dá pra passar a alguém na Contingência.">'
+          + (prontos.length ? prontos.length + (prontos.length === 1 ? ' pronto' : ' prontos') : 'nenhum pronto') + '</span></div>'
+          + prontos.map((x) => linha(x, false)).join('')
+        if (conectar.length) {
+          html += '<div class="vend conectar"><span>A conectar</span><span class="risco"></span>'
+            + '<span class="qtd" title="Abra cada um e leia o QR com o celular. Conectou, ele sobe pra Disponíveis.">'
+            + conectar.length + '</span></div>'
+            + conectar.map((x) => linha(x, false)).join('')
+        }
       } else if (normais.every(ehCobranca)) {
         // GRUPO DE COBRANCA: "recebendo/total" seria sempre 0/N. Conta o que esta conectado.
         const prontos = normais.filter((x) => !faltaConectar(x)).length
@@ -235,8 +251,11 @@ function desenhaLista() {
       }
       // A BOLINHA DO FORA DA FILA TEM O TAMANHO DA POSICAO quando o bloco mostra posicao, pra o numero
       // de telefone continuar alinhado com os de cima; no bloco sem fila ela e o ponto pequeno de sempre.
-      const posN = normais.some(mostraPosicao)
-      html += normais.map((x) => linha(x, posN)).join('')
+      // (A prateleira ja desenhou as linhas dela acima, partidas em prontos e a conectar.)
+      if (dono !== DISPONIVEIS) {
+        const posN = normais.some(mostraPosicao)
+        html += normais.map((x) => linha(x, posN)).join('')
+      }
     }
     if (emAquec.length) {
       const leads = emAquec.reduce((t, x) => t + (Number(x.leads_hoje) || 0), 0)
@@ -510,7 +529,11 @@ const cobOutroLigado = (n) => (estado.numeros || []).some((x) => x && x !== n &&
 // FALTA CONECTAR? Conectado de verdade e ter sessao funcionando: "Conectado" ou "Fechado, mas
 // conectado" (ver CONN_TXT). Desconectado, caiu, banido e sem informacao sao todos "ainda precisa do
 // QR", que e exatamente o trabalho que ele vem fazer nesta prateleira.
+// DESDE 16/12/2026 QUEM DECIDE E O SERVIDOR (`conectado`, a mesma conta que parte a coluna Disponiveis
+// da Contingencia): as duas telas nao podem discordar de quem esta pronto. A conta daqui fica so pra
+// worker mais velho, que nao manda o campo.
 const faltaConectar = (n) => {
+  if (n && typeof n.conectado === 'boolean') return !n.conectado
   const c = (n && n.conn && n.conn.st) || ''
   return c !== 'pronto' && c !== 'sincronizando' && c !== 'fechado'
 }

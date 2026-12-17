@@ -1668,22 +1668,29 @@ app.whenReady().then(async () => {
   const pra = await js2('(() => { const h = [...document.querySelectorAll(".vend")];'
     + ' const d = document.querySelector(".vend.disp");'
     + ' return { titulos: h.map(e => e.querySelector("span").textContent.trim()),'
-    + '   ultimo: h.length ? h[h.length - 1].classList.contains("disp") : false,'
+    + '   ultimo: (() => { const p = h.filter(e => !e.classList.contains("conectar")); return p.length ? p[p.length - 1].classList.contains("disp") : false })(),'
     + '   cor: d ? getComputedStyle(d).color : "", qtd: d ? d.querySelector(".qtd").textContent : "",'
+    + '   cq: (() => { const c = document.querySelector(".vend.conectar"); return c ? { tit: c.querySelector("span").textContent.trim(), qtd: c.querySelector(".qtd").textContent,'
+    + '     depois: !!(d && (d.compareDocumentPosition(c) & 4)), mesmoBloco: !!(d && c.closest(".bloco-vend") === d.closest(".bloco-vend")) } : null })(),'
     + '   semFoto: d ? !d.querySelector(".av") : false } })()')
   conta('os numeros sem dono ganham o grupo "Disponiveis"', pra.titulos.includes('Disponíveis'), JSON.stringify(pra.titulos))
   conta('no FIM da barra, mesmo tendo chegado primeiro na lista', pra.ultimo, JSON.stringify(pra.titulos))
   conta('no verde da coluna da Contingencia', pra.cor === 'rgb(16, 185, 129)', pra.cor)
   conta('sem foto: a prateleira nao e de ninguem', pra.semFoto)
-  conta('e conta quantos FALTAM CONECTAR, nao "recebendo/total"', pra.qtd === '1 a conectar', pra.qtd)
+  // PARTIDA EM DUAS (16/12/2026, pedido do Bruno: "essa divisoria ali de numeros que estao conectando
+  // e numeros que, de fato, estao disponiveis para mim passar para outra pessoa").
+  conta('o cabecalho conta os PRONTOS (conectados), nao "recebendo/total"', pra.qtd === '1 pronto', pra.qtd)
+  conta('e logo abaixo, no mesmo bloco verde, a reparticao "A conectar" com a contagem',
+    !!(pra.cq && pra.cq.tit === 'A conectar' && pra.cq.qtd === '1' && pra.cq.depois && pra.cq.mesmoBloco), JSON.stringify(pra.cq))
 
   // A LINHA DA PRATELEIRA DIZ MENOS (24/10/2026): "esses numeros nao precisam estar na contagem de
   // recebimento de leads (...) nao precisam ter aquele numero ao lado esquerdo ali, 1 e 2 (...)
   // preciso apenas saber se eles estao conectados ou nao". O 8709 do stub carrega as sobras de
   // quando teve dono (fila pos 1, 13/70): se a tela voltar a le-las, isto acusa.
+  // (A reparticao "A conectar" e um cabecalho no meio das linhas da prateleira: pula ela e segue.)
   const lin = await js2('(() => { const h = document.querySelector(".vend.disp"); const out = [];'
     + ' let e = h ? h.nextElementSibling : null;'
-    + ' while (e && e.classList.contains("num")) { out.push({ pos: !!e.querySelector(".pos"),'
+    + ' while (e && (e.classList.contains("num") || e.classList.contains("conectar"))) { if (e.classList.contains("conectar")) { e = e.nextElementSibling; continue } out.push({ pos: !!e.querySelector(".pos"),'
     + '   ponto: !!e.querySelector(".sinal"), cnt: (e.querySelector(".cnt") || {}).textContent || "",'
     + '   titulo: e.getAttribute("title") || "" }); e = e.nextElementSibling } return out })()')
   // ── O LIMITE DE LEADS SE EDITA AQUI DENTRO (28/10/2026, pedido do Bruno) ──────────────────────
@@ -1845,7 +1852,7 @@ app.whenReady().then(async () => {
 
   // ── A FOTO DO VENDEDOR E O PLACAR DE HOJE (23/10/2026, pedido do Bruno) ───────────────────────
   // `.disp` fora junto com `.aquec`: nenhum dos dois e cabecalho de vendedor, e so vendedor tem foto.
-  const avs = () => js2('(() => { const h = [...document.querySelectorAll(".vend")].filter(e => !e.classList.contains("aquec") && !e.classList.contains("disp"));'
+  const avs = () => js2('(() => { const h = [...document.querySelectorAll(".vend")].filter(e => !e.classList.contains("aquec") && !e.classList.contains("disp") && !e.classList.contains("conectar"));'
     + ' return h.map(e => { const a = e.querySelector(".av"); const cs = a ? getComputedStyle(a) : null;'
     + '   return { nome: e.querySelector("span").textContent.trim(), img: a && a.querySelector("img") ? a.querySelector("img").src.slice(0, 14) : "",'
     + '     ini: a ? a.getAttribute("data-ini") || "" : "", larg: a ? Math.round(a.getBoundingClientRect().width) : 0, raio: cs ? cs.borderRadius : "",'
@@ -2210,8 +2217,8 @@ app.whenReady().then(async () => {
   conta('e so o que aquece ganha o selo', semSelo === 2, String(semSelo))
 
   const voltou = await js2('({ larg: Math.round(document.querySelector("aside").getBoundingClientRect().width), vend: document.querySelectorAll(".vend").length })')
-  // 4 cabecalhos: Guilherme, Aquecimento, Heynan e a prateleira "Disponiveis".
-  conta('clicar de novo devolve a barra larga', voltou.larg === 268 && voltou.vend === 4, JSON.stringify(voltou))
+  // 5 cabecalhos: Guilherme, Aquecimento, Heynan, a prateleira "Disponiveis" e a reparticao "A conectar".
+  conta('clicar de novo devolve a barra larga', voltou.larg === 268 && voltou.vend === 5, JSON.stringify(voltou))
 
   // ── O AQUECIMENTO PAUSADO PELA RESTRICAO (08/12/2026) ─────────────────────────────────────
   // Pedido do Bruno: o numero que aquecia e caiu (Restrito) CONTINUA na area Aquecimento, "com um
@@ -2231,7 +2238,7 @@ app.whenReady().then(async () => {
   conta('sem interruptor: ele nao recebe lead', pz && !pz.sw && pz.off, JSON.stringify(pz && { sw: pz.sw, off: pz.off }))
   conta('e o passe de mouse diz que continua do dia 8', pz && /pausado no dia 8/.test(pz.dica), pz && pz.dica)
   const cabs = await js2('document.querySelectorAll(".vend").length')
-  conta('e nao nasce cabecalho novo (continuam 4)', cabs === 4, String(cabs))
+  conta('e nao nasce cabecalho novo (continuam 5, com o "A conectar" da prateleira)', cabs === 5, String(cabs))
   // Encolhida: embaixo da barrinha do aquecimento, os quatro digitos amarelos e sem contador.
   await js2('document.getElementById("encolhe").click()')
   for (let k = 0; k < 15 && Math.round(await js2('document.querySelector("aside").getBoundingClientRect().width')) !== 56; k++) await espera(200)
