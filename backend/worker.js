@@ -19154,6 +19154,15 @@ const _swwebMundo = (u) => String(aflDe(u) || '').trim();
 // por mundo, nunca no lugar dele.
 const _swwebManda = (u) => (_swwebMundo(u) ? ehDonoDoMundo(u) : isDirector(u));
 
+// CONECTADO NO SELLWAVE WEB? (16/12/2026, pedido do Bruno: a coluna Disponiveis da Contingencia e a
+// prateleira do app partem em "Disponiveis" (conectado, pronto pra passar a alguem) e "A conectar").
+// Conectado e ter sessao funcionando da ultima vez que um app contou (swweb_conn): pronto,
+// sincronizando, ou fechado com a sessao de pe. Qualquer outro estado, ou nenhum (nunca aberto),
+// ainda precisa do QR. E a MESMA conta do `faltaConectar` do app (ui/app.js), que passou a ler este
+// campo quando ele vem: as duas telas nao podem discordar de quem esta pronto.
+const _SWWEB_CONECTADO = new Set(['pronto', 'sincronizando', 'fechado']);
+const _swwebConectado = (st) => _SWWEB_CONECTADO.has(String(st || ''));
+
 // PODE MEXER NESTE NUMERO? (24/10/2026) Uma regra so pras rotas que ABREM ou CONFIGURAM um numero.
 // Devolve null quando pode, ou a resposta de erro pronta.
 //
@@ -22620,6 +22629,8 @@ async function handleSwWeb(req, env, path) {
         // O ESTADO DA CONEXAO no SellWave Web, pra tela poder dizer "conectado" ou "caiu" em vez
         // de so oferecer o botao de abrir. Vem de swweb_conn (ver POST /api/swweb/conexao).
         conn: conns[nk] || null,
+        // Ja decidido aqui (ver _swwebConectado): o app separa a prateleira por ele.
+        conectado: _swwebConectado(conns[nk] && conns[nk].st),
         // A sessao deste numero esta salva na nuvem? { ver, ts, nome } de quem salvou por ultimo.
         nuvem: nuvemDe[nk] || null,
         // Liberado a abrir sem proxy ate quando, se estiver.
@@ -22704,6 +22715,18 @@ async function handleSwWeb(req, env, path) {
     // A UNICA EXCECAO e o banido ABERTO NESTA MAQUINA agora: ele fica ate o vendedor fechar, senao a
     // janela continuaria aberta sem um item na lista pra clicar e fechar. Fechou, sumiu.
     const visiveis = numeros.filter((n) => !n.banido || (n.uso && n.uso.meu));
+    // ORDEM FIXA DAS PESSOAS (16/12/2026, pedido do Bruno: "primeiro os cobradores, depois os
+    // vendedores, por ordem alfabetica, para que nunca um fique sobre o outro (...) aqui fica tudo
+    // misturado: cobrador no meio de vendedor"). A lista saia na ordem do cadastro de chips, e o app
+    // monta os blocos na ordem em que cada dono aparece: o bloco de cada um pulava de lugar conforme o
+    // numero que entrava ou saia. Agora: cobradores A-Z, todo o resto (vendedores e direcao) A-Z, e os
+    // sem dono (Disponiveis) por ultimo. A ordem DENTRO do bloco continua sendo do app (fila, posicao).
+    // Decidido AQUI, e nao no app, pra valer na hora pra toda versao instalada. O sort e estavel: o
+    // mesmo dono continua com os numeros na ordem de antes.
+    const _grupoOrdem = (n) => (!n.dono ? 2 : (n.cobranca ? 0 : 1));
+    visiveis.sort((a, b) => (_grupoOrdem(a) - _grupoOrdem(b))
+      || String(a.dono || '').localeCompare(String(b.dono || ''), 'pt-BR', { sensitivity: 'base' })
+      || String(a.at || '').localeCompare(String(b.at || '')));
     // A FOTO DE QUEM ATENDE E O PLACAR DE HOJE DA EQUIPE (23/10/2026, pedido do Bruno: "a fotinha
     // deles, redondinha, do lado do nome" e, pros vendedores, "uma fotinha dos outros vendedores com a
     // quantidade de leads que chegaram pra ele no total, so pra ele ter nocao").
@@ -22849,6 +22872,31 @@ async function handleSwWeb(req, env, path) {
     banco[id] = { ...banco[id], pais, visto: Math.floor(Date.now() / 1000) };
     await _writeConfig(env, K_BANCO, JSON.stringify(banco));
     return json({ ok: true, anotou: true, id, pais });
+  }
+
+  // GET /api/swweb/conexoes — quais numeros da operacao estao conectados no SellWave Web (16/12/2026).
+  // E o que parte a coluna Disponiveis da Contingencia em "Disponiveis" (conectado) e "A conectar":
+  // o Bruno conecta o numero no app e ele sobe sozinho pra parte de cima, sem atribuir antes.
+  // Leve de proposito (a dash pergunta de tempos em tempos com a tela aberta): so o estado de cada
+  // numero, e so dos chips do MUNDO de quem pede (o swweb_conn guarda a casa e os afiliados juntos).
+  // Quem ve a coluna: a direcao (e o afiliado no mundo dele) e o gerente, que comanda a Contingencia.
+  if (req.method === 'GET' && path === '/api/swweb/conexoes') {
+    if (!manda && !(!mundo && isGerente(u))) return err('Só a direção', 403);
+    const [data, rc] = await Promise.all([
+      _getDashData(env),
+      env.DB.prepare('SELECT nk, st, ts FROM swweb_conn').all().catch(() => null),
+    ]);
+    const meus = new Set();
+    for (const c of (Array.isArray(data && data.chips) ? data.chips : [])) {
+      if (c && c.num && String(c.afl || '') === mundo) { const k = _swwebKey(c.num); if (k) meus.add(k); }
+    }
+    const conn = {};
+    for (const x of ((rc && rc.results) || [])) {
+      const nk = String((x && x.nk) || '');
+      if (!meus.has(nk)) continue;
+      conn[nk] = { st: String(x.st || ''), conectado: _swwebConectado(x.st), ts: Number(x.ts) || 0 };
+    }
+    return json({ ok: true, conn, lido: !!rc });
   }
 
   // ══ O BANCO DE PROXIES ═══════════════════════════════════════════════════════════════════════
