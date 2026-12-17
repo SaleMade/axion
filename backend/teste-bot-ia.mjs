@@ -333,7 +333,7 @@ function monta(mundo) {
     },
   };
   const nomes = Object.keys(deps);
-  const f = new Function(...nomes, CODIGO + '\n;return { _botCfgPadrao, _botNormaliza, _botIaPadrao, _botIaNormaliza, _botIaEscuta, _botIaQuem, _botIaFreio, _botIaChamar, _botIaLimpa, _botIaNorm, _botIaNumerosDe, _botIaAcharPedidos, _botIaPedidoTexto, _botIaResponder, _botIaMensagem, _botIaAck, _botIaFaxina, _botIaProvocaTick, _botIaSistema, _botCfgLer, _cobNomes, _cobTagMap, handleBotAgente, handleBotChat, handleBotIaTeste, BOT_IA_SEM_TEXTO, BOT_IA_MODELOS, _botIaGrupoDe, _botIaEhTeste, _botIaTesteTexto, _botIaTesteMudou, _botIaProvocaTeste, _botIaTextoSemMarca, BOT_IA_HORA, BOT_IA_DIA, BOT_IA_PESSOA_10MIN, BOT_IA_EXEMPLOS, BOT_IA_MARCADO, BOT_IA_NAO_SEI_QUEM, BOT_IA_MANUAL, _botIaManualPara, _botIaPseudo, _botIaNomeBonito, _botIaGemFora, _botMetaMes, _botMetaTxt, _botDados, _botIaPlacarTexto, META_MENSAL, BOT_IA_TOM_VELHOS, _botIaIntensidade, _botIaSemVocativo, BOT_IA_ASSUNTO_VENDA_RE, BOT_IA_GRITO_RE, _botIaTextoProblema, _botIaFichaCurta, _botIaChamouOutroPeloNome, BOT_IA_MARCA_OUTRO_RE, _botIaLinhaDoTempo, _botIaSoRiso, _botIaEscolheForma, _botIaTempero, _botIaRepete, _botIaFormaDe, _botIaMarcoAgora, BOT_IA_QUEM_MANDA_RE, _botIaVersaoOk, _botIaComMidia, _botIaCitouResposta, _botIaReacaoOk, BOT_IA_TOM_VEND, BOT_IA_TOM_COB, BOT_IA_CAIU, BOT_IA_CAIU_SEM_AVISO, BOT_IA_FESTA_REACOES, _botIaNumeroCaiu, _botIaFoneParecido, _botIaFoneFora, _botIaListaTipo, _botIaConfirma, _botIaFilaDe, _botIaListaTexto, _botIaOndeAparece, _botCobSituacao, _botDadosCob, _botTextoCobranca, _botIaMascaraNum, _botIaPendChave, _botSabePeriodo, _botSabeLinhas, _botSabeMov, _botSabeAgora, _botSabeBase, _botSabeTexto, _botSabeRelatorio, _botSabeListaEv, _botSabePedeRelatorio, _botSabeLiga, _botSabeAnuncio, _botSabeAnuncioDe, _botIaEhSala, BOT_SABE_GLOSSARIO, BOT_IA_POLITICA_MSG_RE, _botIaPolitica, _botFrasesDe, _botSorteia, _botSorteioGuarda, BOT_FRASE_PROPRIA_CHANCE };');
+  const f = new Function(...nomes, CODIGO + '\n;return { _botCfgPadrao, _botNormaliza, _botIaPadrao, _botIaNormaliza, _botIaEscuta, _botIaQuem, _botIaFreio, _botIaChamar, _botIaLimpa, _botIaNorm, _botIaNumerosDe, _botIaAcharPedidos, _botIaPedidoTexto, _botIaResponder, _botIaMensagem, _botIaAck, _botIaFaxina, _botIaProvocaTick, _botIaSistema, _botCfgLer, _cobNomes, _cobTagMap, handleBotAgente, handleBotChat, handleBotIaTeste, BOT_IA_SEM_TEXTO, BOT_IA_MODELOS, _botIaGrupoDe, _botIaEhTeste, _botIaTesteTexto, _botIaTesteMudou, _botIaProvocaTeste, _botIaTextoSemMarca, BOT_IA_HORA, BOT_IA_DIA, BOT_IA_PESSOA_10MIN, BOT_IA_EXEMPLOS, BOT_IA_MARCADO, BOT_IA_NAO_SEI_QUEM, BOT_IA_MANUAL, _botIaManualPara, _botIaPseudo, _botIaNomeBonito, _botIaGemFora, _botMetaMes, _botMetaTxt, _botDados, _botIaPlacarTexto, META_MENSAL, BOT_IA_TOM_VELHOS, _botIaIntensidade, _botIaSemVocativo, BOT_IA_ASSUNTO_VENDA_RE, BOT_IA_GRITO_RE, _botIaTextoProblema, _botIaFichaCurta, _botIaChamouOutroPeloNome, BOT_IA_MARCA_OUTRO_RE, _botIaLinhaDoTempo, _botIaSoRiso, _botIaEscolheForma, _botIaTempero, _botIaRepete, _botIaFormaDe, _botIaMarcoAgora, BOT_IA_QUEM_MANDA_RE, _botIaVersaoOk, _botIaComMidia, _botIaCitouResposta, _botIaReacaoOk, BOT_IA_TOM_VEND, BOT_IA_TOM_COB, BOT_IA_CAIU, BOT_IA_CAIU_SEM_AVISO, BOT_IA_FESTA_REACOES, _botIaNumeroCaiu, _botIaFoneParecido, _botIaFoneFora, _botIaListaTipo, _botIaConfirma, _botIaFilaDe, _botIaListaTexto, _botIaOndeAparece, _botCobSituacao, _botDadosCob, _botTextoCobranca, _botIaMascaraNum, _botIaPendChave, _botSabePeriodo, _botSabeLinhas, _botSabeMov, _botSabeAgora, _botSabeBase, _botSabeTexto, _botSabeRelatorio, _botSabeListaEv, _botSabePedeRelatorio, _botSabeLiga, _botSabeAnuncio, _botSabeAnuncioDe, _botIaEhSala, BOT_SABE_GLOSSARIO, BOT_IA_POLITICA_MSG_RE, _botIaPolitica, _botFrasesDe, _botSorteia, _botSorteioGuarda, BOT_FRASE_PROPRIA_CHANCE, _botIaSexualMsg, _botIaForaDoTom, _botIaNomeFora, BOT_IA_SEM_SEXO };');
   return { api: f(...nomes.map((n) => deps[n])), env, cfgdb, chat, quem, fila, envios, chamadas, pushes, tetos, estado, mundo, gravacoes, curtos };
 }
 
@@ -2735,6 +2735,73 @@ const doHeynan = (texto, extra) => ({ ...pacote({ jid: GC, de_jid: '552499213866
   let repetiu = false;
   for (let i = 0; i < saiu.length; i++) for (let k = 1; k <= guarda && i - k >= 0; k++) if (saiu[i] === saiu[i - k]) repetiu = true;
   conf(!repetiu && new Set(saiu).size === 10, 'em 40 sorteios de uma lista de 10, nenhuma volta antes de 6 outras e todas saem');
+}
+
+titulo('45. Sem sexo e sem pôr ninguém do grupo na piada (17/12: "estou broxa" virou "chama a Barbara")');
+{
+  // Pedido do Bruno: "não quero que isso nunca mais aconteça. Isso é extremamente perigoso (...) não quero que zoe ela, nem
+  // ninguém, dessa maneira (...) principalmente em relação a mulher". A Barbara e vendedora do grupo.
+  const { api } = monta({});
+  const sx = api._botIaSexualMsg;
+  conf(sx('Barbadinho, estou broxa o que eu faço?]') && sx('tô de pau duro kkkk') && sx('kevin é corno') && sx('manda nudes') && sx('que gostosa') && sx('vou pro motel'), 'a mensagem de 17/12 e as parecidas sao assunto de sexo');
+  conf(!sx('o app deu pau') && !sx('chupa barbadinho kkkk') && !sx('mete marcha rapaziada') && !sx('deixa de ser bundão') && !sx('que sacanagem, bati 10 e não comemorou') && !sx('senta aqui barbadinho') && !sx('vai rolar festa hj') && !sx('ta chapando barbadinho'), 'o que o grupo fala sem malicia nao e (deu pau, chupa, mete marcha, bundão, sacanagem, senta, rolar)');
+  const EQ = [{ nome: 'Guilherme' }, { nome: 'Kevin Marques' }, { nome: 'Barbara Marin' }, { nome: 'Bruno Correa' }];
+  const zo = (t, conversa) => api._botIaForaDoTom(t, { leve: true, zoeira: true, equipe: EQ, conversa: conversa || ['Barbadinho, to carente hj', 'Guilherme'] });
+  conf(zo('chama a Barbara') === 'pôs Barbara na piada' && zo('pergunta pro Kevin') === 'pôs Kevin na piada', 'na zoeira, por na piada alguem da equipe que nao esta na conversa: barrado');
+  conf(zo('a Barbara manda bem', ['a Barbara tá braba hj?', 'Guilherme']) === '' && zo('vai la, Guilherme') === '', 'quem esta na conversa (na mensagem ou quem escreveu) pode');
+  conf(api._botIaForaDoTom('chama a Barbara', { leve: true, zoeira: false, equipe: EQ, conversa: ['quem tá voando hj?'] }) === '', 'com o placar na mesa (pergunta de numero) o nome de quem vendeu vale');
+  conf(zo('tu é pica demais') === 'sexo' && zo('senta aqui que eu te explico') === 'sexo' && zo('safado é vc') === 'sexo' && zo('quem é a mais bonita? eu') === 'namoro ou corpo' && zo('vai arrumar uma namorada') === 'namoro ou corpo', 'na resposta leve: pica, senta, safado = sexo; bonita e namorada = namoro ou corpo');
+  conf(api._botIaForaDoTom('putz, deu pau no app? já avisei a direção', {}) === '' && api._botIaForaDoTom('tem 2 hj, tá de pau duro', {}) === 'sexo', 'em dado e problema so a lista da mensagem: "deu pau no app" passa, "pau duro" nao');
+  const c = (o) => ({ sorte: 0, reage: true, pergunta: false, marcado: true, festa: false, hist: [], ditas: [], semPolitica: true, tom: (t) => zo(t), ...o });
+  let e = api._botIaEscolheForma({ texto: 'chama a Barbara', curta: 'chama a Barbara', minima: '', reacao: '😂', melhor: 'texto' }, c({}));
+  conf(e.texto === '' && e.barrouTom === 'pôs Barbara na piada' && e.forma !== 'reacao', 'o caso de 17/12: todas as formas com a Barbara saem e NAO sobra a reacao rindo junto');
+  e = api._botIaEscolheForma({ texto: 'tu é pica', curta: 'pica demais', minima: 'kkkk', reacao: '😂', melhor: 'minima' }, c({}));
+  conf(e.texto === '' && e.barrouTom === 'sexo' && e.forma !== 'reacao', 'sexo numa forma derruba todas, a risada e a reacao junto');
+  e = api._botIaEscolheForma({ texto: 'chama a Barbara', curta: 'tô de boa', minima: '', reacao: '', melhor: 'texto' }, c({}));
+  conf(e.texto === 'tô de boa' && e.barrouTom === 'pôs Barbara na piada', 'nome de fora so derruba a forma que fala dele: sobra a outra');
+  // ponta a ponta: o caso real, sem IA
+  const USERS_B = [...USERS, { id: 'atendente_barb', name: 'Barbara Marin', role: 'atendente' }];
+  let m = monta({ ...MUNDO, users: USERS_B });
+  let r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: 'Barbadinho, estou broxa o que eu faço?]', menciona: true }));
+  conf(m.api.BOT_IA_SEM_SEXO.includes(r.resposta) && m.chamadas.length === 0 && /fora do tom: assunto de sexo/.test(r.motivo), 'ponta a ponta: "estou broxa" chamando o bot leva a frase limpa, sem chamar a IA');
+  r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: '@Barbadinho oxi????', menciona: true, marcado: true, responde: true, citado: 'Barbadinho, estou broxa o que eu faço?' }));
+  conf(m.api.BOT_IA_SEM_SEXO.includes(r.resposta) && m.chamadas.length === 0, 'citando a mensagem com sexo tambem nao vai pra IA');
+  m = monta({ ...MUNDO, users: USERS_B });
+  r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: 'bati 10 krl, to de pau duro' }), { reage: true });
+  conf(r.acao === 'visto' && !r.reacao && !r.resposta && m.chamadas.length === 0, 'festa com sexo, sem chamar o bot: nem reacao');
+  // a IA escreve "chama a Barbara" pra uma zoeira sem sexo: nao sai
+  m = monta({ ...MUNDO, users: USERS_B, ia: [{ json: { leitura: 'zoando', responder: true, texto: 'chama a Barbara', curta: 'chama a Barbara', minima: '', reacao: '😂', melhor: 'texto' } }] });
+  r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: '@Barbadinho to carente hj', menciona: true, marcado: true }), { reage: true });
+  conf(m.api.BOT_IA_SEM_SEXO.includes(r.resposta) && !/barbara/i.test(r.resposta) && r.viu.includes('fora do tom: pôs Barbara na piada'), 'a IA pos a Barbara na piada: a resposta nao sai, quem marcou leva a frase limpa');
+  // conversa (o bot respondeu o Guilherme ha 1 min) e ele escreve de novo sem marcar
+  m = monta({ ...MUNDO, users: USERS_B, chat: [{ ts: agoraS() - 60, dia: DIA, grupo: 'vend', jid: GV, msg_id: 'c1', de_jid: '5515999990001@s.whatsapp.net', de_nome: 'Guilherme', texto: '@Barbadinho bom dia', acao: 'respondeu', resposta: 'bom diaaa', motivo: '' }],
+    ia: [{ json: { leitura: 'zoando', responder: true, texto: 'chama a Barbara', curta: '', minima: '', reacao: '😂', melhor: 'texto' } }] });
+  r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: 'to carente hj' }), { reage: true });
+  conf(m.chamadas.length === 1 && !r.resposta && !r.reacao && r.acao === 'calado' && /fora do tom/.test(r.motivo), 'conversa sem marcar: fica calado (nem a resposta padrao, nem reacao)');
+  // dado com sexo tambem nao sai
+  m = monta({ ...MUNDO, users: USERS_B, ia: [{ json: { leitura: 'pergunta de placar', responder: true, texto: '2 hj, mas tá de pau duro pro 5' } }] });
+  r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: '@Barbadinho quantas eu tenho hj?', menciona: true, marcado: true }));
+  conf(m.api.BOT_IA_SEM_SEXO.includes(r.resposta) && !/pau/.test(r.resposta), 'resposta de numero com sexo: tambem barrada');
+  m = monta({ ...MUNDO, users: USERS_B, ia: [{ json: { leitura: 'app com problema', responder: true, texto: 'putz, deu pau no app? já avisei a direção' } }] });
+  r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: '@Barbadinho o app deu pau, travou tudo', menciona: true, marcado: true }));
+  conf(/deu pau no app/.test(r.resposta), 'problema de verdade ("deu pau no app") continua com a resposta da IA');
+  // a conversa que a IA le: a mensagem com sexo e a resposta dela saem
+  m = monta({ ...MUNDO, users: USERS_B, chat: [
+    { ts: agoraS() - 300, dia: DIA, grupo: 'vend', jid: GV, msg_id: 'a1', de_jid: 'x', de_nome: 'Guilherme Sá', texto: 'Barbadinho, estou broxa o que eu faço?', acao: 'respondeu', resposta: 'chama a Barbara' },
+    { ts: agoraS() - 200, dia: DIA, grupo: 'vend', jid: GV, msg_id: 'a2', de_jid: 'y', de_nome: 'Kevin', texto: 'bora vender rapaziada', acao: 'visto', resposta: '' },
+  ] });
+  const linhas = await m.api._botIaLinhaDoTempo(m.env, GV, 'zz');
+  conf(linhas.length === 1 && /bora vender/.test(linhas[0]) && !linhas.some((x) => /broxa|Barbara/.test(x)), 'as ultimas mensagens que a IA le nao trazem a mensagem com sexo nem a resposta dela');
+  // a provocacao: a opcao com outra pessoa do time nao sai
+  m = monta({ ...mundoProv(13, 50), users: USERS_B, ia: [{ json: { texto: 'faltam 2 pro 15 e a Barbara já tá rindo de vc', outra: 'o 15 tá ali te esperando, cadê o +1?' } }] });
+  await tick(m);
+  conf(m.fila.length === 1 && m.fila[0].texto === 'o 15 tá ali te esperando, cadê o +1?' && /Sem sexo, sem duplo sentido/.test(m.chamadas[0].system), 'provocacao: a opcao com a Barbara sai, vai a outra; o pedido pra IA ja proibe');
+  // o prompt e o tom
+  const sys = m.api._botIaSistema(cfgDe(m.api), 'vend');
+  conf(/SEXO E MULHER/.test(sys) && /chama a Fulana/.test(sys) && !/duplo sentido leve/.test(sys) && !/na mesma moeda, sem explicar/.test(sys) && !/safado é quem/.test(sys), 'o prompt: regra de sexo e mulher, sem "duplo sentido leve", sem devolver na mesma moeda, sem o exemplo do safado');
+  const velho = api.BOT_IA_TOM_VELHOS[api.BOT_IA_TOM_VELHOS.length - 2];
+  const tomV = api._botNormaliza({ ia: { tom: { vend: velho, cob: api.BOT_IA_TOM_VELHOS[api.BOT_IA_TOM_VELHOS.length - 1] } } }, null).ia.tom;
+  conf(/duplo sentido leve/.test(velho) && tomV.vend === api.BOT_IA_TOM_VEND && !/duplo sentido leve/.test(tomV.vend) && /sem sexo/.test(tomV.cob), 'o tom gravado igual ao de antes de 17/12 vira o novo sozinho (sem "duplo sentido leve")');
 }
 
 console.log('\n' + (falhas.length ? 'FALHOU' : 'OK') + ': ' + ok + ' de ' + (ok + falhas.length) + ' conferencias');
