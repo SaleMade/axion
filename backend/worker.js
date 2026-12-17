@@ -7328,6 +7328,99 @@ async function handleStatePulso(req, env) {
   return json({ version: Number(row && row.version) || 0, updated_at: Number(row && row.updated_at) || 0 });
 }
 
+// ══ A CONTINGENCIA AO VIVO (17/12/2026, pedido do Bruno) ════════════════════════════════════
+//
+// "essa area de contingencia (...) nao se atualiza sozinha conforme algum numero e restrito, algum
+// numero e banido (...) nao quero sobrecarregar a minha dash (...) quero ter esse acompanhamento mais
+// em tempo real". A tela lia o /api/state UMA vez ao abrir. O worker ja marca Restrito/Banido sozinho
+// (_contMarcaStatus, pelo _desligaCaidos do cron), mas a tela aberta so via no F5.
+//
+// POR QUE UMA ROTA PROPRIA, E NAO O PULSO DO KANBAN: a versao do estado sobe a cada gravacao de
+// qualquer pedido (uma a cada ~2 min em media, varias por minuto na rajada do cron), e o /api/state
+// inteiro tem 2,8 MB com os arquivados. A Contingencia usa 6 chaves que somam ~40 KB. Aqui sai so isso,
+// e com `?sig=` (a assinatura do que a tela ja tem) a resposta e `{ igual: true }` quando nada dela
+// mudou, que e o caso de quase toda pergunta.
+//
+// O CUSTO NO SERVIDOR: uma pergunta de versao por chamada (a mesma do pulso). So quando a versao muda,
+// o json_each do SQLite tira as chaves da linha DENTRO do D1 (o texto de 1 MB nao vem pro worker) e a
+// copia fica na memoria do isolate ate a proxima versao. O SQL nao casa com o envelope do arquivo de
+// leads (_arqTipoSql so pega 'SELECT data...'): chips e colunas moram na linha, nunca no arquivo.
+//
+// O RECORTE E O DO /api/state, pelas MESMAS funcoes: _stateVisivel (vendedor sem proxy/nota/limite,
+// afiliado so o dele com as colunas do mundo dele, desligado sem nada) e, pra casa, sem chip de afiliado
+// e sem as chaves __afl_ (mesmo bloco do handleGetState). A qualidade do numero oficial vai junto, como
+// la. Mexeu no recorte do handleGetState pra chips ou cont*: mexa aqui tambem.
+const _CONT_VIVO_CHAVES = ['chips', 'wa_statuses', 'contCols', 'contColColors', 'cont_col_order', 'cont_recarga'];
+let _contVivoBase = null;   // { ver, base } da linha, por isolate
+let _contVivoQual = null;   // { ts, map } da qualidade dos numeros oficiais, 60 s
+async function _contVivoLeBase(env, ver) {
+  if (_contVivoBase && _contVivoBase.ver === ver) return _contVivoBase.base;
+  const r = await env.DB.prepare(
+    "SELECT s.version AS ver, j.key AS k, j.type AS t, j.value AS v FROM dashboard_state s, json_each(s.data) j WHERE s.id = 1 AND (j.key = 'chips'"
+    + " OR j.key GLOB 'wa_statuses*' OR j.key GLOB 'contCols*' OR j.key GLOB 'contColColors*' OR j.key GLOB 'cont_col_order*' OR j.key GLOB 'cont_recarga*')"
+  ).all();
+  const linhas = (r && r.results) || [];
+  const base = {};
+  let verLida = ver;
+  for (const x of linhas) {
+    verLida = Number(x.ver) || verLida;
+    const k = String(x.k || '');
+    if (!/^(chips|(wa_statuses|contCols|contColColors|cont_col_order|cont_recarga)(__afl_.+)?)$/.test(k)) continue;
+    const t = String(x.t || '');
+    try { base[k] = (t === 'array' || t === 'object') ? JSON.parse(x.v) : x.v; } catch (_) { /* chave torta fica de fora */ }
+  }
+  // A versao que vale e a da linha que o json_each leu (a pergunta de antes pode ter ficado pra tras).
+  _contVivoBase = { ver: verLida, base };
+  return base;
+}
+async function _contVivoQualidade(env) {
+  if (_contVivoQual && Date.now() - _contVivoQual.ts < 60000) return _contVivoQual.map;
+  const map = {};
+  try {
+    const qr = await env.DB.prepare('SELECT display_phone, quality FROM wa_api_numbers WHERE quality IS NOT NULL').all();
+    for (const r of ((qr && qr.results) || [])) {
+      const k = String(r.display_phone || '').replace(/\D/g, '').slice(-8);
+      if (k.length === 8) map[k] = r.quality;
+    }
+  } catch (_) { /* sem a tabela: sem selo, como no handleGetState */ }
+  _contVivoQual = { ts: Date.now(), map };
+  return map;
+}
+async function handleContVivo(req, env) {
+  const u = await authUser(req, env);
+  if (!u) return err('Não autenticado', 401);
+  let ver = 0;
+  try {
+    const v = await env.DB.prepare('SELECT version FROM dashboard_state WHERE id = 1').first();
+    ver = Number(v && v.version) || 0;
+  } catch (_) { return err('Banco indisponível, tente de novo', 503); }
+  let base;
+  try { base = await _contVivoLeBase(env, ver); } catch (_) { return err('Banco indisponível, tente de novo', 503); }
+  // Copia rasa: o _stateVisivel devolve o MESMO objeto pro diretor, e o corte abaixo nao pode apagar
+  // nada da copia guardada pro proximo que perguntar.
+  const vis = await _stateVisivel(u, { ...base }, env);
+  const out = {};
+  for (const k of _CONT_VIVO_CHAVES) if (vis && vis[k] !== undefined) out[k] = vis[k];
+  const _ehDaCasa = !(noMundoAfiliado(u) || afiliadoSemVinculo(u));
+  if (_ehDaCasa && Array.isArray(out.chips)) out.chips = out.chips.filter((c) => !(c && c.afl));
+  if (Array.isArray(out.chips)) {
+    const qmap = await _contVivoQualidade(env);
+    if (Object.keys(qmap).length) {
+      out.chips = out.chips.map((c) => {
+        if (!c) return c;
+        const q = qmap[String(c.num || '').replace(/\D/g, '').slice(-8)];
+        return q ? { ...c, waquality: q } : c;
+      });
+    }
+  }
+  const sig = (await _sha256Hex(JSON.stringify(out))).slice(0, 20);
+  const versao = (_contVivoBase && _contVivoBase.ver) || ver;
+  let pede = '';
+  try { pede = new URL(req.url).searchParams.get('sig') || ''; } catch (_) {}
+  if (pede && pede === sig) return json({ igual: true, sig, version: versao });
+  return json({ ...out, sig, version: versao });
+}
+
 // ══ ARQUIVO DE LEADS (12/10/2026, item 22 da auditoria) ═════════════════════════════════════
 //
 // O PROBLEMA. O estado inteiro mora numa linha do D1, que aceita 2 MB. Em 12/10 ela estava em 66%
@@ -43575,6 +43668,7 @@ export default {
       // state sync
       if (req.method === 'GET'   && path === '/api/state')   return handleGetState(req, env);
       if (req.method === 'GET'   && path === '/api/state/pulso') return handleStatePulso(req, env);
+      if (req.method === 'GET'   && path === '/api/cont/vivo')   return handleContVivo(req, env);
       if (req.method === 'GET'   && path === '/api/kanban/equipe') return handleKanbanEquipe(req, env);
       if (req.method === 'GET'   && path === '/api/kanban/conversas') return handleKanbanConversas(req, env);
       if (req.method === 'POST'  && path === '/api/state/trim')  return handleStateTrim(req, env);
