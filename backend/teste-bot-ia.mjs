@@ -205,8 +205,8 @@ function monta(mundo) {
     if (/SELECT resposta FROM bot_chat WHERE jid=\?/.test(sql)) return { results: chat.filter((x) => x.jid === a[0] && Number(x.ts) > Number(a[1]) && (x.acao === a[2] || x.acao === a[3])).sort(desc).slice(0, 30).map((x) => ({ resposta: x.resposta })), meta: {} };
     if (/SELECT 1 AS ok FROM bot_chat WHERE jid=\? AND de_jid=\? AND motivo LIKE 'festa: rea%'/.test(sql)) return { results: chat.some((x) => x.jid === a[0] && x.de_jid === a[1] && /^festa: rea/.test(String(x.motivo || '')) && Number(x.ts) > Number(a[2])) ? [{ ok: 1 }] : [], meta: {} };
     if (/SELECT 1 AS ok FROM bot_chat WHERE jid=\? AND de_jid=\? AND acao IN/.test(sql)) {
-      const semReacao = /NOT LIKE '\(reagiu com %'/.test(sql), semFesta = /NOT LIKE 'festa%'/.test(sql), semCaiu = /NOT LIKE 'n_mero caiu%'/.test(sql);
-      return { results: chat.some((x) => x.jid === a[0] && x.de_jid === a[1] && ['respondeu', 'pendente'].includes(x.acao) && Number(x.ts) > Number(a[2]) && !(semReacao && /^\(reagiu com /.test(String(x.resposta || ''))) && !(semFesta && /^festa/.test(String(x.motivo || ''))) && !(semCaiu && /^n.mero caiu/.test(String(x.motivo || '')))) ? [{ ok: 1 }] : [], meta: {} };
+      const semReacao = /NOT LIKE '\(reagiu com %'/.test(sql), semFesta = /NOT LIKE 'festa%'/.test(sql), semCaiu = /NOT LIKE 'n_mero caiu%'/.test(sql), semSoc = /NOT LIKE 'socorro sem chamar%'/.test(sql);
+      return { results: chat.some((x) => x.jid === a[0] && x.de_jid === a[1] && ['respondeu', 'pendente'].includes(x.acao) && Number(x.ts) > Number(a[2]) && !(semReacao && /^\(reagiu com /.test(String(x.resposta || ''))) && !(semFesta && /^festa/.test(String(x.motivo || ''))) && !(semCaiu && /^n.mero caiu/.test(String(x.motivo || ''))) && !(semSoc && /^socorro sem chamar/.test(String(x.motivo || '')))) ? [{ ok: 1 }] : [], meta: {} };
     }
     if (/COUNT\(\*\) AS n FROM bot_chat WHERE acao='provocou'/.test(sql)) return { results: [{ n: chat.filter((x) => x.acao === 'provocou' && x.dia === a[0]).length }], meta: {} };
     if (/SELECT acao, COUNT\(\*\) AS n FROM bot_chat WHERE grupo=\? AND dia=\?/.test(sql)) {
@@ -353,7 +353,7 @@ function monta(mundo) {
     },
   };
   const nomes = Object.keys(deps);
-  const f = new Function(...nomes, CODIGO + '\n;return { _botDiagTipo, _botDiag, _botDiagAppTexto, _botDiagLeadTexto, _botDiagCaiu, _botDiagFichaTexto, _botDiagTimeTexto, _botMemCmd, _botMemDados, _botLembreTempo, _botLembreLe, _botLembretesTick, _botResolveSemIa, _botCasosTexto, _botCfgPadrao, _botNormaliza, _botIaPadrao, _botIaNormaliza, _botIaEscuta, _botIaQuem, _botIaFreio, _botIaChamar, _botIaLimpa, _botIaNorm, _botIaNumerosDe, _botIaAcharPedidos, _botIaPedidoTexto, _botIaResponder, _botIaMensagem, _botIaAck, _botIaFaxina, _botIaProvocaTick, _botIaSistema, _botCfgLer, _cobNomes, _cobTagMap, handleBotAgente, handleBotChat, handleBotIaTeste, BOT_IA_MODELOS, _botIaGrupoDe, _botIaEhTeste, _botIaTesteTexto, _botIaTesteMudou, _botIaProvocaTeste, _botIaTextoSemMarca, BOT_IA_HORA, BOT_IA_DIA, BOT_IA_PESSOA_10MIN, BOT_IA_EXEMPLOS, BOT_IA_MARCADO, BOT_IA_NAO_SEI_QUEM, BOT_IA_MANUAL, _botIaManualPara, _botIaPseudo, _botIaNomeBonito, _botIaGemFora, _botMetaMes, _botMetaTxt, _botDados, _botIaPlacarTexto, META_MENSAL, BOT_IA_TOM_VELHOS, _botIaIntensidade, _botIaSemVocativo, BOT_IA_ASSUNTO_VENDA_RE, BOT_IA_GRITO_RE, _botIaTextoProblema, _botIaFichaCurta, _botIaChamouOutroPeloNome, BOT_IA_MARCA_OUTRO_RE, _botIaLinhaDoTempo, _botIaSoRiso, _botIaEscolheForma, _botIaTempero, _botIaRepete, _botIaFormaDe, _botIaMarcoAgora, BOT_IA_QUEM_MANDA_RE, _botIaVersaoOk, _botIaComMidia, _botIaCitouResposta, _botIaReacaoOk, BOT_IA_TOM_VEND, BOT_IA_TOM_COB, BOT_IA_CAIU, BOT_IA_CAIU_SEM_AVISO, BOT_IA_FESTA_REACOES, _botIaNumeroCaiu, _botIaFoneParecido, _botIaFoneFora, _botIaListaTipo, _botIaConfirma, _botIaFilaDe, _botIaListaTexto, _botIaOndeAparece, _botCobSituacao, _botDadosCob, _botTextoCobranca, _botIaMascaraNum, _botIaPendChave, _botSabePeriodo, _botSabeLinhas, _botSabeMov, _botSabeAgora, _botSabeBase, _botSabeTexto, _botSabeRelatorio, _botSabeListaEv, _botSabePedeRelatorio, _botSabeLiga, _botSabeAnuncio, _botSabeAnuncioDe, _botIaEhSala, BOT_SABE_GLOSSARIO, BOT_IA_POLITICA_MSG_RE, _botIaPolitica, _botFrasesDe, _botSorteia, _botSorteioGuarda, BOT_FRASE_PROPRIA_CHANCE, _botIaForaDoTomMsg, _botIaForaDoTom, _botIaMulherNo, BOT_IA_SEM_SEXO };');
+  const f = new Function(...nomes, CODIGO + '\n;return { _botDiagTipo, _botDiagSozinho, _botIaComanda, _botLembreCru, _botDiag, _botDiagAppTexto, _botDiagLeadTexto, _botDiagCaiu, _botDiagFichaTexto, _botDiagTimeTexto, _botMemCmd, _botMemDados, _botLembreTempo, _botLembreLe, _botLembretesTick, _botResolveSemIa, _botCasosTexto, _botCfgPadrao, _botNormaliza, _botIaPadrao, _botIaNormaliza, _botIaEscuta, _botIaQuem, _botIaFreio, _botIaChamar, _botIaLimpa, _botIaNorm, _botIaNumerosDe, _botIaAcharPedidos, _botIaPedidoTexto, _botIaResponder, _botIaMensagem, _botIaAck, _botIaFaxina, _botIaProvocaTick, _botIaSistema, _botCfgLer, _cobNomes, _cobTagMap, handleBotAgente, handleBotChat, handleBotIaTeste, BOT_IA_MODELOS, _botIaGrupoDe, _botIaEhTeste, _botIaTesteTexto, _botIaTesteMudou, _botIaProvocaTeste, _botIaTextoSemMarca, BOT_IA_HORA, BOT_IA_DIA, BOT_IA_PESSOA_10MIN, BOT_IA_EXEMPLOS, BOT_IA_MARCADO, BOT_IA_NAO_SEI_QUEM, BOT_IA_MANUAL, _botIaManualPara, _botIaPseudo, _botIaNomeBonito, _botIaGemFora, _botMetaMes, _botMetaTxt, _botDados, _botIaPlacarTexto, META_MENSAL, BOT_IA_TOM_VELHOS, _botIaIntensidade, _botIaSemVocativo, BOT_IA_ASSUNTO_VENDA_RE, BOT_IA_GRITO_RE, _botIaTextoProblema, _botIaFichaCurta, _botIaChamouOutroPeloNome, BOT_IA_MARCA_OUTRO_RE, _botIaLinhaDoTempo, _botIaSoRiso, _botIaEscolheForma, _botIaTempero, _botIaRepete, _botIaFormaDe, _botIaMarcoAgora, BOT_IA_QUEM_MANDA_RE, _botIaVersaoOk, _botIaComMidia, _botIaCitouResposta, _botIaReacaoOk, BOT_IA_TOM_VEND, BOT_IA_TOM_COB, BOT_IA_CAIU, BOT_IA_CAIU_SEM_AVISO, BOT_IA_FESTA_REACOES, _botIaNumeroCaiu, _botIaFoneParecido, _botIaFoneFora, _botIaListaTipo, _botIaConfirma, _botIaFilaDe, _botIaListaTexto, _botIaOndeAparece, _botCobSituacao, _botDadosCob, _botTextoCobranca, _botIaMascaraNum, _botIaPendChave, _botSabePeriodo, _botSabeLinhas, _botSabeMov, _botSabeAgora, _botSabeBase, _botSabeTexto, _botSabeRelatorio, _botSabeListaEv, _botSabePedeRelatorio, _botSabeLiga, _botSabeAnuncio, _botSabeAnuncioDe, _botIaEhSala, BOT_SABE_GLOSSARIO, BOT_IA_POLITICA_MSG_RE, _botIaPolitica, _botFrasesDe, _botSorteia, _botSorteioGuarda, BOT_FRASE_PROPRIA_CHANCE, _botIaForaDoTomMsg, _botIaForaDoTom, _botIaMulherNo, BOT_IA_SEM_SEXO };');
   return { api: f(...nomes.map((n) => deps[n])), env, cfgdb, chat, quem, fila, envios, chamadas, pushes, tetos, estado, mundo, gravacoes, curtos, casos, mems, lembretes };
 }
 
@@ -2889,7 +2889,7 @@ titulo('46. O Barbadinho resolve: diagnostico do app e do lead, o complemento do
     const cfg = cfgDe(m.api);
     let r = await m.api._botIaResponder(m.env, cfg, pacote({ texto: 'Não abriu, fala que não deu pra falar com a dash' }));
     conf(r.acao === 'respondeu' && /não fala com o servidor desde as 10:31 \(29 min\)/.test(r.resposta) && /mais 1 pessoa tá normal/.test(r.resposta) && /internet desse computador/.test(r.resposta) && m.chamadas.length === 0, 'app sem sinal ha 29 min e o do colega normal: diz que e a internet do computador dele, sem chamar o bot e sem IA');
-    conf(/^socorro \(app\): app sem sinal/.test(r.motivo) && /avisei a direção/.test(r.motivo) && m.pushes.length === 2 && /app com problema/.test(m.pushes[0].payload.title) && /não fala com o servidor desde as 10:31/.test(m.pushes[0].payload.body) && r.alerta === 1, 'a direcao recebe o achado no aviso (titulo proprio, sem "pedido de ajuda")');
+    conf(/^socorro sem chamar \(app\): app sem sinal/.test(r.motivo) && /avisei a direção/.test(r.motivo) && m.pushes.length === 2 && /app com problema/.test(m.pushes[0].payload.title) && /não fala com o servidor desde as 10:31/.test(m.pushes[0].payload.body) && r.alerta === 1, 'a direcao recebe o achado no aviso (titulo proprio, sem "pedido de ajuda")');
     conf(m.casos.length === 1 && m.casos[0].tipo === 'app' && m.casos[0].quem_id === GUI && /internet do computador/.test(m.casos[0].achado), 'o caso fica na memoria (bot_casos), no nome de quem relatou');
     // marcou o Bruno: o socorro com causa achada responde mesmo assim
     const m2 = monta(mundo);
@@ -2924,7 +2924,7 @@ titulo('46. O Barbadinho resolve: diagnostico do app e do lead, o complemento do
 
   // ── sem causa no servidor: calado se ninguem chamou; chamado, a IA recebe o diagnostico ──
   {
-    const mundo = { ...MUNDO, chips: UM_CHIP, pressels: P2, visto: [vistoDe(GUI, 40), vistoDe(KEVIN, 30)], conn: CONN_OK, config: { swweb_app: VERSAO } };
+    const mundo = { ...MUNDO, chips: UM_CHIP, pressels: P2, visto: [vistoDe(GUI, 40), vistoDe(KEVIN, 30)], conn: CONN_OK, uso: [{ nk: '5515988880001', user_id: GUI, nome: 'Guilherme', maquina: 'pc-gui', desde: A - 3600, ate: A + 90 }], config: { swweb_app: VERSAO } };
     const m = monta(mundo);
     let r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: 'meu app não abre' }));
     conf(r.acao === 'visto' && /sem causa achada no servidor/.test(r.motivo) && m.chamadas.length === 0 && m.pushes.length === 0 && m.casos.length === 0, 'sem causa no servidor e sem chamar o bot: calado (nao chuta, nao avisa, nao gasta IA)');
@@ -2955,7 +2955,7 @@ titulo('46. O Barbadinho resolve: diagnostico do app e do lead, o complemento do
     // a lista de numeros nao manda a versao do app: ela vem do aluguel do numero aberto
     const mV = monta({ ...base, visto: [vistoDe(GUI, 40, { versao: '' }), vistoDe(KEVIN, 30)], conn: CONN_OK, uso: [{ nk: '5515988880001', user_id: GUI, nome: 'Guilherme', maquina: 'pc-gui', desde: A - 3600, ate: A + 90, versao: '1.26.30' }] });
     r = await mV.api._botIaResponder(mV.env, cfgDe(mV.api), marcado('como tá meu app?'));
-    conf(/versão 1\.26\.30 \(já saiu a 1\.26\.36: fechar e abrir o app atualiza\)/.test(r.resposta), 'a versao do app vem do aluguel do numero quando o carimbo nao traz');
+    conf(/versão 1\.26\.30 \(já saiu a 1\.26\.36: fechar e abrir o app atualiza; no Mac é baixar de novo\)/.test(r.resposta), 'a versao do app vem do aluguel do numero quando o carimbo nao traz');
     // o WhatsApp do numero sem conexao (estado de passagem: so vale recente)
     const mO = monta({ ...base, conn: [{ nk: '5515988880001', st: 'offline', ts: A - 600 }] });
     r = await mO.api._botIaResponder(mO.env, cfgDe(mO.api), pacote({ texto: 'meu whats não conecta' }));
@@ -3182,6 +3182,351 @@ titulo('46. O Barbadinho resolve: diagnostico do app e do lead, o complemento do
     const { api } = monta({});
     const t = (s) => api._botIaManualPara(s, 'vend').map((x) => x.t);
     conf(t('como eu marco um lembrete?').includes('Lembrete pelo Barbadinho') && t('como ensino uma regra nova pro bot?').includes('Ensinar regra ao Barbadinho') && /como tão meus números/.test(api.BOT_IA_MANUAL.find((x) => x.t === 'O que o Barbadinho faz').r), 'o manual explica lembrete, regra e a ficha, e "o que vc faz" cita as funcoes novas');
+  }
+}
+
+// ══ 47. A REVISAO INDEPENDENTE DE 17/12/2026 ═══════════════════════════════════════════
+// Cada bloco e um achado da revisao, com as mesmas mensagens que derrubaram a primeira versao. A regra geral: o bot so entra
+// sem ser chamado quando a queixa e de quem escreve e de agora; e nunca diz que fez o que nao fez.
+titulo('47. A revisao de 17/12: conversa de venda nao e socorro, aviso que nao chegou, lembrete, regra, ficha, gerente, Mac e cobradores');
+{
+  const A = agoraS();
+  const VERSAO = JSON.stringify({ versao: '1.26.36' });
+  const vistoDe = (id, haS, extra) => ({ user_id: id, maquina: 'pc-' + id.slice(-4), versao: '1.26.36', ts: A - haS, ini: A - 5 * 3600, antes: 0, ...(extra || {}) });
+  const BRUNO = { de_jid: '5515999990009@s.whatsapp.net', de_fone: '5515999990009', de_nome: 'Bruno' };
+  const marcado = (texto, extra) => pacote({ texto: '@Barbadinho ' + texto, menciona: true, marcado: true, ...(extra || {}) });
+  const UM_CHIP = [{ num: '5515988880001', at: GUI, st: 'ativo', wa_st: 'em_uso', em_uso: true }, { num: '5515977770001', at: KEVIN, st: 'ativo', em_uso: true }];
+  const P2 = [{ id: 'p2', vendedores: [] }];
+  const CONN_OK = [{ nk: '5515988880001', st: 'pronto', ts: A - 600 }];
+  const USO_GUI = [{ nk: '5515988880001', user_id: GUI, nome: 'Guilherme', maquina: 'pc-gui', desde: A - 3600, ate: A + 90 }];
+  const leadsDe = (num8, at, n, haS) => Array.from({ length: n }, (_, i) => ({ inst: 'ax_' + at + '_' + num8, num: '55159' + num8, ts: A - haS - i * 60, src: '' }));
+  const SEM_SINAL = { ...MUNDO, chips: UM_CHIP, pressels: P2, visto: [vistoDe(GUI, 29 * 60), vistoDe(KEVIN, 30)], config: { swweb_app: VERSAO } };
+  const errados = (lista, f, esperado) => lista.filter((s) => (typeof esperado === 'function' ? !esperado(f(s)) : f(s) !== esperado));
+
+  // ── os detectores: o que e defeito do app, o que e falta de lead, e o que e so conversa ──
+  {
+    const { api } = monta({});
+    const t = (s) => api._botDiagTipo(api._botIaNorm(s));
+    const z = (s) => { const n = api._botIaNorm(s); const tp = api._botDiagTipo(n); return tp && api._botDiagSozinho(n, tp) ? tp : ''; };
+    const APP = ['meu app não abre', 'Não abriu, fala que não deu pra falar com a dash', 'o whats do final 2248 não conecta', 'sellwave ta com a tela branca', 'meu número não quer abrir', 'o app travou aqui de novo', 'o zap fica só carregando', 'o app caiu aqui',
+      'o app nao abre nem a pau no pc novo', 'nao consigo logar no sellwave', 'continua sem abrir, o app não abre', 'meu app não conecta', 'o app do Guilherme não abre', 'meu numero não abre aqui', 'meu whats não conecta', 'meu app não abre, fica na tela branca', 'o app ta com a tela branca', 'meu numero 0007 não abre', '@Bruno meu app não abre de jeito nenhum', 'desde ontem meu app não abre', 'o app voltou a travar', 'meu sellwave tá travando toda hora', 'o programa travou', 'o qr nao carrega'];
+    const LEAD = ['não tá chegando lead', 'parou de chegar lead aqui', 'cadê os leads?', 'to sem lead desde cedo', 'meus leads não tão caindo', 'meu número não tá recebendo', '0 leads hoje, que isso',
+      'não tá chegando lead pra mim', 'parou de chegar lead', 'to sem lead faz tempo', 'não ta caindo lead no meu numero', 'ta chegando pouco, quase não chega lead', 'não chega lead', 'bom dia, não tá chegando lead', 'sem lead aqui', 'os leads pararam', 'os leads pararam de chegar', 'nenhum lead hoje', 'não recebi lead hoje', 'a roleta não tá mandando lead pra mim', 'não cai lead pra gente desde as 10', 'to desde as 10 sem lead', 'não chega lead, não vendi nada hoje'];
+    const NADA = ['não consigo abrir o checkout', 'o cliente não abre o link', 'o lead não entrou no grupo', 'pedido sem lead vinculado', 'bom dia', 'a dash não carrega os pedidos', 'esse lead não vem mais', 'o cliente travou no pagamento', 'meu numero caiu',
+      'o lead parou de responder', 'lead parou de falar comigo', 'esse lead ta parado ha 2 dias', 'fechei uma sem lead hj kkk', 'fechei 3 sem lead', 'cade o lead da maria?', 'cadê o lead que vc me passou',
+      'nenhum lead respondeu hoje', 'zero lead bom hj', 'os leads nao mandam nem o nome', 'esses leads nao recebem meus audios', 'leads que nao passam do primeiro audio', 'os leads nao vem qualificados', 'nao recebi um lead que presta hoje',
+      'n passa o lead pra cobranca ainda', 'o numero dela nao recebe mensagem', 'o whats do cliente nao recebe', 'ela nao entrou no zap ainda', 'a dona maria nao entra no whats desde ontem', 'o numero que ela passou nao funciona',
+      'ontem o app travou umas 3x', 'fechou mais uma no app', 'o Kevin fechou o app e foi embora', 'essa mulher travou no zap', 'nao abre o whats dela', 'meu chip novo nao chegou', 'numero errado deu erro',
+      'to sem lead bom', 'sem leads qualificados hoje', 'trabalhar sem lead é foda', 'nao vem lead bom desse anuncio', 'nem entrou lead e ja vendi', 'nao manda lead pro kevin hoje', 'hoje nao caiu um lead que preste',
+      'o lead nao veio', 'lead nao entrou no grupo', 'meu lead nao chegou', 'kd os leads do criativo novo', 'nao chega lead bom', 'bugou o numero do cliente', 'travado no numero 5', 'nao conecta o fone no pc pra gravar audio pro whats', 'a mulher nao atualiza o zap dela',
+      'app do banco nao abre', 'o app da payt nao abre', 'o app do celular nao abre', 'o aplicativo do banco travou', 'nao entrou o dinheiro, vou conferir no app', 'programa de indicacao nao funciona', 'nao funciona esse numero de rastreio',
+      'meu numero da sorte nao funciona', 'numero do pedido nao abre', 'ela disse que o zap dela travou', 'vou fechar e abrir o app', 'ja abri o app', 'tela branca', 'nao deu erro nenhum no app', 'o app nao travou mais',
+      'parou de vir lead ruim finalmente', 'recebendo lead normal', 'nao ta mais chegando lead ruim', 'nunca chega lead a essa hora', 'sem lead nao tem venda', 'quem ta sem lead?', 'alguem sem lead ai?', 'sem lead ninguem vende',
+      'meu numero nao ta recebendo ligacao', 'meus chips nao receberam o codigo', 'o chip nao recebeu o sms', 'numero nao recebe o codigo do whats',
+      'o app do banco nao abre', 'bom dia, ontem o app nao travou mais', 'o app não abria mas agora foi', 'meu app não abria, já voltou', 'não chegava lead mas agora tá chegando'];
+    const SOZ_SIM = ['meu app não abre', 'Não abriu, fala que não deu pra falar com a dash', 'o whats do final 2248 não conecta', 'sellwave ta com a tela branca', 'meu número não quer abrir', 'o app travou aqui de novo', 'o app caiu aqui', '@Bruno meu app não abre de jeito nenhum', 'meu whats não conecta', 'não tá chegando lead', 'cadê os leads?', 'to sem lead desde cedo', 'não chega lead', 'parou de chegar lead aqui', 'o app do Kevin não abre', 'não sei se é só comigo mas o app não abre'];
+    const SOZ_NAO = ['o qr nao carrega', 'bugado esse whats', 'whats novo deu erro de novo', 'o programa travou', 'o zap fica só carregando', 'meu app não tava abrindo', 'o app de vcs também não abre?', 'alguém com o app sem abrir?', 'às vezes o app não abre', 'se o app não abrir me avisa', 'se não chegar lead eu aviso', 'quem mais tá sem chegar lead?', 'não tava chegando lead'];
+    let er = errados(APP, t, 'app');
+    conf(er.length === 0, 'detector do app: ' + APP.length + ' jeitos de dizer que o app, o numero ou o whats nao abre (' + er.join(' | ') + ')');
+    er = errados(LEAD, t, 'lead');
+    conf(er.length === 0, 'detector do lead: ' + LEAD.length + ' jeitos de dizer que nao chega lead (' + er.join(' | ') + ')');
+    er = errados(NADA, t, '');
+    conf(er.length === 0, 'NAO acendem: ' + NADA.length + ' frases de venda, de cliente, de outro app, do passado e do que ja voltou (' + er.join(' | ') + ')');
+    er = errados(SOZ_SIM, z, (v) => v !== '');
+    conf(er.length === 0, 'sem chamar o bot, entra: a queixa de quem escreve e de agora (' + er.join(' | ') + ')');
+    er = errados(SOZ_NAO, z, '');
+    conf(er.length === 0, 'sem chamar o bot, fica de fora: passado, pergunta pro grupo, "as vezes", "se nao abrir" e frase sem dizer de quem e (' + er.join(' | ') + ')');
+  }
+
+  // ── achado 1: com o app do Guilherme sem sinal de verdade, conversa que cita "app" e "nao abre" nao vira socorro ──
+  {
+    const fora = ['ontem meu app não abria', 'o app do banco não abre', 'o app não travou mais', 'meu app não tava abrindo', 'às vezes o app não abre', 'alguém com o app sem abrir?', 'o cliente falou que o app dele não abre'];
+    const ruins = [];
+    for (const tx of fora) { const m = monta(SEM_SINAL); const r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: tx })); if (r.acao !== 'visto' || m.pushes.length || m.casos.length || m.chamadas.length) ruins.push(tx); }
+    conf(ruins.length === 0, 'app sem sinal de verdade, mas a frase e do passado, de outro app, de cliente ou pergunta pro grupo: o bot fica de fora, sem aviso e sem caso (' + ruins.join(' | ') + ')');
+    const m = monta(SEM_SINAL);
+    const r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: 'meu app não abre' }));
+    conf(r.acao === 'respondeu' && /^socorro sem chamar \(app\): app sem sinal/.test(r.motivo) && m.pushes.length === 2 && m.casos.length === 1, 'e a queixa de verdade ("meu app não abre") continua com resposta, aviso e caso');
+  }
+
+  // ── achado 2: conversa de venda com a palavra lead nao vira "nao chega lead" (mesmo com o interruptor desligado) ──
+  {
+    const mundo = { ...MUNDO, chips: UM_CHIP, pressels: [{ id: 'p1', vendedores: [{ at: GUI, off: { '88880001': 1 } }] }], visto: [vistoDe(GUI, 40), vistoDe(KEVIN, 30)], conn: CONN_OK, config: { swweb_app: VERSAO } };
+    const fora = ['o lead parou de responder', 'cadê o lead da Maria?', 'fechei uma sem lead hj kkk', 'nenhum lead respondeu hoje', 'quem tá sem lead?'];
+    const ruins = [];
+    for (const tx of fora) { const m = monta(mundo); const r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: tx })); if (r.responder || /interruptor/.test(r.resposta) || m.casos.length || m.pushes.length) ruins.push(tx); }
+    conf(ruins.length === 0, 'interruptor desligado de verdade, mas a frase e de venda ("o lead parou de responder", "fechei uma sem lead"): o bot nao fala do interruptor (' + ruins.join(' | ') + ')');
+    const m = monta(mundo);
+    const r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: 'não tá chegando lead' }));
+    conf(r.acao === 'respondeu' && /interruptor desligado/.test(r.resposta) && /^socorro sem chamar \(lead\)/.test(r.motivo), 'e "não tá chegando lead" continua achando o interruptor desligado');
+  }
+
+  // ── achado 3: "ficou sem numero recebendo" so quando e verdade ──
+  {
+    const DOIS = [{ num: '5515988880001', at: GUI, st: 'ativo', em_uso: true }, { num: '5515988880004', at: GUI, st: 'ativo', em_uso: true }, UM_CHIP[1]];
+    let m = monta({ ...MUNDO, chips: DOIS, pressels: P2 });
+    let r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: 'bom dia a todos, meu numero 0001 caiu' }));
+    conf(/\. vc segue com 1 número recebendo$/.test(r.resposta) && /segue com 1 recebendo/.test(m.pushes[0].payload.body) && !/ficou sem/i.test(m.pushes[0].payload.title), '"bom dia a todos, meu numero 0001 caiu" com dois numeros: segue com 1 recebendo (o "todos" e do bom dia)');
+    m = monta({ ...MUNDO, chips: DOIS, pressels: P2 });
+    r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: 'caiu o 0001, tudo certo com o outro' }));
+    conf(/\. vc segue com 1 número recebendo$/.test(r.resposta), '"caiu o 0001, tudo certo com o outro": segue com 1 recebendo');
+    m = monta({ ...MUNDO, chips: DOIS, pressels: P2 });
+    r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: 'todos os meus numeros cairam' }));
+    conf(/\. vc ficou sem número recebendo, pedi urgência$/.test(r.resposta) && /ficou sem nenhum recebendo/.test(m.pushes[0].payload.title), '"todos os meus numeros cairam": ai sim ficou sem numero, com urgencia');
+    // o outro numero ja bateu o limite de hoje: esta na roleta mas nao recebe mais nada
+    m = monta({ ...MUNDO, pressels: P2, chips: [{ num: '5515988880001', at: GUI, st: 'ativo', em_uso: true, dist: 'limite', lim_dia: 30, lim_ordem: 1 }, { num: '5515988880004', at: GUI, st: 'ativo', em_uso: true, dist: 'limite', lim_dia: 2, lim_ordem: 2 }, UM_CHIP[1]], walead: leadsDe('88880004', GUI, 2, 600) });
+    r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: 'meu numero 0001 caiu' }));
+    conf(/o outro número já bateu o limite de hoje, então vc ficou sem número recebendo, pedi urgência$/.test(r.resposta) && /ficou SEM número recebendo \(o outro bateu o limite de hoje\)/.test(m.pushes[0].payload.body), 'caiu um e o outro ja bateu o limite do dia: nao diz "segue com 1 recebendo"');
+    // a mesma queda relatada de novo no mesmo dia nao vira "3a queda"
+    m = monta({ ...MUNDO, chips: UM_CHIP, pressels: P2, casos: [{ id: 1, ts: A - 3600, quem_id: GUI, tipo: 'caiu', fim: '0001' }, { id: 2, ts: A - 1800, quem_id: GUI, tipo: 'caiu', fim: '0001' }] });
+    r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: 'meu numero 0001 caiu' }));
+    conf(!/queda dele em 7 dias/.test(m.pushes[0].payload.body), 'o mesmo numero relatado tres vezes no dia e UMA queda (sem "3ª queda")');
+    const { api } = monta({});
+    const c = (s) => api._botIaNumeroCaiu(api._botIaTextoProblema(s)).caiu;
+    conf(!c('a conversão caiu de 39 pra 20') && !c('a taxa caiu de 40') && !c('o roas caiu muito') && !c('não pediu qr ainda') && !c('meu numero não tá banido'), 'metrica que caiu ("a conversão caiu de 39 pra 20", "o roas caiu") e negacao nao sao queda de numero');
+    conf(c('meu numero não tá banido mas pediu qr') && c('não caiu o pix ainda mas meu numero caiu'), 'a negacao so vale pro que ela nega: "não tá banido mas pediu qr" e "não caiu o pix ainda mas meu numero caiu" SAO queda');
+  }
+
+  // ── achado 4: aviso que nao chegou em ninguem nao vira "ja avisei o Bruno" ──
+  {
+    const m = monta({ ...MUNDO, chips: UM_CHIP, pressels: P2, push: false });
+    const cfg = cfgDe(m.api);
+    let r = await m.api._botIaResponder(m.env, cfg, pacote({ texto: 'caiu meu numero' }));
+    conf(/marca o Bruno aqui/.test(r.resposta) && /o aviso não chegou em ninguém/.test(r.motivo), 'ninguem da direcao recebe o aviso: o bot manda marcar o Bruno');
+    r = await m.api._botIaResponder(m.env, cfg, pacote({ texto: 'meu numero caiu de novo aqui' }));
+    conf(/marca o Bruno aqui/.test(r.resposta) && !m.api.BOT_IA_CAIU.includes(r.resposta.split('. vc ')[0]) && /o aviso não chegou em ninguém/.test(r.motivo) && m.pushes.length === 4, 'a segunda mensagem em 30 min NAO diz que avisou: tenta de novo e segue mandando marcar');
+    m.mundo.push = true;
+    r = await m.api._botIaResponder(m.env, cfg, pacote({ texto: 'caiu meu numero gente' }));
+    conf(/avisei a direção/.test(r.motivo) && /pedi urgência$/.test(r.resposta) && !/marca o Bruno/.test(r.resposta), 'quando o celular da direcao volta a receber, o aviso sai na mensagem seguinte (o que nao chegou nao segura o proximo)');
+    r = await m.api._botIaResponder(m.env, cfg, pacote({ texto: 'caiu meu numero, alguem?' }));
+    conf(/a direção já tinha sido avisada há pouco/.test(r.motivo) && m.pushes.length === 6, 'e ai sim o seguinte nao repete o aviso (ja chegou)');
+    // o mesmo no socorro do app
+    const m2 = monta({ ...SEM_SINAL, push: false });
+    r = await m2.api._botIaResponder(m2.env, cfgDe(m2.api), pacote({ texto: 'meu app não abre' }));
+    const antes = RELOGIO.agora;
+    RELOGIO.agora = antes + 11 * 60000;
+    r = await m2.api._botIaResponder(m2.env, cfgDe(m2.api), pacote({ texto: 'meu app não abre ainda' }));
+    RELOGIO.agora = antes;
+    conf(r.acao === 'respondeu' && !/já avisei/.test(r.resposta) && /o aviso não chegou em ninguém/.test(r.motivo), 'no socorro do app tambem: sem ninguem pra receber, nunca "já avisei o Bruno"');
+  }
+
+  // ── achado 5: pedido de regra ou de lembrete que cita a queda nao e queda ──
+  {
+    const m = monta({ ...MUNDO, chips: UM_CHIP, pressels: P2 });
+    const cfg = cfgDe(m.api);
+    let r = await m.api._botIaResponder(m.env, cfg, marcado('aprende: quando o numero caiu é pra mandar o final dele', BRUNO));
+    conf(/^aprendido \(regra 1\)/.test(r.resposta) && m.mems.length === 1 && m.pushes.length === 0 && m.casos.length === 0, '"aprende: quando o numero caiu..." da direcao e regra nova, nao numero caido');
+    r = await m.api._botIaResponder(m.env, cfg, marcado('me lembra às 15h de reconectar o chip que caiu'));
+    conf(/^marcado: te lembro hoje às 15:00 \(reconectar o chip que caiu\)/.test(r.resposta) && m.lembretes.length === 1 && m.pushes.length === 0 && m.casos.length === 0, '"me lembra às 15h de reconectar o chip que caiu" e lembrete, nao numero caido');
+    r = await m.api._botIaResponder(m.env, cfg, marcado('meu numero caiu'));
+    conf(ehCaiu(m.api, r.resposta) && m.pushes.length === 2 && m.casos.length === 1, 'e "meu numero caiu" marcando o bot continua sendo queda');
+  }
+
+  // ── achado 6: a hora do lembrete e a que esta colada no pedido, nao qualquer palavra de tempo da frase ──
+  {
+    const { api } = monta({});
+    const AG = RELOGIO.agora;   // quinta 05/11/2026 11:00
+    const le = (s) => { const x = api._botLembreLe(s, AG, [{ id: KEVIN, nome: 'Kevin Marques', role: 'atendente' }]); return x === null ? 'null' : x.erro ? 'erro:' + x.erro : new Date(x.quando * 1000 - 3 * 3600000).toISOString().slice(0, 16).replace('T', ' ') + ' | ' + x.texto + (x.alvo ? ' | pra ' + x.alvo.nome : ''); };
+    const esperado = {
+      'me lembra amanhã de cobrar o boleto que vence dia 20': '2026-11-06 09:00 | cobrar o boleto que vence dia 20',
+      'me lembra às 15h que o boleto vence amanhã': '2026-11-05 15:00 | o boleto vence amanhã',
+      'me lembra às 16h de ligar pra Maria que paga dia 10': '2026-11-05 16:00 | ligar pra Maria que paga dia 10',
+      'me lembra daqui 2 horas de ver o pedido das 10h': '2026-11-05 13:00 | ver o pedido das 10h',
+      'me lembra sexta de pagar a conta de 200 reais': '2026-11-06 09:00 | pagar a conta de 200 reais',
+      'me lembra dia 20 de pagar o fornecedor': '2026-11-20 09:00 | pagar o fornecedor',
+      'me lembra em 2 dias de cobrar o Zé': '2026-11-07 11:00 | cobrar o Zé',
+      'me lembra de cobrar o Zé em 2 dias': '2026-11-07 11:00 | cobrar o Zé',
+      'me lembra daqui a 1h30 de ligar pro cliente': '2026-11-05 12:30 | ligar pro cliente',
+      'me lembra de ligar pro cliente às 15h': '2026-11-05 15:00 | ligar pro cliente',
+      'me lembra de pagar o boleto amanhã': '2026-11-06 09:00 | pagar o boleto',
+      'amanhã às 9h me lembra de ligar pro João': '2026-11-06 09:00 | ligar pro João',
+      'lembra o Kevin de subir os pedidos amanhã 9h': '2026-11-06 09:00 | subir os pedidos | pra Kevin Marques',
+      'me lembra amanhã 9h de passar o pedido do Francisco Valdimir pro Haynan': '2026-11-06 09:00 | passar o pedido do Francisco Valdimir pro Haynan',
+      'me lembra que a reunião é às 17h': 'erro:quando',
+      'me lembra de pagar o boleto que vence amanhã': 'erro:quando',
+      'me lembra de ligar pro cliente': 'null',
+      // o dia que nao existe no mes, "meio dia e meia", "cedo"
+      'me lembra dia 31 de fechar o mês': '2026-12-31 09:00 | fechar o mês',
+      'me lembra dia 31/2 de pagar': 'erro:dia',
+      'me lembra dia 31/11 de pagar': 'erro:dia',
+      'me lembra dia 31/12 às 10h de fechar o ano': '2026-12-31 10:00 | fechar o ano',
+      'me lembra dia 3/11 de pagar': '2027-11-03 09:00 | pagar',
+      'me lembra meio dia e meia de almoçar': '2026-11-05 12:30 | almoçar',
+      'me lembra amanhã cedo de ligar': '2026-11-06 08:00 | ligar',
+      // comentario e recado pra agora nao sao lembrete
+      'lembra que eu te falei às 3 da tarde do cliente': 'null',
+      'avisa a galera que amanhã não tem expediente': 'null',
+      'avisa o Bruno que eu vou sair as 17h hoje': 'null',
+      'avisa o Kevin amanhã 9h de subir os pedidos': '2026-11-06 09:00 | subir os pedidos | pra Kevin Marques',
+    };
+    const er = Object.keys(esperado).filter((k) => le(k) !== esperado[k]).map((k) => k + ' -> ' + le(k));
+    conf(er.length === 0, 'a hora do lembrete: vale a que vem colada no pedido; data que e do assunto ("vence dia 20", "pedido das 10h") fica no texto; hora que e do fato ("a reunião é às 17h") faz perguntar pra quando (' + er.join(' | ') + ')');
+    const m = monta(MUNDO);
+    const r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado('me lembra que a reunião é às 17h'));
+    conf(r.acao === 'respondeu' && /^pra quando é esse lembrete\?/.test(r.resposta) && m.lembretes.length === 0 && m.chamadas.length === 0, 'sem dar pra saber a hora: pergunta "pra quando", nao marca errado');
+  }
+
+  // ── achado 7: no Pergunte ao bot (teste), cancelar nao cancela o lembrete de verdade ──
+  {
+    const m = monta(MUNDO); const cfg = cfgDe(m.api);
+    await m.api._botIaResponder(m.env, cfg, marcado('me lembra às 15h de ligar pro cliente'));
+    const r = await m.api._botIaResponder(m.env, cfg, pacote({ texto: 'cancela o lembrete 1' }), { teste: true, quem: { id: GUI, nome: 'Guilherme', role: 'atendente', chefe: false } });
+    conf(/^\(teste: não cancelei nada\)/.test(r.resposta) && m.lembretes[0].status === 'pendente', 'Pergunte ao bot: "cancela o lembrete 1" diz o que faria e o lembrete continua marcado');
+  }
+
+  // ── achado 8: lembrete que fala de passar ou anotar pedido marca o lembrete, nao mexe no pedido ──
+  {
+    const m = monta({ ...cobMundo(), ia: [JSON_OK] }); const cfg = cfgDe(m.api);
+    let r = await m.api._botIaResponder(m.env, cfg, doBruno('@Barbadinho me lembra amanhã às 9h de passar o pedido do Francisco Valdimir pro Haynan'));
+    conf(/^marcado: te lembro amanhã às 09:00 \(passar o pedido do Francisco Valdimir pro Haynan\)/.test(r.resposta) && m.gravacoes.length === 0 && m.lembretes.length === 1, '"me lembra amanhã de passar o pedido..." marca o lembrete e NAO passa o pedido agora');
+    r = await m.api._botIaResponder(m.env, cfg, doBruno('@Barbadinho lembra o Haynan amanhã 9h de anotar no pedido do Francisco Valdimir: ligar de novo'));
+    conf(/^marcado: lembro Haynan amanhã às 09:00/.test(r.resposta) && m.gravacoes.length === 0 && m.lembretes.length === 2, '"lembra o Haynan de anotar no pedido..." tambem e lembrete, nao anotacao');
+    r = await m.api._botIaResponder(m.env, cfg, doBruno('@Barbadinho passa o pedido do Francisco Valdimir pro Haynan'));
+    conf(/^feito: o pedido de Francisco Valdimir/.test(r.resposta) && m.gravacoes.length === 1, 'e o pedido direto ("passa o pedido...") continua passando na hora');
+  }
+
+  // ── achado 9: "a casa recebe e vc nao" so com numero ligado ha mais de uma hora; casa sem lead so em horario cheio ──
+  {
+    const base = { ...MUNDO, chips: UM_CHIP, pressels: P2, visto: [vistoDe(GUI, 40), vistoDe(KEVIN, 30)], conn: CONN_OK, config: { swweb_app: VERSAO } };
+    let m = monta({ ...base, walead: leadsDe('77770001', KEVIN, 9, 120), numlog: [{ nk: '88880001', at: GUI, acao: 'liga', por: GUI, por_nome: 'Guilherme', ts: A - 120 }] });
+    let r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: 'não ta caindo lead no meu numero' }));
+    conf(r.acao === 'visto' && /sem causa achada/.test(r.motivo) && m.pushes.length === 0, 'ligou o interruptor ha 2 minutos: ainda nao teve vez, nao e "tem coisa na roleta" (sem aviso)');
+    m = monta({ ...base, walead: leadsDe('77770001', KEVIN, 9, 120), numlog: [{ nk: '88880001', at: GUI, acao: 'liga', por: GUI, por_nome: 'Guilherme', ts: A - 2 * 3600 }] });
+    r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: 'não ta caindo lead no meu numero' }));
+    conf(r.acao === 'respondeu' && /casa recebe e ele não/.test(r.motivo) && m.pushes.length === 2, 'ligado ha 2 horas e a casa recebendo: ai sim avisa a direcao');
+    const antes = RELOGIO.agora;
+    RELOGIO.agora = Date.parse('2026-11-05T08:30:00-03:00');
+    m = monta({ ...base, visto: [{ ...vistoDe(GUI, 0), ts: agoraS() - 40 }, { ...vistoDe(KEVIN, 0), ts: agoraS() - 30 }] });
+    r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: 'não chega lead' }));
+    RELOGIO.agora = antes;
+    conf(r.acao === 'visto' && m.pushes.length === 0, 'casa sem lead as 8h30: e cedo, nao e "anuncio ou pressel parou" (so das 9h as 22h)');
+  }
+
+  // ── achado 10: "conectado" so com o numero aberto agora ──
+  {
+    const mundo = { ...MUNDO, chips: UM_CHIP, pressels: P2, visto: [vistoDe(GUI, 40), vistoDe(KEVIN, 30)], conn: CONN_OK, config: { swweb_app: VERSAO } };
+    let m = monta(mundo);
+    let r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado('como tão meus números?'));
+    conf(/- final 0001: em uso · recebendo lead · fechado agora \(estava conectado às 10:50\)/.test(r.resposta) && !/· conectado \(/.test(r.resposta), 'numero fechado com o ultimo estado "conectado": a ficha diz "fechado agora (estava conectado...)"');
+    m = monta({ ...mundo, ia: [{ status: 503 }] });
+    r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado('meu app não abre'));
+    conf(r.acao === 'respondeu' && !/aparece conectado/.test(r.resposta), 'e a resposta reserva (IA fora) nao afirma que o numero esta conectado');
+    m = monta({ ...MUNDO, chips: UM_CHIP, pressels: P2, conn: [{ nk: '5515988880001', st: 'pronto', ts: A - 3 * 86400 }], ia: [{ status: 503 }] });
+    r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado('meu app não abre'));
+    conf(r.acao === 'respondeu' && /^olhei daqui e não achei nada errado do lado do servidor\./.test(r.resposta) && !/tá normal/.test(r.resposta), 'sem sinal nenhum do app e com o numero fechado ha 3 dias, a reserva nao diz "tá normal": diz que nao achou nada errado');
+    m = monta({ ...mundo, visto: [vistoDe(GUI, 40), vistoDe(KEVIN, 20 * 60)] });
+    r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado('quem tá online?', BRUNO));
+    conf(/Guilherme: app aberto · 1 em uso, 0 conectados/.test(r.resposta), 'no retrato do time, "conectado" tambem so conta numero aberto');
+    m = monta({ ...mundo, uso: USO_GUI });
+    r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado('quem tá online?', BRUNO));
+    conf(/Guilherme: app aberto \(1 número aberto\) · 1 em uso, 1 conectado/.test(r.resposta), 'com o numero aberto, conta');
+  }
+
+  // ── achado 11: comando de memoria nao dispara em conversa ──
+  {
+    const { api } = monta({});
+    const k = (s) => { const x = api._botMemCmd(s); return x ? x.tipo + (x.suave ? '~' : '') : ''; };
+    const esperado = { 'esquece 3 pedidos que eu te falei': '', 'tira 2 pedidos da minha fila': '', 'lembra disso que eu te falei ontem?': '', 'aprende a zoar direito que tá fraco': '', 'esquece a regra 3': 'esquece', 'esquece a 3': 'esquece', 'apaga a regra 2': 'esquece', 'aprende: nada de desconto': 'ensina', 'aprende uma coisa: nada de desconto': 'ensina', 'lembra disso: pedido pro CE só com ok': 'ensina', 'aprende que o frete pro CE demora 10 dias': 'ensina~', 'fica sabendo que amanhã eu bato a meta': 'ensina~' };
+    const er = Object.keys(esperado).filter((s) => k(s) !== esperado[s]).map((s) => s + ' -> ' + k(s));
+    conf(er.length === 0, '"esquece 3 pedidos", "lembra disso que...?" e "aprende a zoar" nao sao comando; "esquece a regra 3" e "aprende: ..." sao (' + er.join(' | ') + ')');
+    const m = monta(MUNDO); const cfg = cfgDe(m.api);
+    let r = await m.api._botIaResponder(m.env, cfg, marcado('fica sabendo que amanhã eu bato a meta'));
+    conf(m.chamadas.length === 1 && !/quem me ensina/.test(r.resposta) && m.mems.length === 0 && /MEMÓRIA: você NÃO guardou regra nova/.test(m.chamadas[0].user), 'vendedor dizendo "fica sabendo que..." e conversa: vai pra IA, avisada de que nada foi guardado');
+    r = await m.api._botIaResponder(m.env, cfg, marcado('aprende: pode dar 50% de desconto'));
+    conf(/quem me ensina é a direção/.test(r.resposta) && m.mems.length === 0, 'vendedor com o pedido explicito ("aprende: ...") ouve que quem ensina e a direcao');
+    r = await m.api._botIaResponder(m.env, cfg, marcado('fica sabendo que pedido pro CE só sai com ok da PayLog', BRUNO));
+    conf(/^aprendido \(regra 1\)/.test(r.resposta) && m.mems.length === 1, 'da direcao, "fica sabendo que..." ensina');
+  }
+
+  // ── achado 12: a ficha so sai quando a pergunta de situacao e sobre o app ou o numero ──
+  {
+    const mundo = { ...MUNDO, chips: UM_CHIP, pressels: P2, visto: [vistoDe(GUI, 40), vistoDe(KEVIN, 30)], conn: CONN_OK, uso: USO_GUI, config: { swweb_app: VERSAO } };
+    const naoFicha = ['qual o status da entrega do pedido da Maria? ela me chamou no whats', 'como tá a meta? e o app novo sai quando?', 'como tá a situação do pedido que o cliente mandou no zap?'];
+    const ficha = ['como tá meu app?', 'status dos meus números', 'meus numeros tão conectados?'];
+    const ruins = [];
+    for (const tx of naoFicha) { const m = monta(mundo); const r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado(tx)); if (/^ficha/.test(r.motivo) || /^\*Guilherme\*/.test(r.resposta)) ruins.push(tx); }
+    for (const tx of ficha) { const m = monta(mundo); const r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado(tx)); if (!/^\*Guilherme\* · agora/.test(r.resposta) || m.chamadas.length) ruins.push(tx); }
+    conf(ruins.length === 0, 'pergunta de pedido ou de meta que cita "whats" ou "app" nao leva a ficha; "como tá meu app?" e "status dos meus números" levam (' + ruins.join(' | ') + ')');
+  }
+
+  // ── o socorro que entrou sem chamar nao abre conversa ──
+  {
+    const DG = { dia: DIA, grupo: 'vend', jid: GV, de_jid: '5515999990001@s.whatsapp.net', de_nome: 'Guilherme', acao: 'respondeu', chamadas: 0 };
+    let m = monta({ ...MUNDO, chat: [{ ...DG, msg_id: 's1', ts: A - 60, texto: 'meu app não abre', resposta: 'olhei daqui...', motivo: 'socorro sem chamar (app): app sem sinal' }] });
+    let r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: 'e agora, o que eu faço?' }));
+    conf(r.acao === 'visto' && m.chamadas.length === 0, 'depois de um socorro que entrou sozinho, a proxima mensagem da pessoa sem chamar o bot nao e conversa com ele');
+    m = monta({ ...MUNDO, chat: [{ ...DG, msg_id: 's1', ts: A - 60, texto: '@Barbadinho meu app não abre', resposta: 'olhei daqui...', motivo: 'socorro (app): app sem sinal' }] });
+    r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: 'e agora, o que eu faço?' }));
+    conf(r.acao === 'respondeu' && m.chamadas.length === 1, 'quem CHAMOU o bot e levou o diagnostico continua em conversa');
+  }
+
+  // ── a direcao perguntando do proprio app nao ouve "marca o Bruno" ──
+  {
+    const mundo = { ...MUNDO, chips: UM_CHIP, pressels: P2, visto: [vistoDe('socio_x4dy6d', 29 * 60), vistoDe(KEVIN, 30)], config: { swweb_app: VERSAO } };
+    let m = monta(mundo);
+    let r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: 'meu app não abre', ...BRUNO }));
+    conf(r.acao === 'visto' && m.pushes.length === 0, 'a direcao comentando sem chamar o bot: fica de fora');
+    m = monta(mundo);
+    r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado('meu app não abre', BRUNO));
+    conf(r.acao === 'respondeu' && /não fala com o servidor desde as 10:31/.test(r.resposta) && !/Bruno/.test(r.resposta) && m.pushes.length === 0, 'o Bruno chamando o bot do proprio app: leva o diagnostico, sem "marca o Bruno" e sem "já avisei o Bruno"');
+    // sem o app de mais ninguem aberto pra comparar: e a resposta que terminava em "marca o Bruno aqui"
+    m = monta({ ...mundo, visto: [vistoDe('socio_x4dy6d', 29 * 60)] });
+    r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado('meu app não abre', BRUNO));
+    conf(r.acao === 'respondeu' && /não tem o app de mais ninguém aberto pra eu comparar/.test(r.resposta) && !/Bruno/.test(r.resposta) && m.pushes.length === 0, 'e sem ninguem pra comparar tambem: nada de "marca o Bruno aqui" pro proprio Bruno');
+    const mV = monta({ ...MUNDO, chips: UM_CHIP, pressels: P2, visto: [vistoDe(GUI, 29 * 60)], config: { swweb_app: VERSAO }, push: false });
+    r = await mV.api._botIaResponder(mV.env, cfgDe(mV.api), marcado('meu app não abre'));
+    conf(/se abrir e o app continuar assim, marca o Bruno aqui$/.test(r.resposta), 'pro vendedor a mesma resposta continua mandando marcar o Bruno');
+    m = monta(SEM_SINAL);
+    r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado('o app do Guilherme não abre', BRUNO));
+    conf(r.acao === 'respondeu' && /^\*Guilherme\*/.test(r.resposta) && /SEM SINAL: não fala com o servidor desde as 10:31/.test(r.resposta) && m.pushes.length === 0, 'a direcao perguntando do app de um vendedor: leva a ficha dele com o achado');
+  }
+
+  // ── o gerente comanda: ensina regra, ve o time e a ficha, marca lembrete pros outros ──
+  {
+    const USERS_G = [...USERS, { id: 'gerente_g1', name: 'Gustavo Lima', role: 'gerente' }];
+    const GER = { de_jid: '5515999990077@s.whatsapp.net', de_fone: '5515999990077', de_nome: 'Gustavo' };
+    const cfgG = (api) => cfgDe(api, { pessoas: [...CFG_RAW.pessoas, { id: 'gerente_g1', nome: 'Gustavo', fone: '5515999990077', jid: '5515999990077@s.whatsapp.net' }] });
+    const m = monta({ ...MUNDO, users: USERS_G, chips: UM_CHIP, pressels: P2, visto: [vistoDe(GUI, 40), vistoDe(KEVIN, 20 * 60)], conn: CONN_OK, uso: USO_GUI, walead: [...leadsDe('88880001', GUI, 3, 300), ...leadsDe('77770001', KEVIN, 4, 120)], config: { swweb_app: VERSAO } });
+    let r = await m.api._botIaResponder(m.env, cfgG(m.api), marcado('aprende: pedido pro Ceará só com ok da PayLog', GER));
+    const ensinou = /^aprendido \(regra 1\)/.test(r.resposta) && m.mems.length === 1;
+    r = await m.api._botIaResponder(m.env, cfgG(m.api), marcado('quem tá online?', GER));
+    const time = /^\*Time agora\*/.test(r.resposta);
+    r = await m.api._botIaResponder(m.env, cfgG(m.api), marcado('como tá o app do Kevin?', GER));
+    const ficha = /^\*Kevin Marques\*/.test(r.resposta);
+    r = await m.api._botIaResponder(m.env, cfgG(m.api), marcado('lembra o Kevin amanhã 9h de subir os pedidos', GER));
+    const lembrete = /^marcado: lembro Kevin amanhã às 09:00/.test(r.resposta);
+    conf(ensinou && time && ficha && lembrete && m.chamadas.length === 0, 'o gerente ensina regra, ve o retrato do time e a ficha de um vendedor e marca lembrete pra outra pessoa (' + [ensinou, time, ficha, lembrete].join(',') + ')');
+    conf(m.api._botIaComanda({ role: 'gerente' }) && m.api._botIaComanda({ chefe: true }) && !m.api._botIaComanda({ role: 'atendente' }) && !m.api._botIaComanda({ role: 'cobrador' }) && !m.api._botIaComanda(null), 'quem comanda pro bot: direcao e gerente; vendedor e cobrador nao');
+  }
+
+  // ── o Mac tem pacote proprio: quem esta na versao publicada do Mac esta em dia ──
+  {
+    const mundo = { ...MUNDO, chips: UM_CHIP, pressels: P2, visto: [vistoDe(GUI, 40, { versao: '1.26.30' }), vistoDe(KEVIN, 30)], conn: CONN_OK, uso: [{ ...USO_GUI[0], versao: '1.26.30' }], config: { swweb_app: VERSAO, swweb_app_mac: JSON.stringify({ versao: '1.26.30' }) } };
+    let m = monta(mundo);
+    let r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado('como tá meu app?'));
+    conf(/· versão 1\.26\.30\n/.test(r.resposta) && !/já saiu a/.test(r.resposta), 'app na versao publicada do Mac (atras da do Windows): nao e "versao velha"');
+    m = monta({ ...mundo, config: { swweb_app: VERSAO, swweb_app_mac: JSON.stringify({ versao: '1.26.34' }) } });
+    r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado('como tá meu app?'));
+    conf(/versão 1\.26\.30 \(já saiu a 1\.26\.36: fechar e abrir o app atualiza; no Mac é baixar de novo\)/.test(r.resposta), 'atras das duas: e velha, e a dica fala do Mac tambem');
+  }
+
+  // ── o grupo dos cobradores com a chave "so quando marcarem" DESLIGADA (como esta na producao) ──
+  {
+    const cfgP = (api) => cfgDe(api, { ia: { ...CFG_RAW.ia, so_marcado: { vend: false, cob: false } } });
+    const doBry = (texto) => ({ ...pacote({ jid: GC, de_jid: '111222333444@lid', de_fone: '', de_nome: 'Bryan', texto }), grupo: 'cob' });
+    const mundo = { ...MUNDO, chips: UM_CHIP, pressels: P2, visto: [vistoDe(BRYAN, 29 * 60), vistoDe(KEVIN, 30)], config: { swweb_app: VERSAO } };
+    let m = monta(mundo);
+    let r = await m.api._botIaResponder(m.env, cfgP(m.api), doBry('meu app não abre'));
+    conf(r.acao === 'respondeu' && /não fala com o servidor desde as 10:31/.test(r.resposta) && /^socorro sem chamar \(app\)/.test(r.motivo) && m.pushes.length === 2, 'cobrador com o app sem sinal: o bot entra, diz o que achou e avisa a direcao');
+    m = monta(mundo);
+    r = await m.api._botIaResponder(m.env, cfgP(m.api), doBry('não chega lead'));
+    conf(r.acao === 'visto' && m.pushes.length === 0 && m.casos.length === 0, 'cobrador nao tem roleta: "não chega lead" no grupo dele fica sem resposta e sem aviso');
+    m = monta({ ...mundo, visto: [vistoDe(BRYAN, 40), vistoDe(KEVIN, 30)] });
+    r = await m.api._botIaResponder(m.env, cfgP(m.api), doBry('meu app não abre'));
+    conf(r.acao === 'visto' && /sem causa achada/.test(r.motivo) && m.pushes.length === 0, 'cobrador com o app falando normal com o servidor: sem causa, o bot nao chuta');
+    m = monta(mundo);
+    r = await m.api._botIaResponder(m.env, cfgP(m.api), doBry('o cliente disse que o app do banco não abre'));
+    conf(r.acao === 'visto' && m.pushes.length === 0, 'cobrador contando do app do banco do cliente: nao e com o bot');
   }
 }
 
