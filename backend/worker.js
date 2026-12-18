@@ -15619,7 +15619,6 @@ const BOT_IA_AVISO_REPETE_S = 1800;
 // A CHEGADA NO GRUPO (sai uma vez quando o bot de IA e ligado no grupo). 06/11/2026, pedido do Bruno: "boas-vindas bem
 // animada, falando o que ele resolve e que a galera pode chamar ele" (a mesma que saiu na estreia, nos dois grupos).
 const BOT_IA_APRESENTACAO = { vend: "🚨 CHEGOU O BARBADINHO, RAPAZIADA! 🚨\nAgora com consciência própria 🧠🔥 e morando aqui no grupo.\n\nMe marca (@Barbadinho) que eu:\n✅ tiro dúvida de pedido, número, meta do mês e de como usar a dash e o app\n🛠️ ajudo quando o número cair ou o pedido não subir\n🍾 comemoro cada venda junto com vcs\n😂 e aguento zoeira (mas devolvo, hein)\n\nBora vender que hoje o placar é nosso! 💰🚀", cob: "🚨 CHEGOU O BARBADINHO, TIME DA COBRANÇA! 🚨\nAgora com consciência própria 🧠🔥 e morando aqui no grupo.\n\nMe marca (@Barbadinho) que eu:\n✅ vejo se o cliente pagou e de quem é a fila, pelo nome ou telefone\n📦 passo o rastreio e a situação do pedido\n🛠️ ajudo quando der problema no app ou na dash\n🍾 comemoro cada pedido que volta\n😂 e aguento zoeira (mas devolvo, hein)\n\nBora buscar esses pagamentos! 💰🔥" };
-const BOT_IA_SEM_TEXTO = 'áudio eu ainda não escuto kkkkk manda por escrito que eu respondo';
 // A resposta reserva quando a IA nao responde (o Google gratis congestiona em horario de pico).
 const BOT_IA_FORA = { problema_avisado: 'putz! anotei aqui e já avisei o Bruno pra olhar', problema: 'putz! marca o Bruno aqui que ele resolve', outro: 'deu ruim do meu lado agora, o Google tá congestionado. manda de novo daqui a pouco que eu respondo' };
 const BOT_IA_MARCADO = { vend: 'tô aqui! manda: número, meta ou pedido que eu olho pra vc', cob: 'tô aqui! manda o nome do cliente ou o número do pedido que eu olho pra vc' };
@@ -18368,10 +18367,18 @@ async function _botIaResponder(env, cfg, b, opts) {
   const grupo = b.grupo;
   const ia = cfg.ia || _botIaPadrao();
   const res = { acao: 'calado', resposta: '', motivo: '', modelo: '', ms: 0, chamadas: 0, alerta: 0, viu: [], responder: false, quem_id: '', reacao: '' };
+  // AUDIO FICA DE FORA, SEM AVISO (18/12/2026, pedido do Bruno: o Kevin respondeu uma comemoracao com audio e o bot
+  // soltou "áudio eu ainda não escuto... manda por escrito"; "quero que ele simplesmente ignore"). Vem ANTES de tudo:
+  // o passo de baixo puxaria a mensagem anterior da pessoa e responderia ela como se fosse uma marcacao.
+  if (String(b.tipo || '') === 'audio' && !String(b.texto || '').replace(/@\S*/g, ' ').replace(/[^\p{L}\p{N}]/gu, '')) {
+    res.acao = 'visto'; res.motivo = 'áudio: fica de fora'; return res;
+  }
   // SO A MARCACAO, sem mais nada (19/11/2026: o Heynan perguntou "Chegaram quantos pedidos hoje? @", ficou sem resposta e
   // mandou so "@Barbadinho"; a IA respondeu no vazio): a pergunta e a mensagem que a pessoa mandou logo antes (ate 3 min).
   if (!o.teste && b.jid && b.de_jid && b.menciona && !String(b.texto || '').replace(/@\S*/g, ' ').replace(/[^\p{L}\p{N}]/gu, '')) {
     const ant = (await _botIaMsgAnterior(env, b.jid, b.de_jid, b.msg_id)).replace(/@\S*/g, ' ').replace(/\s+/g, ' ').trim();
+    // A anterior era so um audio ("[áudio]"): a marcacao aponta pro audio, que o bot nao ouve. Fica de fora do mesmo jeito.
+    if (ant === BOT_IA_MIDIA_TXT.audio) { res.acao = 'visto'; res.motivo = 'áudio: fica de fora (marcou logo depois do áudio)'; return res; }
     if (ant.replace(/[^\p{L}\p{N}]/gu, '').length >= 3) b = { ...b, texto: ant + ' @Barbadinho' };
   }
   const texto = _botTexto300(b.texto, 1000).trim();
@@ -18442,10 +18449,7 @@ async function _botIaResponder(env, cfg, b, opts) {
     if (outro) { res.acao = 'visto'; res.motivo = 'falando com outra pessoa (' + outro + ')'; return res; }
   }
   // 2. Sem texto
-  if (!texto) {
-    if (tipo === 'audio' && modo === 'chamado') { res.acao = 'respondeu'; res.resposta = BOT_IA_SEM_TEXTO; res.motivo = 'áudio'; res.responder = true; return res; }
-    res.acao = 'calado'; res.motivo = 'sem texto'; return res;
-  }
+  if (!texto) { res.acao = 'calado'; res.motivo = 'sem texto'; return res; }
   // O blob e quem escreveu: lidos uma vez so, e so quando alguem precisa.
   let _st = null, _quem = null;
   const pegaSt = async () => _st || (_st = await _getDashData(env));

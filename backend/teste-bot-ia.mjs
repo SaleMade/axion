@@ -333,7 +333,7 @@ function monta(mundo) {
     },
   };
   const nomes = Object.keys(deps);
-  const f = new Function(...nomes, CODIGO + '\n;return { _botCfgPadrao, _botNormaliza, _botIaPadrao, _botIaNormaliza, _botIaEscuta, _botIaQuem, _botIaFreio, _botIaChamar, _botIaLimpa, _botIaNorm, _botIaNumerosDe, _botIaAcharPedidos, _botIaPedidoTexto, _botIaResponder, _botIaMensagem, _botIaAck, _botIaFaxina, _botIaProvocaTick, _botIaSistema, _botCfgLer, _cobNomes, _cobTagMap, handleBotAgente, handleBotChat, handleBotIaTeste, BOT_IA_SEM_TEXTO, BOT_IA_MODELOS, _botIaGrupoDe, _botIaEhTeste, _botIaTesteTexto, _botIaTesteMudou, _botIaProvocaTeste, _botIaTextoSemMarca, BOT_IA_HORA, BOT_IA_DIA, BOT_IA_PESSOA_10MIN, BOT_IA_EXEMPLOS, BOT_IA_MARCADO, BOT_IA_NAO_SEI_QUEM, BOT_IA_MANUAL, _botIaManualPara, _botIaPseudo, _botIaNomeBonito, _botIaGemFora, _botMetaMes, _botMetaTxt, _botDados, _botIaPlacarTexto, META_MENSAL, BOT_IA_TOM_VELHOS, _botIaIntensidade, _botIaSemVocativo, BOT_IA_ASSUNTO_VENDA_RE, BOT_IA_GRITO_RE, _botIaTextoProblema, _botIaFichaCurta, _botIaChamouOutroPeloNome, BOT_IA_MARCA_OUTRO_RE, _botIaLinhaDoTempo, _botIaSoRiso, _botIaEscolheForma, _botIaTempero, _botIaRepete, _botIaFormaDe, _botIaMarcoAgora, BOT_IA_QUEM_MANDA_RE, _botIaVersaoOk, _botIaComMidia, _botIaCitouResposta, _botIaReacaoOk, BOT_IA_TOM_VEND, BOT_IA_TOM_COB, BOT_IA_CAIU, BOT_IA_CAIU_SEM_AVISO, BOT_IA_FESTA_REACOES, _botIaNumeroCaiu, _botIaFoneParecido, _botIaFoneFora, _botIaListaTipo, _botIaConfirma, _botIaFilaDe, _botIaListaTexto, _botIaOndeAparece, _botCobSituacao, _botDadosCob, _botTextoCobranca, _botIaMascaraNum, _botIaPendChave, _botSabePeriodo, _botSabeLinhas, _botSabeMov, _botSabeAgora, _botSabeBase, _botSabeTexto, _botSabeRelatorio, _botSabeListaEv, _botSabePedeRelatorio, _botSabeLiga, _botSabeAnuncio, _botSabeAnuncioDe, _botIaEhSala, BOT_SABE_GLOSSARIO, BOT_IA_POLITICA_MSG_RE, _botIaPolitica, _botFrasesDe, _botSorteia, _botSorteioGuarda, BOT_FRASE_PROPRIA_CHANCE, _botIaForaDoTomMsg, _botIaForaDoTom, _botIaMulherNo, BOT_IA_SEM_SEXO };');
+  const f = new Function(...nomes, CODIGO + '\n;return { _botCfgPadrao, _botNormaliza, _botIaPadrao, _botIaNormaliza, _botIaEscuta, _botIaQuem, _botIaFreio, _botIaChamar, _botIaLimpa, _botIaNorm, _botIaNumerosDe, _botIaAcharPedidos, _botIaPedidoTexto, _botIaResponder, _botIaMensagem, _botIaAck, _botIaFaxina, _botIaProvocaTick, _botIaSistema, _botCfgLer, _cobNomes, _cobTagMap, handleBotAgente, handleBotChat, handleBotIaTeste, BOT_IA_MODELOS, _botIaGrupoDe, _botIaEhTeste, _botIaTesteTexto, _botIaTesteMudou, _botIaProvocaTeste, _botIaTextoSemMarca, BOT_IA_HORA, BOT_IA_DIA, BOT_IA_PESSOA_10MIN, BOT_IA_EXEMPLOS, BOT_IA_MARCADO, BOT_IA_NAO_SEI_QUEM, BOT_IA_MANUAL, _botIaManualPara, _botIaPseudo, _botIaNomeBonito, _botIaGemFora, _botMetaMes, _botMetaTxt, _botDados, _botIaPlacarTexto, META_MENSAL, BOT_IA_TOM_VELHOS, _botIaIntensidade, _botIaSemVocativo, BOT_IA_ASSUNTO_VENDA_RE, BOT_IA_GRITO_RE, _botIaTextoProblema, _botIaFichaCurta, _botIaChamouOutroPeloNome, BOT_IA_MARCA_OUTRO_RE, _botIaLinhaDoTempo, _botIaSoRiso, _botIaEscolheForma, _botIaTempero, _botIaRepete, _botIaFormaDe, _botIaMarcoAgora, BOT_IA_QUEM_MANDA_RE, _botIaVersaoOk, _botIaComMidia, _botIaCitouResposta, _botIaReacaoOk, BOT_IA_TOM_VEND, BOT_IA_TOM_COB, BOT_IA_CAIU, BOT_IA_CAIU_SEM_AVISO, BOT_IA_FESTA_REACOES, _botIaNumeroCaiu, _botIaFoneParecido, _botIaFoneFora, _botIaListaTipo, _botIaConfirma, _botIaFilaDe, _botIaListaTexto, _botIaOndeAparece, _botCobSituacao, _botDadosCob, _botTextoCobranca, _botIaMascaraNum, _botIaPendChave, _botSabePeriodo, _botSabeLinhas, _botSabeMov, _botSabeAgora, _botSabeBase, _botSabeTexto, _botSabeRelatorio, _botSabeListaEv, _botSabePedeRelatorio, _botSabeLiga, _botSabeAnuncio, _botSabeAnuncioDe, _botIaEhSala, BOT_SABE_GLOSSARIO, BOT_IA_POLITICA_MSG_RE, _botIaPolitica, _botFrasesDe, _botSorteia, _botSorteioGuarda, BOT_FRASE_PROPRIA_CHANCE, _botIaForaDoTomMsg, _botIaForaDoTom, _botIaMulherNo, BOT_IA_SEM_SEXO };');
   return { api: f(...nomes.map((n) => deps[n])), env, cfgdb, chat, quem, fila, envios, chamadas, pushes, tetos, estado, mundo, gravacoes, curtos };
 }
 
@@ -461,8 +461,25 @@ titulo('4. Audio e imagem');
 {
   const { api, env, chamadas } = monta(MUNDO);
   const cfg = cfgDe(api);
+  // 18/12/2026 (pedido do Bruno): audio fica de fora, sem aviso nenhum, mesmo respondendo ou marcando o bot.
   let r = await api._botIaResponder(env, cfg, pacote({ texto: '', tipo: 'audio', menciona: true }));
-  conf(r.acao === 'respondeu' && r.resposta === api.BOT_IA_SEM_TEXTO && chamadas.length === 0, 'audio marcando o bot: resposta fixa "Me manda por texto", sem IA');
+  conf(r.acao === 'visto' && !r.resposta && !r.responder && !r.reacao && chamadas.length === 0, 'audio marcando o bot: fica de fora, sem resposta e sem IA');
+  r = await api._botIaResponder(env, cfg, pacote({ texto: '', tipo: 'audio', menciona: true, marcado: true, responde: true, citado: 'BOOOA KEVIN! 5 no dia' }));
+  conf(r.acao === 'visto' && !r.resposta && !r.responder && chamadas.length === 0, 'audio em resposta a uma comemoracao do bot: fica de fora');
+  r = await api._botIaResponder(env, cfg, pacote({ texto: '@Barbadinho', tipo: 'audio', menciona: true, marcado: true }));
+  conf(r.acao === 'visto' && !r.resposta && !r.responder && chamadas.length === 0, 'audio so com a marcacao no texto: fica de fora');
+  conf(!src.includes('BOT_IA_SEM_TEXTO') && !/res\.resposta = [^;]*escuto/.test(src), 'a resposta pronta do audio ("ainda nao escuto") saiu do worker');
+  // Mandou um audio e logo depois so marcou o bot: a marcacao aponta pro audio, que ele nao ouve. Fica de fora tambem.
+  {
+    const DG = { dia: DIA, grupo: 'vend', jid: GV, de_jid: '5515999990001@s.whatsapp.net', de_nome: 'Guilherme', acao: 'visto', resposta: '', chamadas: 0 };
+    const m2 = monta({ ...MUNDO, chat: [{ ...DG, msg_id: 'aud1', ts: agoraS() - 20, texto: '[áudio]' }] });
+    const r2 = await m2.api._botIaResponder(m2.env, cfgDe(m2.api), pacote({ texto: '@Barbadinho', menciona: true, marcado: true, msg_id: 'aud2' }));
+    conf(r2.acao === 'visto' && !r2.responder && !r2.resposta && m2.chamadas.length === 0, 'audio e logo depois so a marcacao: fica de fora, sem IA');
+    // A legenda de uma foto antes da marcacao continua valendo como pergunta (so o audio puro fica de fora).
+    const m3 = monta({ ...MUNDO, chat: [{ ...DG, msg_id: 'fot1', ts: agoraS() - 20, texto: '[foto] quantos leads eu tenho hoje?' }] });
+    const r3 = await m3.api._botIaResponder(m3.env, cfgDe(m3.api), pacote({ texto: '@Barbadinho', menciona: true, marcado: true, msg_id: 'fot2' }));
+    conf(m3.chamadas.length >= 1 && /quantos leads eu tenho hoje\? @Barbadinho/.test(m3.chamadas[0].user), 'foto com legenda e depois a marcacao: a legenda continua sendo a pergunta');
+  }
   r = await api._botIaResponder(env, cfg, pacote({ texto: '', tipo: 'imagem', menciona: true }));
   conf(r.acao === 'calado' && r.motivo === 'sem texto' && chamadas.length === 0, 'imagem sem legenda: calado');
   r = await api._botIaResponder(env, cfg, pacote({ texto: '', tipo: 'audio' }));
