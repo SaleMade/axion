@@ -230,14 +230,14 @@ function monta(mundo) {
     if (/FROM swweb_queda WHERE substr\(nk,-8\) IN/.test(sql)) return { results: por8(mundo.queda || [], a[0]), meta: {} };
     if (/FROM swweb_uso WHERE substr\(nk,-8\) IN/.test(sql)) return { results: por8(mundo.uso || [], a[0]), meta: {} };
     if (/FROM pressel_num_log WHERE at = \?/.test(sql)) return { results: (mundo.numlog || []).filter((x) => x.at === a[0] && Number(x.ts) > Number(a[1])).sort((p, q) => q.ts - p.ts), meta: {} };
-    if (/FROM push_subs/.test(sql)) return { results: [{ n: mundo.push ? 1 : 0 }], meta: {} };
+    if (/FROM push_subs/.test(sql)) return { results: [{ n: ('pushSubs' in mundo ? mundo.pushSubs : mundo.push) ? 1 : 0 }], meta: {} };
     // users: equipe inteira, so vendedores, so cobradores, e o mapa id -> nome
     if (/SELECT id, name, role FROM users/.test(sql)) return { results: users.slice().sort((p, q) => ((ordem[p.role] ?? 4) - (ordem[q.role] ?? 4)) || porNome(p, q)).map((u) => ({ id: u.id, name: u.name, role: u.role })), meta: {} };
     if (/FROM users/.test(sql) && /lower\(role\)='atendente'/.test(sql)) return { results: users.filter((u) => u.role === 'atendente').sort(porNome).map((u) => ({ id: u.id, name: u.name })), meta: {} };
     if (/FROM users/.test(sql) && /lower\(role\)='cobrador'/.test(sql)) return { results: users.filter((u) => u.role === 'cobrador').sort(porNome).map((u) => ({ id: u.id, name: u.name })), meta: {} };
     if (/SELECT id, name FROM users/.test(sql)) return { results: (mundo.users || USERS).map((u) => ({ id: u.id, name: u.name })), meta: {} };
     // fila do PC e registro de envios
-    if (/INSERT INTO bot_outbox/.test(sql)) { fila.push({ id: fila.length + 1, ts: a[0], dia: a[1], tipo: a[2], jid: a[3], nome: a[4], texto: a[5], status: 'pend', midia: a[7] }); return um; }
+    if (/INSERT INTO bot_outbox/.test(sql)) { if (mundo.filaFalha) throw new Error('fila fora'); fila.push({ id: fila.length + 1, ts: a[0], dia: a[1], tipo: a[2], jid: a[3], nome: a[4], texto: a[5], status: 'pend', midia: a[7] }); return um; }
     if (/INSERT INTO bot_envios/.test(sql)) { envios.push({ ts: a[0], dia: a[1], tipo: a[2], nome: a[3], fone: a[4], via: a[5], status: a[6], erro: a[7], texto: a[8] }); return um; }
     if (/COALESCE\(tent,0\) AS tent, midia FROM bot_outbox/.test(sql)) return { results: fila.filter((x) => x.status === 'pend').map((x) => ({ ...x, tent: 0 })), meta: {} };
     if (/UPDATE bot_outbox SET tent=/.test(sql)) return { results: a.slice(1, -1).map((id) => ({ id })), meta: {} };
@@ -252,11 +252,13 @@ function monta(mundo) {
     if (/FROM bot_mem WHERE ativo = 1/.test(sql)) return { results: mems.filter((x) => x.ativo === 1), meta: {} };
     if (/UPDATE bot_mem SET ativo = 0/.test(sql)) { const x = mems.find((r) => r.id === Number(a[0]) && r.ativo === 1); if (!x) return vazio; x.ativo = 0; return um; }
     if (/INSERT INTO bot_lembretes/.test(sql)) { const id = lembretes.length + 1; lembretes.push({ id, ts: a[0], quando: a[1], jid: a[2], grupo: a[3], quem_id: a[4], quem_nome: a[5], alvo_nome: a[6], marca: a[7], texto: a[8], status: 'pendente' }); return { results: [], meta: { changes: 1, last_row_id: id } }; }
-    if (/SELECT COUNT\(\*\) AS n FROM bot_lembretes/.test(sql)) return { results: [{ n: lembretes.filter((x) => x.status === 'pendente' && x.quem_id === a[0]).length }], meta: {} };
+    if (/SELECT COUNT\(\*\) AS n FROM bot_lembretes/.test(sql)) return { results: [{ n: lembretes.filter((x) => x.status === 'pendente' && x.jid === a[0] && x.quem_id === a[1]).length }], meta: {} };
+    if (/FROM bot_lembretes WHERE status='pendente' AND jid=\? AND quem_id=\? AND quando=\? AND texto=\?/.test(sql)) return { results: lembretes.filter((x) => x.status === 'pendente' && x.jid === a[0] && x.quem_id === a[1] && Number(x.quando) === Number(a[2]) && x.texto === a[3]).slice(0, 1), meta: {} };
+    if (/UPDATE bot_lembretes SET status='pendente'/.test(sql)) { const x = lembretes.find((r) => r.id === Number(a[0]) && r.status === 'enviado'); if (!x) return vazio; x.status = 'pendente'; x.feito_ts = null; return um; }
     if (/FROM bot_lembretes WHERE status='pendente' AND jid=\? AND quem_id=\?/.test(sql)) return { results: lembretes.filter((x) => x.status === 'pendente' && x.jid === a[0] && x.quem_id === a[1]).sort((p, q) => p.quando - q.quando), meta: {} };
     if (/FROM bot_lembretes WHERE status='pendente' AND jid=\?/.test(sql)) return { results: lembretes.filter((x) => x.status === 'pendente' && x.jid === a[0]).sort((p, q) => p.quando - q.quando), meta: {} };
     if (/FROM bot_lembretes WHERE status='pendente' AND quando <= \?/.test(sql)) return { results: lembretes.filter((x) => x.status === 'pendente' && Number(x.quando) <= Number(a[0])).sort((p, q) => p.quando - q.quando).slice(0, 10), meta: {} };
-    if (/UPDATE bot_lembretes SET status='cancelado'/.test(sql)) { const x = lembretes.find((r) => r.id === Number(a[1]) && r.status === 'pendente'); if (!x) return vazio; x.status = 'cancelado'; x.feito_ts = a[0]; return um; }
+    if (/UPDATE bot_lembretes SET status='cancelado'/.test(sql)) { if (mundo.cancelaFalha) return vazio; const x = lembretes.find((r) => r.id === Number(a[1]) && r.status === 'pendente'); if (!x) return vazio; x.status = 'cancelado'; x.feito_ts = a[0]; return um; }
     if (/UPDATE bot_lembretes SET status=\?/.test(sql)) { if (mundo.lembreteTomado) return vazio; const x = lembretes.find((r) => r.id === Number(a[2]) && r.status === 'pendente'); if (!x) return vazio; x.status = a[0]; x.feito_ts = a[1]; return um; }
     return vazio;
   }
@@ -353,7 +355,7 @@ function monta(mundo) {
     },
   };
   const nomes = Object.keys(deps);
-  const f = new Function(...nomes, CODIGO + '\n;return { _botDiagTipo, _botDiagSozinho, _botIaComanda, _botLembreCru, _botDiag, _botDiagAppTexto, _botDiagLeadTexto, _botDiagCaiu, _botDiagFichaTexto, _botDiagTimeTexto, _botMemCmd, _botMemDados, _botLembreTempo, _botLembreLe, _botLembretesTick, _botResolveSemIa, _botCasosTexto, _botCfgPadrao, _botNormaliza, _botIaPadrao, _botIaNormaliza, _botIaEscuta, _botIaQuem, _botIaFreio, _botIaChamar, _botIaLimpa, _botIaNorm, _botIaNumerosDe, _botIaAcharPedidos, _botIaPedidoTexto, _botIaResponder, _botIaMensagem, _botIaAck, _botIaFaxina, _botIaProvocaTick, _botIaSistema, _botCfgLer, _cobNomes, _cobTagMap, handleBotAgente, handleBotChat, handleBotIaTeste, BOT_IA_MODELOS, _botIaGrupoDe, _botIaEhTeste, _botIaTesteTexto, _botIaTesteMudou, _botIaProvocaTeste, _botIaTextoSemMarca, BOT_IA_HORA, BOT_IA_DIA, BOT_IA_PESSOA_10MIN, BOT_IA_EXEMPLOS, BOT_IA_MARCADO, BOT_IA_NAO_SEI_QUEM, BOT_IA_MANUAL, _botIaManualPara, _botIaPseudo, _botIaNomeBonito, _botIaGemFora, _botMetaMes, _botMetaTxt, _botDados, _botIaPlacarTexto, META_MENSAL, BOT_IA_TOM_VELHOS, _botIaIntensidade, _botIaSemVocativo, BOT_IA_ASSUNTO_VENDA_RE, BOT_IA_GRITO_RE, _botIaTextoProblema, _botIaFichaCurta, _botIaChamouOutroPeloNome, BOT_IA_MARCA_OUTRO_RE, _botIaLinhaDoTempo, _botIaSoRiso, _botIaEscolheForma, _botIaTempero, _botIaRepete, _botIaFormaDe, _botIaMarcoAgora, BOT_IA_QUEM_MANDA_RE, _botIaVersaoOk, _botIaComMidia, _botIaCitouResposta, _botIaReacaoOk, BOT_IA_TOM_VEND, BOT_IA_TOM_COB, BOT_IA_CAIU, BOT_IA_CAIU_SEM_AVISO, BOT_IA_FESTA_REACOES, _botIaNumeroCaiu, _botIaFoneParecido, _botIaFoneFora, _botIaListaTipo, _botIaConfirma, _botIaFilaDe, _botIaListaTexto, _botIaOndeAparece, _botCobSituacao, _botDadosCob, _botTextoCobranca, _botIaMascaraNum, _botIaPendChave, _botSabePeriodo, _botSabeLinhas, _botSabeMov, _botSabeAgora, _botSabeBase, _botSabeTexto, _botSabeRelatorio, _botSabeListaEv, _botSabePedeRelatorio, _botSabeLiga, _botSabeAnuncio, _botSabeAnuncioDe, _botIaEhSala, BOT_SABE_GLOSSARIO, BOT_IA_POLITICA_MSG_RE, _botIaPolitica, _botFrasesDe, _botSorteia, _botSorteioGuarda, BOT_FRASE_PROPRIA_CHANCE, _botIaForaDoTomMsg, _botIaForaDoTom, _botIaMulherNo, BOT_IA_SEM_SEXO };');
+  const f = new Function(...nomes, CODIGO + '\n;return { _botDiagTipo, _botDiagSozinho, _botDiagMiolo, _botDiagDeQuem, _botVende, _botIaComanda, _botLembreCru, _botDiag, _botDiagAppTexto, _botDiagLeadTexto, _botDiagCaiu, _botDiagFichaTexto, _botDiagTimeTexto, _botMemCmd, _botMemDados, _botLembreTempo, _botLembreLe, _botLembretesTick, _botResolveSemIa, _botCasosTexto, _botCfgPadrao, _botNormaliza, _botIaPadrao, _botIaNormaliza, _botIaEscuta, _botIaQuem, _botIaFreio, _botIaChamar, _botIaLimpa, _botIaNorm, _botIaNumerosDe, _botIaAcharPedidos, _botIaPedidoTexto, _botIaResponder, _botIaMensagem, _botIaAck, _botIaFaxina, _botIaProvocaTick, _botIaSistema, _botCfgLer, _cobNomes, _cobTagMap, handleBotAgente, handleBotChat, handleBotIaTeste, BOT_IA_MODELOS, _botIaGrupoDe, _botIaEhTeste, _botIaTesteTexto, _botIaTesteMudou, _botIaProvocaTeste, _botIaTextoSemMarca, BOT_IA_HORA, BOT_IA_DIA, BOT_IA_PESSOA_10MIN, BOT_IA_EXEMPLOS, BOT_IA_MARCADO, BOT_IA_NAO_SEI_QUEM, BOT_IA_MANUAL, _botIaManualPara, _botIaPseudo, _botIaNomeBonito, _botIaGemFora, _botMetaMes, _botMetaTxt, _botDados, _botIaPlacarTexto, META_MENSAL, BOT_IA_TOM_VELHOS, _botIaIntensidade, _botIaSemVocativo, BOT_IA_ASSUNTO_VENDA_RE, BOT_IA_GRITO_RE, _botIaTextoProblema, _botIaFichaCurta, _botIaChamouOutroPeloNome, BOT_IA_MARCA_OUTRO_RE, _botIaLinhaDoTempo, _botIaSoRiso, _botIaEscolheForma, _botIaTempero, _botIaRepete, _botIaFormaDe, _botIaMarcoAgora, BOT_IA_QUEM_MANDA_RE, _botIaVersaoOk, _botIaComMidia, _botIaCitouResposta, _botIaReacaoOk, BOT_IA_TOM_VEND, BOT_IA_TOM_COB, BOT_IA_CAIU, BOT_IA_CAIU_SEM_AVISO, BOT_IA_FESTA_REACOES, _botIaNumeroCaiu, _botIaFoneParecido, _botIaFoneFora, _botIaListaTipo, _botIaConfirma, _botIaFilaDe, _botIaListaTexto, _botIaOndeAparece, _botCobSituacao, _botDadosCob, _botTextoCobranca, _botIaMascaraNum, _botIaPendChave, _botSabePeriodo, _botSabeLinhas, _botSabeMov, _botSabeAgora, _botSabeBase, _botSabeTexto, _botSabeRelatorio, _botSabeListaEv, _botSabePedeRelatorio, _botSabeLiga, _botSabeAnuncio, _botSabeAnuncioDe, _botIaEhSala, BOT_SABE_GLOSSARIO, BOT_IA_POLITICA_MSG_RE, _botIaPolitica, _botFrasesDe, _botSorteia, _botSorteioGuarda, BOT_FRASE_PROPRIA_CHANCE, _botIaForaDoTomMsg, _botIaForaDoTom, _botIaMulherNo, BOT_IA_SEM_SEXO };');
   return { api: f(...nomes.map((n) => deps[n])), env, cfgdb, chat, quem, fila, envios, chamadas, pushes, tetos, estado, mundo, gravacoes, curtos, casos, mems, lembretes };
 }
 
@@ -2915,11 +2917,11 @@ titulo('46. O Barbadinho resolve: diagnostico do app e do lead, o complemento do
     r = await m6.api._botIaResponder(m6.env, cfgDe(m6.api), marcado('o app do Guilherme não abre', BRUNO));
     conf(r.acao === 'respondeu' && /^\*Guilherme\*/.test(r.resposta) && /O que achei: o SellWave Web de Guilherme não fala com o servidor/.test(r.resposta) && /SEM SINAL/.test(r.resposta) && m6.pushes.length === 0 && m6.casos.length === 0 && m6.chamadas.length === 0, 'a direcao pergunta do app de alguem: a ficha dele com o achado em cima, sem aviso e sem caso');
     r = await m6.api._botIaResponder(m6.env, cfgDe(m6.api), pacote({ texto: 'o app do Guilherme não abre', ...BRUNO }));
-    conf(r.acao === 'visto' && /quem contou é da direção/.test(r.motivo), 'a direcao comentando sem chamar o bot: fica de fora');
+    conf(r.acao === 'visto' && m6.pushes.length === 0 && m6.chamadas.length === 0, 'a direcao comentando sem chamar o bot: fica de fora');
     // vendedor falando do app de outro: fica de fora
     const m7 = monta(mundo);
     r = await m7.api._botIaResponder(m7.env, cfgDe(m7.api), pacote({ texto: 'o app do Kevin não abre' }));
-    conf(r.acao === 'visto' && /fala de outra pessoa \(Kevin\)/.test(r.motivo) && m7.pushes.length === 0, 'vendedor falando do app de outra pessoa sem chamar o bot: fica de fora');
+    conf(r.acao === 'visto' && m7.pushes.length === 0 && m7.chamadas.length === 0, 'vendedor falando do app de outra pessoa sem chamar o bot: fica de fora');
   }
 
   // ── sem causa no servidor: calado se ninguem chamou; chamado, a IA recebe o diagnostico ──
@@ -3130,7 +3132,7 @@ titulo('46. O Barbadinho resolve: diagnostico do app e do lead, o complemento do
     const antes = RELOGIO.agora;
     RELOGIO.agora = Date.parse('2026-11-05T15:01:00-03:00');
     const n = await m.api._botLembretesTick(m.env, cfg);
-    conf(n === 1 && m.fila.length === 1 && m.fila[0].tipo === 'lembrete' && m.fila[0].jid === GV && m.fila[0].texto === '@5515999990001 lembrete: ligar pro cliente do Ceará' && m.lembretes[0].status === 'enviado', 'na hora, o lembrete vai pra fila do grupo marcando quem pediu');
+    conf(n === 1 && m.fila.length === 1 && m.fila[0].tipo === 'lembrete' && m.fila[0].jid === GV && m.fila[0].texto === '@5515999990001 lembrete das 15:00: ligar pro cliente do Ceará' && m.lembretes[0].status === 'enviado', 'na hora, o lembrete vai pra fila do grupo marcando quem pediu');
     conf((await m.api._botLembretesTick(m.env, cfg)) === 0 && m.fila.length === 1, 'e nao sai duas vezes');
     RELOGIO.agora = Date.parse('2026-11-06T09:20:00-03:00');
     await m.api._botLembretesTick(m.env, cfg);
@@ -3224,8 +3226,8 @@ titulo('47. A revisao de 17/12: conversa de venda nao e socorro, aviso que nao c
       'parou de vir lead ruim finalmente', 'recebendo lead normal', 'nao ta mais chegando lead ruim', 'nunca chega lead a essa hora', 'sem lead nao tem venda', 'quem ta sem lead?', 'alguem sem lead ai?', 'sem lead ninguem vende',
       'meu numero nao ta recebendo ligacao', 'meus chips nao receberam o codigo', 'o chip nao recebeu o sms', 'numero nao recebe o codigo do whats',
       'o app do banco nao abre', 'bom dia, ontem o app nao travou mais', 'o app não abria mas agora foi', 'meu app não abria, já voltou', 'não chegava lead mas agora tá chegando'];
-    const SOZ_SIM = ['meu app não abre', 'Não abriu, fala que não deu pra falar com a dash', 'o whats do final 2248 não conecta', 'sellwave ta com a tela branca', 'meu número não quer abrir', 'o app travou aqui de novo', 'o app caiu aqui', '@Bruno meu app não abre de jeito nenhum', 'meu whats não conecta', 'não tá chegando lead', 'cadê os leads?', 'to sem lead desde cedo', 'não chega lead', 'parou de chegar lead aqui', 'o app do Kevin não abre', 'não sei se é só comigo mas o app não abre'];
-    const SOZ_NAO = ['o qr nao carrega', 'bugado esse whats', 'whats novo deu erro de novo', 'o programa travou', 'o zap fica só carregando', 'meu app não tava abrindo', 'o app de vcs também não abre?', 'alguém com o app sem abrir?', 'às vezes o app não abre', 'se o app não abrir me avisa', 'se não chegar lead eu aviso', 'quem mais tá sem chegar lead?', 'não tava chegando lead'];
+    const SOZ_SIM = ['meu app não abre', 'Não abriu, fala que não deu pra falar com a dash', 'o whats do final 2248 não conecta', 'sellwave ta com a tela branca', 'meu número não quer abrir', 'o app travou aqui de novo', 'o app caiu aqui', '@Bruno meu app não abre de jeito nenhum', 'meu whats não conecta', 'não tá chegando lead', 'cadê os leads?', 'to sem lead desde cedo', 'não chega lead', 'parou de chegar lead aqui', 'não sei se é só comigo mas o app não abre'];
+    const SOZ_NAO = ['o app do Kevin não abre', 'o qr nao carrega', 'bugado esse whats', 'whats novo deu erro de novo', 'o programa travou', 'o zap fica só carregando', 'meu app não tava abrindo', 'o app de vcs também não abre?', 'alguém com o app sem abrir?', 'às vezes o app não abre', 'se o app não abrir me avisa', 'se não chegar lead eu aviso', 'quem mais tá sem chegar lead?', 'não tava chegando lead'];
     let er = errados(APP, t, 'app');
     conf(er.length === 0, 'detector do app: ' + APP.length + ' jeitos de dizer que o app, o numero ou o whats nao abre (' + er.join(' | ') + ')');
     er = errados(LEAD, t, 'lead');
@@ -3350,7 +3352,7 @@ titulo('47. A revisao de 17/12: conversa de venda nao e socorro, aviso que nao c
       'me lembra dia 31/2 de pagar': 'erro:dia',
       'me lembra dia 31/11 de pagar': 'erro:dia',
       'me lembra dia 31/12 às 10h de fechar o ano': '2026-12-31 10:00 | fechar o ano',
-      'me lembra dia 3/11 de pagar': '2027-11-03 09:00 | pagar',
+      'me lembra dia 3/11 de pagar': 'erro:longe',   // 03/11 ja passou: seria so em 2027, e o bot diz o limite em vez de marcar calado
       'me lembra meio dia e meia de almoçar': '2026-11-05 12:30 | almoçar',
       'me lembra amanhã cedo de ligar': '2026-11-06 08:00 | ligar',
       // comentario e recado pra agora nao sao lembrete
@@ -3527,6 +3529,291 @@ titulo('47. A revisao de 17/12: conversa de venda nao e socorro, aviso que nao c
     m = monta(mundo);
     r = await m.api._botIaResponder(m.env, cfgP(m.api), doBry('o cliente disse que o app do banco não abre'));
     conf(r.acao === 'visto' && m.pushes.length === 0, 'cobrador contando do app do banco do cliente: nao e com o bot');
+  }
+}
+
+// ══ 48. A SEGUNDA REVISAO INDEPENDENTE (18/12/2026) ════════════════════════════════════
+// Uma segunda revisao, feita sem ver a primeira, rodou o codigo com frases novas e achou: (1) o bot entrando sem ser chamado
+// em conversa comum, (2) diagnosticando quem escreveu quando a frase era de outra pessoa, (3) negacao e pergunta cancelando
+// lembrete e apagando regra, (4) lembrete gravado em data errada sem perguntar, (5) quedas que a producao pegava e o pacote
+// novo ignorava, (6) "ja avisei" sem ter avisado, (8) dado de cliente entrando na memoria com outro separador. Cada frase
+// dela esta aqui, do jeito que ela escreveu.
+titulo('48. A segunda revisao (18/12): gramatica fechada pra entrar sem chamar, de quem e a queixa, cancelar so com pedido direto, data do lembrete, quedas');
+{
+  const A = agoraS();
+  const VERSAO = JSON.stringify({ versao: '1.26.36' });
+  const vistoDe = (id, haS, extra) => ({ user_id: id, maquina: 'pc-' + id.slice(-4), versao: '1.26.36', ts: A - haS, ini: A - 5 * 3600, antes: 0, ...(extra || {}) });
+  const BRUNO = { de_jid: '5515999990009@s.whatsapp.net', de_fone: '5515999990009', de_nome: 'Bruno' };
+  const marcado = (texto, extra) => pacote({ texto: '@Barbadinho ' + texto, menciona: true, marcado: true, ...(extra || {}) });
+  const UM_CHIP = [{ num: '5515988880001', at: GUI, st: 'ativo', wa_st: 'em_uso', em_uso: true }, { num: '5515977770001', at: KEVIN, st: 'ativo', em_uso: true }];
+  const P2 = [{ id: 'p2', vendedores: [] }];
+  const CONN_OK = [{ nk: '5515988880001', st: 'pronto', ts: A - 600 }];
+  const USO_GUI = [{ nk: '5515988880001', user_id: GUI, nome: 'Guilherme', maquina: 'pc-gui', desde: A - 3600, ate: A + 90 }];
+  const errados = (lista, f, esperado) => lista.filter((s) => (typeof esperado === 'function' ? !esperado(f(s)) : f(s) !== esperado));
+  const IA = (texto) => [{ json: { responder: true, texto } }];
+
+  // ── 1. sem chamar o bot: a mensagem inteira tem que SER a queixa ──
+  {
+    const { api } = monta({});
+    const z = (s) => { const n = api._botIaNorm(s.replace(/@\S+/g, ' ')); const tp = api._botDiagTipo(n); return tp && api._botDiagSozinho(n, tp) ? tp : ''; };
+    const FORA_APP = ['pessoal não abre o app agora que tô atualizando', 'não abre o app antes das 8', 'o aplicativo do correio não carrega aqui', 'o app da caixa não abre aqui', 'meu whats pessoal não abre', 'meu chip da vivo não funciona', 'o app novo não atualiza o placar', 'não entra na minha cabeça esse app', 'será que o app não abre no mac', 'quando o app não abre eu reinicio o pc', 'como faço quando o app não abre', 'o app tinha travado',
+      'não abre meu número aí', 'não abre meu número', 'quando aparece não deu pra falar com a dash é a internet', 'se der não deu pra falar com a dash reinicia o pc', 'gente o app do banco não abre', 'o app do Kevin não abre', 'meu app não abre igual o do Gui'];
+    const FORA_LEAD = ['hoje não vai chegar lead, o Bruno pausou a campanha', 'hoje não chega lead, é feriado', 'sábado não chega lead mesmo', 'sem tráfego não chega lead', 'amanhã não vai chegar lead pq é natal', 'não vem lead do interior', 'os leads de hoje não entram em contato de volta', 'leads não vêm prontos pra comprar', 'não chegou lead a manhã toda mas agora tá vindo', 'essa semana não chegou lead nenhum de SP', 'não mando lead pra ninguém',
+      'não manda lead agora que vou almoçar', 'Bruno, não manda lead pra mim agora que vou almoçar', 'desliguei aqui, não tô recebendo lead de propósito', 'hoje não recebo lead, tô de folga', 'tô sem lead pq desliguei pra almoçar', 'bati o limite, agora não chega mais lead', 'já bati meu limite, não vai cair mais lead hoje',
+      'o Guilherme não tá recebendo lead', 'o Gui não tá recebendo lead', 'o novato tá sem lead desde cedo', 'não tá chegando lead pro Kevin', 'cadê o lead da Maria', 'não chega lead bom'];
+    const ENTRA = ['meu app não abre', 'Não abriu, fala que não deu pra falar com a dash', 'o whats do final 2248 não conecta', 'sellwave ta com a tela branca', 'meu número não quer abrir', 'o app travou aqui de novo', 'o app caiu aqui', '@Bruno meu app não abre de jeito nenhum', 'meu whats não conecta', 'não sei se é só comigo mas o app não abre',
+      'gente meu app não abre, alguém me ajuda', 'Bruno, meu app não abre', 'meu app não abre Bruno', 'o app não abre', 'app travou', 'o sellwave não tá abrindo aqui', 'não consigo abrir o app', 'não tô conseguindo entrar no sellwave', 'não tá abrindo meu app', 'travou o app aqui', 'meu numero 0007 não abre', 'meu sellwave tá travando toda hora', 'meu app não abre, fica na tela branca', 'o app não abre, fica só carregando',
+      'não tá chegando lead', 'cadê os leads?', 'to sem lead desde cedo', 'não chega lead', 'parou de chegar lead aqui', 'bom dia, não tá chegando lead', 'não tá chegando lead pra mim', 'to sem lead faz tempo', 'não ta caindo lead no meu numero', 'sem lead aqui', 'os leads pararam', 'os leads pararam de chegar', 'nenhum lead hoje', 'não recebi lead hoje', 'meus leads não tão caindo', 'meu número não tá recebendo', '0 leads hoje, que isso', 'não cai lead pra gente desde as 10', 'gente parou de chegar lead, o que houve?', 'tô sem lead'];
+    let er = errados(FORA_APP, z, '');
+    conf(er.length === 0, 'sem chamar o bot NAO entra (app): ordem pro grupo, outro app, o whats pessoal, pergunta, "quando nao abre eu...", explicacao da frase do app e o app de outra pessoa (' + er.join(' | ') + ')');
+    er = errados(FORA_LEAD, z, '');
+    conf(er.length === 0, 'sem chamar o bot NAO entra (lead): futuro, feriado, explicacao ("pq desliguei", "bati o limite"), lead de um lugar, lead que nao responde e o lead de outra pessoa (' + er.join(' | ') + ')');
+    er = errados(ENTRA, z, (v) => v !== '');
+    conf(er.length === 0, 'sem chamar o bot ENTRA: a mensagem que e so a queixa, com ou sem o chamado ("gente", "Bruno", "alguem me ajuda") (' + er.join(' | ') + ')');
+    // de quem e a queixa
+    const eq = [{ id: 'g', nome: 'Guilherme Souza', role: 'gerente' }, { id: 'k', nome: 'Kevin', role: 'atendente' }, { id: 'b', nome: 'Borba', role: 'atendente' }, { id: 'br', nome: 'Bruno', role: 'diretor' }, { id: 'h', nome: 'Heynan', role: 'socio' }, { id: 'eu', nome: 'Vinicius', role: 'atendente' }];
+    const dq = (s) => { const r = api._botDiagDeQuem(api._botIaNorm(s), eq, 'eu'); return r.outro ? r.outro.id : (r.generico ? 'GEN' : ''); };
+    const DE = { 'o app do Gui não abre': 'g', 'o app do menino novo não abre': 'GEN', 'o app do Heynan não abre': 'h', 'o Guilherme não tá recebendo lead': 'g', 'o Gui não tá recebendo lead': 'g', 'o novato tá sem lead desde cedo': 'GEN', 'o app da caixa não abre': 'GEN', 'vê pro Borba pq o app não abre': 'b', 'Borba não consegue abrir o app': 'b', 'o app não abre pro Kevin': 'k', 'não tá chegando lead pro Kevin': 'k',
+      'Bruno, meu app não abre': '', 'meu app não abre Bruno': '', 'meu app não abre, Bruno me ajuda': '', 'meu app não abre, Kevin me ajuda': '', 'Kevin meu app não abre': '', 'meu app não abre': '', 'o app de novo não abre': '', 'o app do sellwave não abre': '', 'a gente tá sem lead': '', 'o whats do final 2248 não conecta': '' };
+    er = Object.keys(DE).filter((s) => dq(s) !== DE[s]).map((s) => s + ' -> ' + dq(s));
+    conf(er.length === 0, 'de quem e a queixa: o dono dito ("do Gui", apelido), a pessoa como sujeito, quem nao da pra saber ("o novato"); nome no comeco ou no fim e chamado (' + er.join(' | ') + ')');
+  }
+  // ── 1 e 2, ponta a ponta: app fechado ha 2 h e casa sem lead sao estado comum do dia ──
+  {
+    const fechado = { ...MUNDO, chips: UM_CHIP, pressels: P2, visto: [vistoDe(GUI, 2 * 3600), vistoDe(KEVIN, 30)], config: { swweb_app: VERSAO } };
+    let m = monta(fechado);
+    let r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: 'meu app não abre' }));
+    conf(r.acao === 'respondeu' && /socorro sem chamar \(app\)/.test(r.motivo), 'com o app fechado ha 2 h, "meu app nao abre" sem chamar tem resposta (o caso que a funcao existe pra resolver)');
+    let entrou = [];
+    for (const t of ['pessoal não abre o app agora que tô atualizando', 'o app da caixa não abre aqui', 'meu whats pessoal não abre', 'quando o app não abre eu reinicio o pc', 'o app tinha travado', 'o app do Gui não abre', 'o app do menino novo não abre', 'hoje não chega lead, é feriado', 'tô sem lead pq desliguei pra almoçar', 'bati o limite, agora não chega mais lead', 'o novato tá sem lead desde cedo']) {
+      m = monta(fechado);
+      r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: t }));
+      if (r.responder || r.resposta || m.fila.length || m.pushes.length || m.chamadas.length) entrou.push(t + ' -> ' + r.acao + ' ' + r.motivo);
+    }
+    conf(entrou.length === 0, 'com o mesmo app fechado, conversa comum sem chamar o bot fica sem resposta, sem aviso e sem IA (' + entrou.join(' | ') + ')');
+    // chamando o bot: a frase e de outra pessoa
+    m = monta(fechado);
+    m.mundo.ia = IA('cada um me pede o seu');
+    r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado('o app do menino novo não abre'));
+    const user = String((m.chamadas[0] && m.chamadas[0].user) || '');
+    conf(!/O que achei/.test(r.resposta || '') && !/não fala com o servidor|fechado/.test(r.resposta || '') && /OUTRA pessoa/.test(user) && m.casos.length === 0, 'vendedor chama o bot falando do app de outra pessoa: nao sai o diagnostico de quem escreveu, e a IA e avisada de que nada foi conferido');
+    {
+      const kevinFechado = { ...MUNDO, chips: UM_CHIP, pressels: P2, visto: [vistoDe(GUI, 30), vistoDe(KEVIN, 2 * 3600)], config: { swweb_app: VERSAO } };
+      const mk = monta(kevinFechado);
+      mk.mundo.ia = IA('cada um me pede o seu');
+      const rk = await mk.api._botIaResponder(mk.env, cfgDe(mk.api), marcado('o app do Kevin não abre'));
+      const uk = String((mk.chamadas[0] && mk.chamadas[0].user) || '');
+      conf(!/socorro/.test(rk.motivo || '') && !/Kevin\*|fechado|não fala com o servidor/.test(rk.resposta || '') && /OUTRA pessoa/.test(uk) && mk.casos.length === 0 && mk.pushes.length === 0, 'vendedor chama o bot com o app do COLEGA pelo nome: nao ve o diagnostico do colega (isso e da direcao e do gerente) (' + rk.motivo + ')');
+    }
+    m = monta(fechado);
+    r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado('o app do Gui não abre', BRUNO));
+    conf(r.acao === 'respondeu' && /^\*Guilherme\*/.test(r.resposta) && m.casos.length === 0, 'a direcao chama o bot com o apelido ("o app do Gui"): a ficha do Guilherme');
+  }
+  // ── 3. cancelar lembrete e esquecer regra: so com pedido direto ──
+  {
+    const m = monta({ ...MUNDO });
+    const cfg = cfgDe(m.api);
+    let r = await m.api._botIaResponder(m.env, cfg, marcado('me lembra às 15h de ligar pro cliente'));
+    conf(/^marcado/.test(r.resposta) && m.lembretes.length === 1, 'marcou o lembrete de base');
+    m.mundo.ia = IA('pode deixar');
+    const naoCancelam = ['não esquece do meu lembrete hein', 'vc esqueceu meu lembrete?', 'não cancela meu lembrete não', 'não precisa tirar o lembrete, deixa', 'valeu, só não esquece o lembrete', 'boa, não esquece do lembrete', 'vc cancelou meu lembrete?', 'não cancela o lembrete', 'nem tira o lembrete'];
+    const ruins = [];
+    for (const t of naoCancelam) { m.mundo.ia = IA('pode deixar'); r = await m.api._botIaResponder(m.env, cfg, marcado(t)); if (m.lembretes[0].status !== 'pendente' || /^cancelado/.test(r.resposta || '') || /^lembrete/.test(r.motivo || '') || /qual deles/.test(r.resposta || '')) { ruins.push(t + ' -> ' + r.motivo); m.lembretes[0].status = 'pendente'; } }
+    conf(ruins.length === 0, 'negacao e pergunta com "lembrete" NAO cancelam e nem viram pedido de cancelar ("qual deles?") (' + ruins.join(' | ') + ')');
+    // a IA sabe o que a pessoa ja tem marcado (so o numero e a hora; o texto do lembrete nao vai pra IA)
+    {
+      m.chamadas.length = 0; m.mundo.ia = IA('tá marcado pras 15h');
+      r = await m.api._botIaResponder(m.env, cfg, marcado('vc esqueceu meu lembrete?'));
+      const linha = String((m.chamadas[0] && m.chamadas[0].user) || '').split('\n').find((l) => /^LEMBRETE:/.test(l)) || '';
+      conf(/NÃO marcou lembrete nenhum nesta mensagem/.test(linha) && /JÁ TEM marcados aqui, de antes: o 1, hoje às 15:00/.test(linha) && !/ligar pro cliente\b(?!")/.test(linha.replace('"me lembra às 15h de ligar pro cliente"', '')), 'pergunta do lembrete: a IA recebe o que a pessoa ja tem marcado (numero e hora, sem o texto) (' + linha.slice(-150) + ')');
+      const mv = monta({ ...MUNDO }); mv.mundo.ia = IA('não tem nenhum marcado');
+      await mv.api._botIaResponder(mv.env, cfgDe(mv.api), marcado('cadê meu lembrete?'));
+      const lv = String((mv.chamadas[0] && mv.chamadas[0].user) || '').split('\n').find((l) => /^LEMBRETE:/.test(l)) || '';
+      conf(/NÃO tem lembrete nenhum marcado aqui/.test(lv), 'sem lembrete marcado, a IA e avisada de que a pessoa nao tem nenhum (nao inventa que esta marcado)');
+    }
+    // com UM lembrete so, "cancela o lembrete do cliente" nao chuta que e ele: pergunta; "cancela o lembrete" seco cancela o unico
+    r = await m.api._botIaResponder(m.env, cfg, marcado('cancela o lembrete do cliente'));
+    conf(/qual deles\?/.test(r.resposta) && m.lembretes[0].status === 'pendente', 'um lembrete so e o pedido disse mais ("do cliente"): pergunta em vez de cancelar o unico');
+    r = await m.api._botIaResponder(m.env, cfg, marcado('cancela o lembrete'));
+    conf(/^cancelado: ligar pro cliente/.test(r.resposta) && m.lembretes[0].status === 'cancelado', 'um lembrete so e o pedido seco ("cancela o lembrete"): cancela o unico');
+    m.lembretes[0].status = 'pendente';
+    // "das 15h" nao e o lembrete de numero 15
+    for (let i = 0; i < 14; i++) m.lembretes.push({ id: m.lembretes.length + 1, ts: A, quando: A + 86400 + i * 60, jid: GV, grupo: 'vend', quem_id: GUI, quem_nome: 'Guilherme', alvo_nome: '', marca: '', texto: 'outro ' + i, status: 'pendente' });
+    r = await m.api._botIaResponder(m.env, cfg, marcado('cancela o lembrete das 15h'));
+    conf(/qual deles\?/.test(r.resposta) && m.lembretes.every((x) => x.status === 'pendente'), '"cancela o lembrete das 15h" nao cancela o de numero 15: pergunta qual');
+    m.mundo.cancelaFalha = true;
+    r = await m.api._botIaResponder(m.env, cfg, marcado('cancela o lembrete 1'));
+    conf(/não consegui cancelar/.test(r.resposta) && m.lembretes[0].status === 'pendente', 'a gravacao do cancelamento falhou: o bot nao diz "cancelado"');
+    m.mundo.cancelaFalha = false;
+    r = await m.api._botIaResponder(m.env, cfg, marcado('pode cancelar o lembrete 1 pfv'));
+    conf(/^cancelado: ligar pro cliente/.test(r.resposta) && m.lembretes[0].status === 'cancelado', 'o pedido direto continua cancelando ("pode cancelar o lembrete 1 pfv")');
+    // regra
+    const m2 = monta({ ...MUNDO });
+    const c2 = cfgDe(m2.api);
+    await m2.api._botIaResponder(m2.env, c2, marcado('aprende: frete pro Ceará demora 12 dias', BRUNO));
+    m2.mundo.ia = IA('tranquilo');
+    r = await m2.api._botIaResponder(m2.env, c2, marcado('não esquece a regra 1 hein', BRUNO));
+    conf(m2.mems.length === 1 && m2.mems[0].ativo === 1 && !/esqueci/.test(r.resposta || ''), '"nao esquece a regra 1 hein" NAO apaga a regra');
+    r = await m2.api._botIaResponder(m2.env, c2, marcado('vc esqueceu a regra 1?', BRUNO));
+    conf(m2.mems[0].ativo === 1, 'pergunta ("vc esqueceu a regra 1?") tambem nao apaga');
+    const apagaram = [];
+    for (const t of ['não esquece a regra 1', 'nunca apaga a regra 1', 'vc não esquece a regra 1']) { m2.mundo.ia = IA('tranquilo'); r = await m2.api._botIaResponder(m2.env, c2, marcado(t, BRUNO)); if (m2.mems[0].ativo !== 1 || /esqueci/.test(r.resposta || '')) { apagaram.push(t); m2.mems[0].ativo = 1; } }
+    conf(apagaram.length === 0, 'a negacao seca ("nao esquece a regra 1", "nunca apaga a regra 1") NAO apaga a regra (' + apagaram.join(' | ') + ')');
+    r = await m2.api._botIaResponder(m2.env, c2, marcado('esquece a regra 1', BRUNO));
+    conf(/esqueci a regra 1/.test(r.resposta) && m2.mems[0].ativo === 0, 'o pedido direto continua esquecendo');
+  }
+  // ── 4. a data do lembrete ──
+  {
+    const { api } = monta({});
+    const AG = RELOGIO.agora;   // quinta 05/11/2026 11:00
+    const le = (s) => { const x = api._botLembreLe(api._botLembreCru(s), AG, [{ id: KEVIN, nome: 'Kevin Marques', role: 'atendente' }, { id: BRYAN, nome: 'Bryan Costa', role: 'cobrador' }, { id: HAYNAN, nome: 'Haynan Lima', role: 'cobrador' }]); return x === null ? 'null' : x.erro ? 'erro:' + x.erro : new Date(x.quando * 1000 - 3 * 3600000).toISOString().slice(0, 16).replace('T', ' ') + ' | ' + x.texto; };
+    const esperado = {
+      'me lembra às 15h de amanhã de ligar': '2026-11-06 15:00 | ligar',
+      'me lembra às 9 de segunda de cobrar': '2026-11-09 09:00 | cobrar',
+      'me lembra às 10h do dia 20 de pagar': '2026-11-20 10:00 | pagar',
+      'me lembra às 14h de sábado de ligar': '2026-11-07 14:00 | ligar',
+      'me lembra 20/11 às 10h de pagar': '2026-11-20 10:00 | pagar',
+      'me lembra seg 9h de cobrar': '2026-11-09 09:00 | cobrar',
+      'me lembra às 15 e 30 de ligar': '2026-11-05 15:30 | ligar',
+      'me lembra amanhã às 9 e meia de ligar': '2026-11-06 09:30 | ligar',
+      'me lembra amanhã às 6 de acordar': 'erro:turno',
+      'me lembra segunda às 5 de ligar': 'erro:turno',
+      'me lembra amanhã às 6 da manhã de acordar': '2026-11-06 06:00 | acordar',
+      'me lembra amanhã às 06:00 de acordar': '2026-11-06 06:00 | acordar',
+      'me lembra amanhã às 18h de ligar': '2026-11-06 18:00 | ligar',
+      'me lembra amanhã às 3 de ligar': '2026-11-06 15:00 | ligar',
+      'me lembra todo dia às 9h de conferir a fila': 'erro:repete',
+      'todo dia às 9h me lembra de conferir a fila': 'erro:repete',
+      'me lembra toda segunda de cobrar': 'erro:repete',
+      'me lembra de tomar água todo dia': 'erro:repete',
+      'me lembra de conferir a fila todo dia às 9h': 'erro:repete',
+      'me lembra às 15h de ligar pro cliente que reclama todo dia': '2026-11-05 15:00 | ligar pro cliente que reclama todo dia',
+      'me lembra em 999 dias de pagar': 'erro:longe',
+      'me lembra dia 10/10 de pagar': 'erro:longe',
+      'me lembra hoje às 15h e amanhã às 9h de ligar': 'erro:dois',
+      'me lembra às 15h de conferir 2/3 dos pedidos': '2026-11-05 15:00 | conferir 2/3 dos pedidos',
+      'me lembra de conferir 2/3 dos pedidos': 'null',
+      'me lembra quem é o cliente das 15h?': 'null',
+      'me lembra como faz o reenvio amanhã': 'null',
+      'lembra aquele cliente das 15h': 'null',
+      'lembra o @alguém amanhã 9h de subir os pedidos': 'erro:quem',
+      'lembra o Haynan e o Bryan às 17h de fechar a fila': 'erro:um',
+      'lembra o Kevin amanhã 9h de subir os pedidos': '2026-11-06 09:00 | subir os pedidos',
+      'me lembra 20/10/2026 às 10h de pagar': 'erro:data',
+      'me lembra em 20/11 de ligar pro cliente': '2026-11-20 09:00 | ligar pro cliente',
+      'me lembra 2a feira às 9 de ligar': '2026-11-09 09:00 | ligar',
+      'me lembra meia noite de virar a campanha': '2026-11-06 00:00 | virar a campanha',
+      'me lembra à 1h de ligar': '2026-11-05 13:00 | ligar',
+      'me lembra de falar com o cliente das 15h': 'erro:quando',
+      'me lembra de ver se o pix das 14h caiu': 'erro:quando',
+      'me lembra de cobrar o pedido de segunda': 'erro:quando',
+      'me lembra de perguntar pro Bruno se sexta tem expediente': 'erro:quando',
+      'me lembra de ligar pra Maria, o salário dela cai dia 20': 'erro:quando',
+      'me lembra em 3 dias úteis de cobrar': 'null',
+      'lembra da Maria das 10h': 'null',
+      'me lembra de ver o pedido de ontem às 18h': '2026-11-05 18:00 | ver o pedido de ontem',
+      'me lembra de ligar pro cliente sexta': '2026-11-06 09:00 | ligar pro cliente',
+      'me lembra de pagar a conta dia 20': '2026-11-20 09:00 | pagar a conta',
+    };
+    const ruins = Object.keys(esperado).filter((s) => le(s) !== esperado[s]).map((s) => s + ' -> ' + le(s));
+    conf(ruins.length === 0, 'a data do lembrete: "as 15h de amanha" e amanha; DD/MM e seg/sex; "e meia"; 5 e 6 com o dia dito fazem perguntar; o que repete, o longe demais e dois horarios sao ditos, nao gravados calado (' + ruins.join(' | ') + ')');
+    // a mesma mensagem duas vezes nao marca dois; a fila fora devolve o lembrete pra pendente; a hora vai sempre no texto
+    const m = monta({ ...MUNDO });
+    const cfg = cfgDe(m.api);
+    let r = await m.api._botIaResponder(m.env, cfg, marcado('me lembra às 15h de ligar pro cliente'));
+    r = await m.api._botIaResponder(m.env, cfg, marcado('me lembra às 15h de ligar pro cliente'));
+    conf(m.lembretes.length === 1 && /já tá marcado/.test(r.resposta), 'a mesma mensagem duas vezes nao marca dois lembretes iguais');
+    const antes = RELOGIO.agora;
+    RELOGIO.agora = Date.parse('2026-11-05T15:01:00-03:00');
+    m.mundo.filaFalha = true;
+    let n = await m.api._botLembretesTick(m.env, cfg);
+    conf(n === 0 && m.lembretes[0].status === 'pendente' && m.fila.length === 0, 'a fila do grupo falhou: o lembrete volta a ficar pendente (antes ficava "enviado" sem ter saido)');
+    m.mundo.filaFalha = false;
+    n = await m.api._botLembretesTick(m.env, cfg);
+    conf(n === 1 && m.lembretes[0].status === 'enviado' && /lembrete das 15:00: ligar pro cliente/.test(m.fila[0].texto), 'na batida seguinte ele sai, e o texto leva a hora ("lembrete das 15:00")');
+    RELOGIO.agora = antes;
+    // o grupo de teste so enxerga e mexe nos lembretes dele
+    const mt = monta({ ...MUNDO });
+    const ct = cfgDe(mt.api);
+    await mt.api._botIaResponder(mt.env, ct, marcado('me lembra às 15h de ligar pro cliente'));
+    r = await mt.api._botIaResponder(mt.env, ct, marcado('cancela o lembrete 1', { jid: 'TESTE@g.us' }), { grupoTeste: true, quem: { id: GUI, nome: 'Guilherme', role: 'atendente', chefe: false, equipe: [] } });
+    conf(mt.lembretes[0].status === 'pendente' && /não tem lembrete marcado/.test(r.resposta), 'no grupo de teste "cancela o lembrete 1" nao alcanca o lembrete do grupo de verdade');
+  }
+  // ── 5. quedas que a producao pegava ──
+  {
+    const { api } = monta({});
+    const q = (s) => api._botIaNumeroCaiu(api._botIaTextoProblema(s)).caiu;
+    const SIM = ['de 3 números caíram 2', 'de 4 chips caiu 1 agora', 'tinha 3 números, caiu pra 2', 'caiu de 3 chips pra 1', 'meus números caíram de 3 pra 1', 'caiu de 2 em 2 horas meu numero hoje', 'o meu caiu de 15 em 15 minutos', 'meu nº caiu', 'meu numero caiu', 'o 2248 caiu de novo, nem acredito'];
+    const NAO = ['meu custo caiu', 'meu numero caiu pro 3 lugar da fila', 'de 39 caiu pra 20', 'a conversão caiu de 30 pra 20', 'o numero de vendas caiu', 'meu numero de leads caiu de 40 pra 10', 'um numero meu nao caiu', 'caiu de 39 pra 20 hoje'];
+    let er = errados(SIM, q, true);
+    conf(er.length === 0, 'queda dita com conta ("de 3 numeros cairam 2", "tinha 3, caiu pra 2") continua sendo queda (' + er.join(' | ') + ')');
+    er = errados(NAO, q, false);
+    conf(er.length === 0, 'a conta que caiu sem falar de numero, o lugar na fila e a metrica continuam de fora (' + er.join(' | ') + ')');
+    // marcando o bot: "fica sabendo que meu numero caiu" e "avisa o Bruno amanha 9h que meu numero 0001 caiu" sao queda
+    for (const t of ['fica sabendo que meu número caiu', 'avisa o Bruno amanhã 9h que meu número 0001 caiu']) {
+      const m = monta({ ...MUNDO, push: true });
+      const r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado(t));
+      conf(/^número caiu/.test(r.motivo) && m.pushes.length > 0 && m.lembretes.length === 0 && m.mems.length === 0, 'marcando o bot, "' + t + '" e queda: frase curta e aviso pra direcao (nao vira regra nem lembrete recusado)');
+    }
+    {
+      const mv = monta({ ...MUNDO, push: true });
+      const rv = await mv.api._botIaResponder(mv.env, cfgDe(mv.api), marcado('lembra o Kevin amanhã 9h que meu número caiu'));
+      conf(/^número caiu/.test(rv.motivo) && mv.pushes.length > 0 && mv.lembretes.length === 0, 'vendedor pede lembrete PRO COLEGA citando a queda: o lembrete seria recusado, entao e queda com aviso (' + rv.motivo + ')');
+      const mg = monta({ ...MUNDO, push: true, users: USERS.map((u) => (u.id === GUI ? { ...u, role: 'gerente' } : u)) });
+      const rg = await mg.api._botIaResponder(mg.env, cfgDe(mg.api), marcado('avisa o Kevin amanhã 9h que meu número caiu'));
+      conf(/^número caiu/.test(rg.motivo) && mg.pushes.length > 0 && mg.lembretes.length === 0, '"avisa" nunca segura a queda, nem de quem comanda (o gerente): aviso pra direcao (' + rg.motivo + ')');
+    }
+    // e o comando de verdade continua sendo comando
+    const m = monta({ ...MUNDO, push: true });
+    let r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado('me lembra amanhã 9h de reconectar o chip que caiu'));
+    conf(/^marcado/.test(r.resposta) && m.lembretes.length === 1 && m.pushes.length === 0, 'o lembrete que cita a queda continua sendo lembrete');
+    r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado('fica sabendo que quando o número caiu é pra mandar o final', BRUNO));
+    conf(/^aprendido/.test(r.resposta) && m.mems.length === 1, 'e a direcao ensinando pelo "fica sabendo que" continua ensinando');
+  }
+  // ── 6. "ja avisei" so com aviso entregue ──
+  {
+    // IA fora e sem causa no servidor. A direcao TEM celular cadastrado (pushSubs), mas o aviso nao chega em ninguem (push: false).
+    const mundo = { ...MUNDO, chips: UM_CHIP, pressels: P2, visto: [vistoDe(GUI, 40), vistoDe(KEVIN, 30)], conn: CONN_OK, uso: USO_GUI, config: { swweb_app: VERSAO }, ia: [{ status: 503 }] };
+    let m = monta({ ...mundo, push: false, pushSubs: true });
+    let r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado('meu app não abre'));
+    conf(r.acao === 'respondeu' && /olhei daqui e do lado do servidor tá normal/.test(r.resposta) && !/já avisei/.test(r.resposta), 'IA fora e o aviso nao chegou em ninguem: sai o diagnostico, sem dizer "ja avisei o Bruno"');
+    m = monta({ ...mundo, push: true });
+    r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado('meu app não abre'));
+    conf(r.acao === 'respondeu' && /já avisei o Bruno também/.test(r.resposta) && m.pushes.length > 0, 'IA fora e o aviso chegou: ai sim "ja avisei o Bruno tambem"');
+    m = monta({ ...mundo, push: true, visto: [vistoDe('socio_x4dy6d', 40), vistoDe(KEVIN, 30)], chips: [{ num: '5515988880001', at: 'socio_x4dy6d', st: 'ativo', wa_st: 'em_uso', em_uso: true }], uso: [{ ...USO_GUI[0], user_id: 'socio_x4dy6d', nome: 'Bruno' }] });
+    r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado('meu app não abre', BRUNO));
+    conf(r.acao === 'respondeu' && !/já avisei o Bruno/.test(r.resposta || ''), 'o proprio Bruno nunca ouve "ja avisei o Bruno" (' + String(r.resposta).slice(0, 60) + ')');
+    // o aviso antigo era de OUTRO achado
+    const sem = { ...MUNDO, push: true, chips: UM_CHIP, pressels: P2, visto: [vistoDe(GUI, 29 * 60), vistoDe(KEVIN, 30)], config: { swweb_app: VERSAO } };
+    m = monta(sem);
+    r = await m.api._botIaResponder(m.env, cfgDe(m.api), pacote({ texto: 'meu app não abre' }));
+    const temas = Object.keys(m.cfgdb).filter((k) => /^bot_iaav_/.test(k));
+    conf(temas.length === 1 && /socorroapp_\w+/.test(temas[0]), 'o carimbo do aviso do socorro leva o ACHADO (um aviso antigo de outro achado nao vale como "ja avisei") (' + temas.join(',') + ')');
+  }
+  // ── 8. dado de cliente nao entra na memoria, com qualquer separador ──
+  {
+    const m = monta({ ...MUNDO });
+    const cfg = cfgDe(m.api);
+    const ruins = [];
+    for (const t of ['aprende: o cliente bom é o 11 9 8888–7777', 'aprende: liga pro 11/98888/7777 quando der erro', 'aprende: o cpf 123,456,789,00 é do cliente teste', 'aprende: o numero 11_98888_7777 é do suporte da PayLog']) {
+      const r = await m.api._botIaResponder(m.env, cfg, marcado(t, BRUNO));
+      if (m.mems.length || !/dado de cliente eu não guardo/.test(r.resposta)) { ruins.push(t); m.mems.length = 0; }
+    }
+    conf(ruins.length === 0, 'telefone e CPF com traco longo, barra, virgula ou sublinhado nao entram na memoria (' + ruins.join(' | ') + ')');
+    let r = await m.api._botIaResponder(m.env, cfg, marcado('aprende: o CNPJ da casa é 12.345.678/0001-90', BRUNO));
+    conf(/^aprendido/.test(r.resposta) && m.mems.length === 1, 'o CNPJ da casa pode ser ensinado (nao e dado de cliente)');
+    r = await m.api._botIaResponder(m.env, cfg, marcado('aprende: os kits são 197, 297 e 397 e o frete é R$ 29,90 até 20/12/2026', BRUNO));
+    conf(/^aprendido/.test(r.resposta) && m.mems.length === 2, 'preco, valor em reais e data nao sao confundidos com telefone');
+  }
+  // ── 9. o gerente segue vendendo: o diagnostico de lead vale pra ele ──
+  {
+    const { api } = monta({});
+    conf(api._botVende('atendente') && api._botVende('gerente') && !api._botVende('cobrador') && !api._botVende('diretor'), 'quem vende: vendedor e gerente (o Guilherme vira gerente em 01/01 e segue com numero na roleta)');
+    const mundo = { ...MUNDO, users: USERS.map((u) => (u.id === GUI ? { ...u, role: 'gerente' } : u)), chips: UM_CHIP, visto: [vistoDe(GUI, 40), vistoDe(KEVIN, 30)], conn: CONN_OK, config: { swweb_app: VERSAO },
+      pressels: [{ id: 'p1', vendedores: [{ at: GUI, off: { '88880001': 1 } }] }], numlog: [{ nk: '88880001', at: GUI, acao: 'desliga', por: 'socio_x4dy6d', por_nome: 'Bruno', ts: A - 3600 }] };
+    const m = monta(mundo);
+    const r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado('não tá chegando lead'));
+    conf(r.acao === 'respondeu' && /socorro \(lead\)/.test(r.motivo) && /interruptor desligado/.test(r.resposta) && m.chamadas.length === 0, 'o gerente reclama de lead: sai o diagnostico do servidor, como pro vendedor (' + r.motivo + ')');
   }
 }
 
