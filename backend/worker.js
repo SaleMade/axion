@@ -17455,7 +17455,7 @@ function _botIaChamouOutroPeloNome(texto, equipe, deNome) {
 // que entrou SEM ninguem chamar o bot (17/12/2026) tambem nao: quem chamou e levou o diagnostico continua em conversa.
 async function _botIaEmConversa(env, jid, deJid) {
   try {
-    const r = await env.DB.prepare("SELECT 1 AS ok FROM bot_chat WHERE jid=? AND de_jid=? AND acao IN ('respondeu','pendente') AND ts>? AND COALESCE(resposta,'') NOT LIKE '(reagiu com %' AND COALESCE(motivo,'') NOT LIKE 'festa%' AND COALESCE(motivo,'') NOT LIKE 'n_mero caiu%' AND COALESCE(motivo,'') NOT LIKE 'socorro sem chamar%' LIMIT 1").bind(String(jid), String(deJid), Math.floor(Date.now() / 1000) - BOT_IA_CONVERSA_S).first();
+    const r = await env.DB.prepare("SELECT 1 AS ok FROM bot_chat WHERE jid=? AND de_jid=? AND acao IN ('respondeu','pendente') AND ts>? AND COALESCE(resposta,'') NOT LIKE '(reagiu com %' AND COALESCE(motivo,'') NOT LIKE 'festa%' AND COALESCE(motivo,'') NOT LIKE 'n_mero caiu%' LIMIT 1").bind(String(jid), String(deJid), Math.floor(Date.now() / 1000) - BOT_IA_CONVERSA_S).first();
     return !!(r && r.ok);
   } catch (_) { return false; }
 }
@@ -18455,8 +18455,8 @@ async function _botSabeSemIa(env, c, x) {
 //  2. MEMORIA: cada problema tratado vira uma linha (bot_casos: o historico por pessoa) e a direcao ensina regra pelo
 //     grupo ("aprende: ...", bot_mem), que entra nos DADOS de toda resposta da IA.
 //  3. LEMBRETES (bot_lembretes): "me lembra as 15h de ligar pro cliente" sai no grupo, marcando a pessoa, na hora.
-// O bot continua so falando quando e com ele. As duas entradas novas sem chamar (app e lead) seguem a MESMA chave do
-// "numero caiu" (ia.so_marcado do grupo) e so saem com CAUSA ACHADA no servidor: sem causa, calado.
+// O bot continua so falando quando e com ele: o socorro do app e do lead e de quem CHAMA o bot. A entrada sem chamar que
+// existiu aqui saiu na terceira revisao (18/12/2026), antes de ir pro ar: se metia em conversa comum. Nao repor.
 // ════════════════════════════════════════════════════════════════════════════════════════════════
 const BOT_DIAG_SINAL_S = 240;       // o app pergunta de 20 em 20 s e o carimbo e regravado no maximo a cada 90 s
 const BOT_DIAG_CASA_S = 3600;       // a janela do "chegou lead na casa?"
@@ -18557,20 +18557,23 @@ function _botDiagTipo(tn) {
 // SER a queixa, numa das formas abaixo, de quem escreve e de agora. Sobrou palavra (explicacao, outro assunto, "do Fulano",
 // "que vou almocar", "antes das 8") = fica de fora. Precisao acima de alcance: o que fica de fora continua respondido quando
 // chamam o bot. Forma nova so entra aqui com teste dos dois lados (secao 48 do teste-bot-ia.mjs).
-const BOT_DS_INI_RE = /^ (?:gente|galera|pessoal|rapaziada|turma|mano|man|cara|vei|velho|irmao|bruno|heynan|guilherme|gui|chefe|patrao|oi|ola|opa|eai|e ai|ei|ow|o|bom dia|boa tarde|boa noite|socorro|ajuda|po|pow|poxa|pqp|aff+|afe|mds|meu deus|nossa|eita|vish|vixe|oxe|ue|uai|k{2,}|entao|olha|olha so|aqui|aq|hoje|hj|agora|de novo|dnv|nao sei se e so (?:comigo|aqui|o meu|eu) mas|e so comigo ou|so comigo que) /;
-const BOT_DS_FIM_RE = / (?:gente|galera|pessoal|rapaziada|turma|mano|man|cara|vei|velho|irmao|bruno|heynan|guilherme|gui|chefe|patrao|socorro|ajuda|po|poxa|pqp|aff+|mds|k{2,}|pfv|por favor|pf|alguem (?:me )?ajuda|alguem pode (?:me )?ajudar|alguem sabe(?: o que e| oq e| pq| por que| o que houve| oq houve)?|me ajud(?:a|em)|ajuda (?:ai|aqui|eu)|o que (?:eu )?faco|oq (?:eu )?faco|que (?:eu )?faco|e agora|o que (?:houve|aconteceu|ta acontecendo|rolou|pode ser|sera)|oq (?:houve|aconteceu|rolou|pode ser|sera)|que isso|pq|por que|pq sera) $/;
-// O miolo: a mensagem (ja no _botIaNorm) sem o chamado do comeco e do fim.
-function _botDiagMiolo(tn) {
-  let t = ' ' + String(tn || '') + ' ';
-  for (let i = 0; i < 6; i++) { const m = t.match(BOT_DS_INI_RE); if (!m) break; t = ' ' + t.slice(m[0].length); }
-  for (let i = 0; i < 6; i++) { const m = t.match(BOT_DS_FIM_RE); if (!m) break; t = t.slice(0, m.index) + ' '; }
-  return t.trim();
+const BOT_DS_INI_RE = /^ (?:barbadinho|barba|gente|galera|pessoal|rapaziada|turma|mano|man|cara|vei|velho|irmao|oi|ola|opa|eai|e ai|ei|ow|o(?= (?:gente|galera|pessoal|rapaziada|turma|mano|cara|vei|velho|irmao) )|bom dia|boa tarde|boa noite|socorro|ajuda|po|pow|poxa|pqp|aff+|afe|mds|meu deus|nossa|eita|vish|vixe|oxe|ue|uai|k{2,}|olha|olha so|aqui|aq|hoje|hj|agora|de novo|dnv|pq|por que|porque|nao sei se e so (?:comigo|aqui|o meu|eu) mas|e so comigo ou|so comigo que) /;
+const BOT_DS_FIM_RE = / (?:barbadinho|barba|gente|galera|pessoal|rapaziada|turma|mano|man|cara|vei|velho|irmao|socorro|ajuda|po|poxa|pqp|aff+|mds|k{2,}|pfv|por favor|pf|alguem (?:me )?ajuda|alguem pode (?:me )?ajudar|alguem sabe(?: o que e| oq e| pq| por que| o que houve| oq houve)?|me ajud(?:a|em)|ajuda (?:ai|aqui|eu)|o que (?:eu )?faco|oq (?:eu )?faco|que (?:eu )?faco|e agora|o que (?:houve|aconteceu|ta acontecendo|rolou|pode ser|sera)|oq (?:houve|aconteceu|rolou|pode ser|sera)|que isso|pq|por que|pq sera) $/;
+// O miolo: a mensagem (ja no _botIaNorm) sem o chamado do comeco e do fim. `ajuda` = no chamado tinha pedido de ajuda ou um
+// porque ("o que eu faco", "alguem me ajuda", "pq"): ai a interrogacao e de quem reclama, nao pergunta de sim ou nao.
+const BOT_DS_AJUDA_RE = /faco|ajud|houve|acontec|rolou|pode ser|sera|que isso|pq|por ?que|socorro|sabe/;
+function _botDiagMioloX(tn) {
+  let t = ' ' + String(tn || '') + ' ', ajuda = false;
+  for (let i = 0; i < 6; i++) { const m = t.match(BOT_DS_INI_RE); if (!m) break; if (BOT_DS_AJUDA_RE.test(m[0])) ajuda = true; t = ' ' + t.slice(m[0].length); }
+  for (let i = 0; i < 6; i++) { const m = t.match(BOT_DS_FIM_RE); if (!m) break; if (BOT_DS_AJUDA_RE.test(m[0])) ajuda = true; t = t.slice(0, m.index) + ' '; }
+  return { m: t.trim(), ajuda };
 }
+function _botDiagMiolo(tn) { return _botDiagMioloX(tn).m; }
 const BOT_DS_NEG = '(?:nao|n|nn|num)';
 const BOT_DS_APP = '(?:app do sellwave|app sellwave|sellwave web|sell wave web|sell wave|sellwave|aplicativo|app)';
-const BOT_DS_SUJ = '(?:(?:meu |o meu |esse |este )?' + BOT_DS_APP + ')';
+const BOT_DS_SUJ = '(?:(?:meu |o meu |o |esse |este )?' + BOT_DS_APP + ')';
 // "numero" e "whats" sozinhos sao palavra de tudo: so o MEU ou o do final dito ("o whats do final 2248")
-const BOT_DS_NUM = '(?:(?:meu|meus) (?:numeros?|whatsapp|whats|zap|wpp)(?: (?:do |de )?(?:final |fim )?\\d{4})?|(?:numero|whatsapp|whats|zap) (?:do |de )?(?:final |fim )?\\d{4}|(?:final|fim) \\d{4})';
+const BOT_DS_NUM = '(?:(?:o )?(?:meu|meus) (?:numeros?|whatsapp|whats|zap|wpp)(?: (?:do |de )?(?:final |fim )?\\d{4})?|(?:o )?(?:numero|whatsapp|whats|zap) (?:do |de )?(?:final |fim )?\\d{4}|(?:o )?(?:final|fim) \\d{4})';
 const BOT_DS_AUX = '(?:(?:ta|esta|tao|estao|quer|querem|ta querendo) )?';
 const BOT_DS_V = '(?:mais )?(?:abr(?:e|iu|indo|ir|em)|conect(?:a|ou|ando|ar|am)|carreg(?:a|ou|ando|ar|am)|entr(?:a|ou|ando|ar|am)|inici(?:a|ou|ando|ar)|log(?:a|ou|ando|ar))';
 const BOT_DS_VA = '(?:mais )?(?:abr(?:e|iu|indo|ir)|conect(?:a|ou|ando|ar)|carreg(?:a|ou|ando|ar)|entr(?:a|ou|ando|ar)|inici(?:a|ou|ando|ar)|log(?:a|ou|ando|ar)|funcion(?:a|ou|ando|ar)|respond(?:e|eu|endo|er))';
@@ -18612,14 +18615,26 @@ const BOT_DS_LEAD_RE = new RegExp('^(?:(?:'
   // sem verbo ("sem lead aqui", "0 leads hoje"): so com o aqui/hoje/desde colado
   + '|(?:sem (?:nenhum )?leads?|(?:zero|0|nenhum) leads?) ' + BOT_DS_LANC + BOT_DS_LF
   + ')$');
-// A frase que o proprio app mostra ("nao deu pra falar com a dash") vale no meio da mensagem, menos quando alguem esta
-// EXPLICANDO a frase pros outros ("quando aparece isso e a internet", "se der isso reinicia").
-const BOT_DS_FRASE_FORA_RE = /\b(?:quando|se|caso|as vezes|sempre que|toda vez|significa|quer dizer|normal|basta|tem que|e (?:a |so |so a |problema d[ea] )?(?:internet|rede|wifi|conexao)|so (?:reiniciar|fechar|abrir|esperar))\b/;
-function _botDiagSozinho(tn, tipo) {
+// A frase que o proprio app mostra ("nao deu pra falar com a dash") so vale quando a mensagem E ela, com ou sem o "nao abriu"
+// e o "fala que" na frente (terceira revisao, 18/12/2026: valia no meio de qualquer frase e "o erro nao deu pra falar com a
+// dash sumiu", "esse nao deu pra falar com a dash ai e o wifi" e "quem tiver com nao deu pra falar com a dash reinicia o
+// roteador" passavam).
+const BOT_DS_FRASE_RE = new RegExp('^(?:(?:' + BOT_DS_SUJ + ' |' + BOT_DS_NUM + ' )?' + BOT_DS_NEG + ' (?:abriu|abre|ta abrindo|quer abrir|conecta|conectou|entra|entrou)(?: e| ai| aqui)? )?'
+  + '(?:(?:so |ai |e )?(?:fala|falou|diz|disse|aparece|apareceu|da|deu|ta dando|ta aparecendo|ta falando|fica|ficou|mostra|mostrou|escrito|ta escrito)(?: (?:que|assim|isso|aqui|so|o erro|a mensagem|erro|mensagem|na tela|pra mim))* )?'
+  + '(?:nao deu pra falar com a dash|sem conexao com a dash)' + BOT_DS_F + '$');
+// A MENSAGEM E A QUEIXA? (era a regua do "entrar sem chamar"; desde a terceira revisao o bot nao entra mais sozinho, e esta
+// e a regua da RESPOSTA PRONTA: sem IA, com aviso pra direcao e linha na memoria de casos.) `pergunta` = a mensagem tem "?".
+function _botDiagSozinho(tn, tipo, pergunta) {
   const t = String(tn || '');
   if (!tipo || !t) return false;
-  if (tipo === 'app' && BOT_DIAG_APP_FRASE_RE.test(t)) return t.split(' ').length <= 25 && !BOT_DIAG_PASSADO_RE.test(t) && !BOT_DIAG_RESOLVEU_RE.test(t) && !BOT_DS_FRASE_FORA_RE.test(t);
-  const m = _botDiagMiolo(t);
+  const x = _botDiagMioloX(t), m = x.m;
+  // pergunta de sim ou nao ("o app travou?", "nao ta chegando lead?") e pergunta, pro bot ou pro colega, nao queixa. "cade os
+  // leads?" e "meu app nao abre, o que eu faco?" sao queixa.
+  if (pergunta && !x.ajuda && !/^(?:cade|kd) /.test(m)) return false;
+  // a negacao no fim desfaz a frase ("o app caiu nao", "to sem lead nao"); com outra negacao antes e so reforco ("nao abre nao")
+  const mm = m.match(/^(.*) (?:nao|n|nn)$/);
+  if (mm && !/(?:^| )(?:nao|n|nn|num)(?: |$)/.test(mm[1])) return false;
+  if (tipo === 'app' && BOT_DIAG_APP_FRASE_RE.test(t)) return t.split(' ').length <= 25 && BOT_DS_FRASE_RE.test(m);
   if (tipo === 'app') return BOT_DS_APP_RE.test(m);
   if (tipo === 'lead') return BOT_DS_LEAD_RE.test(m);
   return false;
@@ -18656,7 +18671,7 @@ function _botDiagDeQuem(tn, equipe, quemId) {
   // 3. o nome de um colega no meio da frase ("ve pro Borba pq o app nao abre"). Nome da direcao no meio e quase sempre chamado.
   const toks = t.split(' ');
   for (let i = 1; i < toks.length; i++) {
-    const u = acha(toks[i], false);
+    const u = acha(toks[i], /^(?:pro|pra|do|da|com)$/.test(toks[i - 1]));
     if (!u || u.role === 'diretor' || u.role === 'socio') continue;
     if (i === toks.length - 1 && !/^(?:do|da|de|pro|pra|o|a|com|no|na)$/.test(toks[i - 1])) continue;   // chamado no fim
     if (BOT_DQ_CHAMA_DEPOIS.has(toks[i + 1] || '')) continue;                                             // "Kevin me ajuda"
@@ -18887,11 +18902,12 @@ function _botDiagDados(d, o) {
   if (ld && ld.ok) L.push('- Leads hoje: ' + (ld.porAt[d.id] || 0) + (ld.ultAt[d.id] ? ' (o último ' + _botDiagQuando(ld.ultAt[d.id], d.agora) + ')' : '') + '; a casa recebeu ' + ld.casa60 + ' na última hora' + (ld.casaUlt ? ' (o último ' + _botDiagQuando(ld.casaUlt, d.agora) + ')' : '') + '.');
   const h = _botDiagCasosTxt(d.casos);
   if (h) L.push('- Problemas que essa pessoa relatou no grupo em 7 dias: ' + h + '.');
+  if (op.achado) L.push('- O que o servidor mostra: ' + op.achado + '. Só use isso se a mensagem for a própria pessoa reclamando AGORA do app, do número ou dos leads dela; se for pergunta, comentário, coisa de outra pessoa ou outro assunto, responda o que foi dito e não empurre o diagnóstico.');
   if (op.semCausa) L.push('- Causa: nenhuma aparente do lado do servidor. Passe o que fazer pelo MANUAL (fechar o número no X e abrir; fechar o app, esperar salvar e abrir) e peça o final do número se continuar.');
   return L.join('\n');
 }
 
-// ── "NAO ABRE / NAO CONECTA / TELA BRANCA": a resposta pronta. `forte` = causa achada (sai mesmo sem chamar o bot). ──
+// ── "NAO ABRE / NAO CONECTA / TELA BRANCA": a resposta pronta. `forte` = causa achada (sai sem IA, com aviso pra direcao). ──
 // `resposta` fala com a pessoa; `achado` e a mesma coisa em terceira pessoa (o aviso da direcao e a ficha).
 function _botDiagAppTexto(d, c) {
   const o = c || {};
@@ -19032,48 +19048,18 @@ function _botDiagLeadTexto(d, c) {
   return { forte: false, cod: 'sem causa no servidor', avisar: false, urgente: false, achado: '', corpo: corpoL, resposta: corpoL };
 }
 
-// ── O COMPLEMENTO DO "NUMERO CAIU": com quantos numeros a pessoa segue recebendo. ──
-// Quem caiu: o do final dito; sem final, os que o app ja reportou fora; sem nada disso, UM dos que recebem, e so quando
-// todo numero vivo dele esta recebendo (o registro atrasa, e a regra e acreditar em quem diz que caiu; com numero parado
-// na lista nao da pra saber qual foi). "Meus numeros cairam" sem final tambem nao da pra contar: fica sem complemento.
-// "todos" so vale colado no que caiu ("cairam os dois", "todos os meus numeros cairam", "fiquei sem numero"): "bom dia a
-// todos, meu numero 0001 caiu" e "caiu o 0001, tudo certo com o outro" nao sao (revisao de 17/12).
-const BOT_DIAG_CAIU_TODOS_RE = /\b(?:cai(?:u|ram) (?:tudo|todos|todas|os (?:dois|tres|2|3)|as (?:duas|tres|2|3))|(?:todos|todas|os dois|os tres|as duas|as tres|os 2|os 3) (?:(?:os|as|meus|minhas|numeros|chips|whats|contas|zaps) ){0,3}(?:cai(?:u|ram)|banid\w+|restrit\w+|desconect\w+|bloquead\w+)|(?:fiquei|to|tou|estou|ficamos) sem (?:nenhum )?(?:numeros?|chips?|whats|zap)|tudo (?:caiu|caido|banido))\b/;
-function _botDiagCaiu(d, fim, tn) {
-  const out = { comp: '', sem: false, resumo: '', vezes: 0 };
-  if (!_botVende(d.role) || !d.pressels) return out;
-  const receb = d.nums.filter((x) => x.recebendo);
-  const t = ' ' + String(tn || '') + ' ';
-  const todos = BOT_DIAG_CAIU_TODOS_RE.test(t);
-  const plural = /\b(numeros|chips|cairam|whats?s|contas)\b/.test(t);
-  const vivo = (x) => !_botDiagNumRuim(x);
-  // `sobra` = os numeros que seguem na roleta depois da queda (null = nao da pra saber qual caiu)
-  let sobra = null;
-  const doFim = fim ? d.nums.find((x) => x.fim === fim) : null;
-  if (todos) sobra = [];
-  else if (doFim) sobra = receb.filter((x) => x.fim !== fim && vivo(x));
-  else if (fim) sobra = null;   // final que nao e dele (ou digitado errado): nao da pra contar
-  else if (plural) sobra = null;
-  else {
-    const fora = receb.filter((x) => !vivo(x));
-    const vivos = d.nums.filter((x) => x.status !== 'fora');
-    if (fora.length) sobra = receb.filter(vivo);
-    // sem saber qual caiu: so da pra contar quando todo numero vivo dele recebe e nenhum bateu o limite (senao depende de qual foi)
-    else if (receb.length && vivos.every((x) => x.recebendo) && !receb.some((x) => x.cheio)) sobra = receb.slice(1);
-  }
-  // Cada queda conta uma vez: o mesmo numero relatado de novo no mesmo dia nao vira "3a queda".
-  const quedas = new Set(d.casos.filter((x) => x.tipo === 'caiu').map((x) => _brDay(x.ts) + '|' + x.fim));
-  quedas.add(_brDay(d.agora) + '|' + String(fim || ''));
-  out.vezes = quedas.size;
-  const vz = out.vezes >= 3 ? out.vezes + 'ª queda dele em 7 dias' : '';
-  if (!sobra) { out.resumo = vz; return out; }
-  // numero que ja bateu o limite de hoje esta na roleta mas nao recebe mais nada: nao conta como "segue recebendo"
-  const livres = sobra.filter((x) => !x.cheio).length, cheios = sobra.length - livres;
-  out.sem = livres === 0;
-  out.comp = livres > 0 ? '. vc segue com ' + _botPlural(livres, 'número', 'números') + ' recebendo'
-    : (cheios ? '. ' + (cheios === 1 ? 'o outro número já bateu' : 'os outros já bateram') + ' o limite de hoje, então vc ficou sem número recebendo' : '. vc ficou sem número recebendo');
-  out.resumo = (livres === 0 ? 'ficou SEM número recebendo' + (cheios ? ' (' + (cheios === 1 ? 'o outro bateu' : 'os outros bateram') + ' o limite de hoje)' : '') : 'segue com ' + livres + ' recebendo') + (vz ? ' · ' + vz : '');
-  return out;
+// ── QUANTAS QUEDAS A PESSOA TEVE NA SEMANA (vai so no aviso da direcao). ──
+// A frase pro vendedor NAO leva "vc segue com N numero recebendo" nem "ficou sem numero recebendo, pedi urgencia" (existiu
+// de 17 a 18/12/2026 so no branch; a terceira revisao derrubou): o registro atrasa e a conta desmentia quem escreveu
+// ("caiu o 0001 e o 0002" virava "segue com 1 recebendo", "caiu meu ultimo numero" tambem) e pedia urgencia errada. A
+// regra da casa e nunca desmentir quem diz que o numero caiu. Nao repor a conta na resposta.
+// Cada queda conta uma vez: o mesmo numero relatado de novo no mesmo dia nao vira "3a queda".
+async function _botQuedasSemana(env, quemId, fim, agoraS) {
+  let rows = [];
+  try { rows = ((await env.DB.prepare('SELECT tipo, fim, ts FROM bot_casos WHERE quem_id = ? AND ts > ? ORDER BY id DESC LIMIT 40').bind(String(quemId), agoraS - 7 * 86400).all()).results) || []; } catch (_) { rows = []; }
+  const quedas = new Set(rows.filter((x) => x.tipo === 'caiu').map((x) => _brDay(Number(x.ts)) + '|' + String(x.fim || '')));
+  quedas.add(_brDay(agoraS) + '|' + String(fim || ''));
+  return quedas.size;
 }
 
 // ── A FICHA (situacao, sem defeito): o app e cada numero, em lista. ──
@@ -19707,15 +19693,15 @@ async function _botIaResponder(env, cfg, b, opts) {
   // isso. O resto (os socios conversando entre si) segue a regra de sempre.
   const tnOper = _botIaNorm(textoBusca);
   if (!modo && o.sala && _botSabeLiga(tnOper, pergunta, true, !!_botSabePeriodo(textoBusca, Date.now()))) modo = 'chamado';
-  // SOCORRO (17/12/2026, ver "O BARBADINHO RESOLVE"): "meu app nao abre" e "nao ta chegando lead" sem chamar o bot. A mesma
-  // chave do "numero caiu" (so_marcado do grupo), e so vira resposta com CAUSA ACHADA no servidor (passo 2a3): sem causa,
-  // calado. Pedido de lembrete ou de regra com essas palavras ("me lembra de ver pq o app nao abre") nao e socorro.
+  // SOCORRO (17/12/2026, ver "O BARBADINHO RESOLVE"): "meu app nao abre" e "nao ta chegando lead", SO DE QUEM CHAMA O BOT.
+  // Ele NAO entra sozinho nisso (terceira revisao, 18/12/2026): a versao que entrava sem chamar passou por tres revisoes e
+  // nas tres se metia em conversa comum ("o Bruno parou os leads", "@Kevin o app travou?", "o app caiu nao"), e a regra do
+  // Bruno de 09/11 e a de cima: problema que ninguem perguntou pra ele fica de fora. Nao repor a entrada sem chamar.
+  // Pedido de lembrete ou de regra com essas palavras ("me lembra de ver pq o app nao abre") nao e socorro.
   const tnDiag = _botIaNorm(textoBusca);
   const diagTipo = (queda.caiu || /\b(?:lembr[ae]r?|lembrete|aprend[ea]r?|memoriz\w+)\b/.test(tnDiag)) ? '' : _botDiagTipo(tnDiag);
-  // Sem chamar o bot a regua e mais alta (_botDiagSozinho): a queixa tem que ser de quem escreve e de agora.
-  const diagSozinho = !!diagTipo && _botDiagSozinho(tnDiag, diagTipo);
-  let comOutro = '';
-  if ((!modo || modo === 'festa') && diagSozinho && !o.teste && !o.sala && !ia.so_marcado[grupo]) modo = 'socorro';
+  // A mensagem E a queixa de quem escreve, de agora (_botDiagSozinho)? So ela leva a resposta pronta e o aviso pra direcao.
+  const diagQueixa = !!diagTipo && _botDiagSozinho(tnDiag, diagTipo, pergunta);
   if (!modo) { res.acao = 'visto'; res.motivo = 'não era pra mim'; return res; }
   // FALANDO COM OUTRA PESSOA (ver _botIaMarcouOutroHaPouco): sem marcar o bot nem chamar ele pelo nome, quem marcou ou
   // chamou outra pessoa esta falando com ela. Vale pro problema, pra festa, pra conversa e pra quem citou o bot.
@@ -19723,9 +19709,7 @@ async function _botIaResponder(env, cfg, b, opts) {
     let outro = BOT_IA_MARCA_OUTRO_RE.test(texto) ? 'marcou outra pessoa' : '';
     if (!outro && b.de_jid && b.jid && await _botIaMarcouOutroHaPouco(env, b.jid, b.de_jid, b.msg_id)) outro = 'marcou outra pessoa agora há pouco';
     if (!outro && /^\s*\p{L}{3,}\s*(?:[,:!?]|$)/u.test(texto)) { const nm = _botIaChamouOutroPeloNome(texto, await _botEquipe(env), b.de_nome); if (nm) outro = 'chamou ' + nm; }
-    // O socorro segue ("@Bruno meu app nao abre" e o caso que o bot resolve): so sai resposta com causa achada.
-    if (outro && diagSozinho && !o.sala && !ia.so_marcado[grupo]) { modo = 'socorro'; comOutro = outro; }
-    else if (outro) { res.acao = 'visto'; res.motivo = 'falando com outra pessoa (' + outro + ')'; return res; }
+    if (outro) { res.acao = 'visto'; res.motivo = 'falando com outra pessoa (' + outro + ')'; return res; }
   }
   // 2. Sem texto
   if (!texto) { res.acao = 'calado'; res.motivo = 'sem texto'; return res; }
@@ -19764,23 +19748,22 @@ async function _botIaResponder(env, cfg, b, opts) {
         res.acao = 'visto'; res.motivo = 'número caiu' + qual + ': o mesmo de agora há pouco'; return res;
       }
     }
-    // COM QUANTOS NUMEROS ELE SEGUE (17/12/2026, ver _botDiagCaiu): a frase curta ganha "vc segue com N recebendo" ou "vc
-    // ficou sem numero recebendo", o aviso da direcao leva isso (e quantas quedas ele teve na semana) e o caso fica na
-    // memoria. So vendedor, no grupo dos vendedores (numero de cobrador nao esta em roleta).
-    let dq = null;
-    if (qm.id && _botVende(qm.role) && grupo === 'vend') { try { dq = _botDiagCaiu(await _botDiag(env, await pegaSt(), qm, {}), queda.fim, _botIaNorm(textoProb)); } catch (_) { dq = null; } }
+    // QUANTAS QUEDAS NA SEMANA (ver _botQuedasSemana): vai so no aviso da direcao, a partir da terceira, e o caso fica na
+    // memoria. A frase pro vendedor e a curta de sempre, sem conta de numero (nunca desmentir quem diz que caiu).
+    let vz = '';
+    if (qm.id && _botVende(qm.role) && grupo === 'vend' && !o.teste) { const nq = await _botQuedasSemana(env, qm.id, queda.fim, agora); if (nq >= 3) vz = nq + 'ª queda dele em 7 dias'; }
     let av = { entregues: 0, repetido: false };
     if (!o.teste) {
-      try { av = (await _botIaAvisar(env, grupo, qm, b.de_nome, texto, 'número' + qual + ' caiu' + (dq && dq.resumo ? ' · ' + dq.resumo : ''), cfg, o.grupoTeste ? (String((cfg.ia && cfg.ia.teste && cfg.ia.teste.por) || '') || '-') : '', 'numero' + queda.fim, dq && dq.sem ? 'número caiu (ficou sem nenhum recebendo)' : '')) || av; } catch (_) {}
+      try { av = (await _botIaAvisar(env, grupo, qm, b.de_nome, texto, 'número' + qual + ' caiu' + (vz ? ' · ' + vz : ''), cfg, o.grupoTeste ? (String((cfg.ia && cfg.ia.teste && cfg.ia.teste.por) || '') || '-') : '', 'numero' + queda.fim)) || av; } catch (_) {}
     }
     const entregou = Number(av.entregues) > 0;
     const repetiu = !!av.repetido && !av.semEntrega;   // "ja tinha avisado" so vale se aquele aviso chegou em alguem
     const avisou = !!o.teste || entregou || repetiu;
     const lista = avisou ? BOT_IA_CAIU : BOT_IA_CAIU_SEM_AVISO;
-    res.resposta = ((await _botSorteia(env, avisou ? 'ia_caiu' : 'ia_caiu_sem', lista)) || lista[0]) + (dq && dq.comp ? dq.comp + (dq.sem && avisou ? ', pedi urgência' : '') : '');
+    res.resposta = (await _botSorteia(env, avisou ? 'ia_caiu' : 'ia_caiu_sem', lista)) || lista[0];
     res.acao = 'respondeu'; res.responder = true; res.alerta = entregou ? 1 : 0;
-    res.motivo = 'número caiu' + qual + ': ' + (o.teste ? 'teste, sem aviso' : entregou ? 'avisei a direção' : repetiu ? 'a direção já tinha sido avisada há pouco' : 'o aviso não chegou em ninguém') + (dq && dq.comp ? (dq.sem ? ' · ficou sem número recebendo' : ' · segue com número recebendo') : '');
-    if (!o.teste && !o.grupoTeste && qm.id) await _botCasoGrava(env, { grupo, quem_id: qm.id, quem_nome: qm.nome, tipo: 'caiu', fim: queda.fim, achado: (dq && dq.resumo) || '', texto });
+    res.motivo = 'número caiu' + qual + ': ' + (o.teste ? 'teste, sem aviso' : entregou ? 'avisei a direção' : repetiu ? 'a direção já tinha sido avisada há pouco' : 'o aviso não chegou em ninguém');
+    if (!o.teste && !o.grupoTeste && qm.id) await _botCasoGrava(env, { grupo, quem_id: qm.id, quem_nome: qm.nome, tipo: 'caiu', fim: queda.fim, achado: vz, texto });
     return res;
   }
   // 2a2. FORA DO TOM NA MENSAGEM (17/12/2026, ver _botIaForaDoTomMsg: "Barbadinho, estou broxa o que eu faço?" virou "chama
@@ -19798,42 +19781,41 @@ async function _botIaResponder(env, cfg, b, opts) {
     }
     res.acao = 'visto'; res.motivo = 'fora do tom: ' + foraMsg; return res;
   }
-  // 2a3. SOCORRO (17/12/2026, ver "O BARBADINHO RESOLVE"): "nao abre / nao conecta / tela branca" e "nao chega lead". O
-  // servidor e conferido ANTES da IA. Causa achada = a resposta pronta, sem IA e sem freio (nao gasta cota), o aviso pra
-  // direcao com o achado e uma linha na memoria de casos. Sem causa: quem nao chamou o bot fica sem resposta; quem chamou
-  // segue pra IA, que recebe o diagnostico nos DADOS (e a resposta reserva, se a IA estiver fora).
+  // 2a3. SOCORRO (17/12/2026, ver "O BARBADINHO RESOLVE"): "nao abre / nao conecta / tela branca" e "nao chega lead", de
+  // quem chamou o bot. O servidor e conferido ANTES da IA. Causa achada E a mensagem e a queixa pura (diagQueixa) = a
+  // resposta pronta, sem IA e sem freio (nao gasta cota), o aviso pra direcao com o achado e uma linha na memoria de casos.
+  // O resto (sem causa; ou frase solta com as palavras: "quando o app nao abre eu reinicio o pc", "o Bruno parou os leads",
+  // "o app travou?") segue pra IA, que recebe o que o servidor mostra nos DADOS, sem aviso pra ninguem.
   let diagD = null, diagR = null, diagFora = '';
-  if (diagTipo && (marcado || modo === 'chamado' || modo === 'conversa' || modo === 'socorro')) {
+  if (diagTipo && (marcado || modo === 'chamado' || modo === 'conversa')) {
     const qm = await pegaQuem();
     res.quem_id = qm.id || '';
-    const comBot = marcado || modo === 'chamado' || modo === 'conversa';
-    // 'socorro sem chamar' = entrou sozinho: essa resposta nao abre conversa (_botIaEmConversa), como a do numero caido
-    const rot = (comBot ? 'socorro (' : 'socorro sem chamar (') + diagTipo + ')';
+    const rot = 'socorro (' + diagTipo + ')';
     const eqD = qm.id ? (qm.equipe || await _botEquipe(env)) : [];
-    // De quem e o diagnostico (_botDiagDeQuem): de quem escreveu. Quem COMANDA (direcao e gerente) chamando o bot pede o de
-    // quem nomear ("o app do Borba nao abre"). Falou de outra pessoa sem poder pedir, ou de alguem que nao deu pra saber quem
-    // e ("o app do menino novo"), fica de fora: o bot nunca responde o diagnostico de quem escreveu numa frase que e de outro.
-    const dqm = qm.id ? _botDiagDeQuem(tnDiag, eqD, qm.id) : { outro: null, generico: false };
+    // De quem e o diagnostico (_botDiagDeQuem): de quem escreveu. Quem COMANDA (direcao e gerente) pede o de quem nomear ("o
+    // app do Borba nao abre"). Falou de outra pessoa sem poder pedir, ou de alguem que nao deu pra saber quem e ("o app do
+    // menino novo"), fica sem diagnostico: o bot nunca responde o de quem escreveu numa frase que e de outro.
+    let dqm = qm.id ? _botDiagDeQuem(tnDiag, eqD, qm.id) : { outro: null, generico: false };
+    // MARCOU outra pessoa ("@Barbadinho o @Kevin nao ta recebendo lead"): a marcacao some do texto dos detectores, e sem
+    // isto saia o diagnostico de quem ESCREVEU (terceira revisao, 18/12/2026)
+    if (!dqm.outro && BOT_IA_MARCA_OUTRO_RE.test(texto)) dqm = { outro: null, generico: true };
     let alvo = null, fora = '';
     if (!qm.id) fora = 'pessoa não identificada';
-    else if (dqm.outro) { if (comBot && _botIaComanda(qm)) alvo = dqm.outro; else fora = 'fala de outra pessoa (' + _botIaPrimeiro(dqm.outro.nome) + ')'; }
+    else if (dqm.outro) { if (_botIaComanda(qm)) alvo = dqm.outro; else fora = 'fala de outra pessoa (' + _botIaPrimeiro(dqm.outro.nome) + ')'; }
     else if (dqm.generico) fora = 'fala de outra pessoa';
-    else if (qm.chefe && !comBot) fora = 'quem contou é da direção';
     else alvo = qm;
     if (!alvo && /outra pessoa/.test(fora)) diagFora = fora;
-    if (!alvo) { if (modo === 'socorro') { res.acao = 'visto'; res.motivo = rot + ': ' + fora; return res; } }
-    else {
+    if (alvo) {
       const outraPessoa = alvo.id !== qm.id;
       const fimD = _botDiagFim(textoBusca);
       const monta = (pushOk) => (diagTipo === 'lead' ? _botDiagLeadTexto(diagD, { pushOk }) : _botDiagAppTexto(diagD, { fim: fimD, pushOk, chefe: !!qm.chefe && !outraPessoa }));
       try { diagD = await _botDiag(env, await pegaSt(), alvo, { leads: diagTipo === 'lead' || outraPessoa }); diagR = monta(false); } catch (_) { diagD = null; diagR = null; }
-      if (diagR && diagR.forte) {
+      if (diagR && diagR.forte && (diagQueixa || outraPessoa)) {
         const base = rot + ': ' + diagR.cod;
         // Nao repete o mesmo achado: so quem MARCA o bot de novo recebe outra vez (seguir a conversa nao basta).
         if (!marcado && modo !== 'chamado' && !o.teste) {
           const ult = await _botIaUltimaPraEle(env, b.jid, b.de_jid);
-          const semCh = (v) => String(v || '').replace(/^socorro sem chamar/, 'socorro');
-          if (ult && agora - Number(ult.ts) < BOT_DIAG_REPETE_S && semCh(ult.motivo).indexOf(semCh(base)) === 0) { res.acao = 'visto'; res.motivo = base + ' (o mesmo de agora há pouco)'; return res; }
+          if (ult && agora - Number(ult.ts) < BOT_DIAG_REPETE_S && String(ult.motivo || '').indexOf(base) === 0) { res.acao = 'visto'; res.motivo = base + ' (o mesmo de agora há pouco)'; return res; }
         }
         let entregou = false, repetido = false;
         const avisa = !!diagR.avisar && !outraPessoa && !qm.chefe;
@@ -19846,11 +19828,10 @@ async function _botIaResponder(env, cfg, b, opts) {
         const r2 = monta(entregou || repetido) || diagR;
         res.resposta = outraPessoa ? _botDiagFichaTexto(diagD, diagR.achado) : r2.resposta;
         res.acao = 'respondeu'; res.responder = true; res.alerta = entregou ? 1 : 0; res.viu = ['diagnóstico do servidor'];
-        res.motivo = (base + (comOutro ? ' · ' + comOutro : '') + (avisa ? (o.teste ? ' · teste, sem aviso' : entregou ? ' · avisei a direção' : repetido ? ' · a direção já tinha sido avisada há pouco' : ' · o aviso não chegou em ninguém') : '')).slice(0, 200);
+        res.motivo = (base + (avisa ? (o.teste ? ' · teste, sem aviso' : entregou ? ' · avisei a direção' : repetido ? ' · a direção já tinha sido avisada há pouco' : ' · o aviso não chegou em ninguém') : '')).slice(0, 200);
         if (!o.teste && !o.grupoTeste && !outraPessoa) await _botCasoGrava(env, { grupo, quem_id: qm.id, quem_nome: qm.nome, tipo: diagTipo, fim: fimD, achado: diagR.achado, texto });
         return res;
       }
-      if (modo === 'socorro') { res.acao = 'visto'; res.motivo = rot + ': sem causa achada no servidor'; return res; }
       // A direcao perguntou de alguem e nao ha causa: a ficha dele, sem IA.
       if (outraPessoa && diagD) { res.resposta = _botDiagFichaTexto(diagD, ''); res.acao = 'respondeu'; res.responder = true; res.viu = ['diagnóstico do servidor']; res.motivo = rot + ': ficha de ' + _botIaPrimeiro(alvo.nome) + ', sem causa achada'; return res; }
     }
@@ -20113,9 +20094,11 @@ async function _botIaResponder(env, cfg, b, opts) {
   // O DIAGNOSTICO DO SERVIDOR (sem causa achada: a IA responde com os fatos, e a resposta reserva vale com a IA fora) e
   // O QUE A DIRECAO ENSINOU (17/12/2026, ver "O BARBADINHO RESOLVE").
   let prontaDiag = false;
-  if (diagD && diagR && !diagR.forte) { D.push(_botDiagDados(diagD, { semCausa: true })); viu.push('diagnóstico: sem causa no servidor'); if (!pronta) { pronta = diagR.resposta; prontaDiag = true; } }
+  if (diagD && diagR && !diagR.forte) { D.push(_botDiagDados(diagD, { semCausa: true })); viu.push('diagnóstico: sem causa no servidor'); if (!pronta && diagQueixa) { pronta = diagR.resposta; prontaDiag = true; } }
+  // Causa achada, mas a mensagem nao e a queixa pura (pergunta, comentario, frase com mais coisa): a IA responde, com o fato na mao
+  else if (diagD && diagR) { D.push(_botDiagDados(diagD, { achado: diagR.achado })); viu.push('diagnóstico: ' + String(diagR.cod || '').slice(0, 60)); }
   // A queixa e de OUTRA pessoa e quem escreveu nao pode pedir a ficha dela: nada foi conferido, e a IA nao pode fingir que foi.
-  if (diagFora) D.push('A mensagem fala do app, do número ou dos leads de OUTRA pessoa: você NÃO conferiu nada no servidor. Não diga que olhou nem o que está acontecendo com ela. Diga curto que cada um te pede o seu ("meu app não abre") e que a direção pode te pedir a ficha de quem quiser.');
+  if (diagFora) D.push('A mensagem fala do app, do número ou dos leads de OUTRA pessoa: você NÃO conferiu nada no servidor. Não diga que olhou nem o que está acontecendo com ela. Diga curto que cada um te pede o seu ("meu app não abre") e que a direção pode te pedir a ficha de quem quiser pelo primeiro nome ("como tá o app do Kevin?").');
   // Chegou aqui com "me lembra" ou "aprende" na mensagem = o pedido NAO foi feito (faltou a hora, nao ficou claro, quem pediu
   // nao pode): a IA nao pode dizer que marcou nem que guardou.
   if (/\b(?:lembr[ae]r?|lembrete)\b/.test(tnDiag)) {
