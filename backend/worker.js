@@ -39781,11 +39781,36 @@ async function handlePresselsTotalJson(req, env){
     dados.totComp = dados.sellers.reduce((a2, s2) => a2 + (Number(s2.comp) || 0), 0);
     dados.totRev = dados.sellers.reduce((a2, s2) => a2 + (Number(s2.rev) || 0), 0);
     const pct = Number(u.com_pct) || 0;
-    dados.totCom = Math.round(dados.totRev * pct) / 100;   // comissao prevista sobre o que ele vendeu
-    dados.comPct = pct;
+    // A TAXA DE CADA VENDA E A DO DIA DELA (19/12/2026). Era o total do mes vezes a taxa de HOJE:
+    // trocar a taxa de alguem no meio do mes reescrevia o mes inteiro na mesma hora, e a venda de
+    // antes da troca (que ja congelou na taxa antiga no pedido) aparecia com a nova. A taxa antiga e
+    // ate quando ela valeu ficam no app_config `taxa_hist` (ver _taxaNaData). Sem historico, igual antes.
+    // `comPct` saiu da resposta: nenhuma tela le e a taxa nao precisa viajar pro navegador.
+    const hist = await _taxaHistDe(env, u.id);
+    if (hist.length) {
+      let com = 0;
+      for (const s of dados.sellers) for (const b of (s.buyers || [])) com += (Number(b.value) || 0) * _taxaNaData(hist, b.ts, pct);
+      dados.totCom = Math.round(com) / 100;
+    } else dados.totCom = Math.round(dados.totRev * pct) / 100;   // comissao prevista sobre o que ele vendeu
     dados.escopo = 'meus';
   }
   return json(dados);
+}
+// HISTORICO DA TAXA DO VENDEDOR (19/12/2026). app_config `taxa_hist` = { "<id>": [{ ate, pct }] }:
+// `pct` valeu ate `ate` (segundos, exclusivo). So quem teve a taxa trocada aparece. Quem usa: a
+// comissao prevista do mes na Chegada de leads (pedido ja congela a taxa dele no proprio lead).
+async function _taxaHistDe(env, id) {
+  try {
+    const t = JSON.parse((await _readConfig(env, 'taxa_hist')) || '{}');
+    const l = t && Array.isArray(t[String(id || '')]) ? t[String(id || '')] : [];
+    return l.filter((x) => x && Number(x.ate) > 0 && Number(x.pct) >= 0).sort((a, b) => Number(a.ate) - Number(b.ate));
+  } catch (_) { return []; }
+}
+// Taxa que valia em `ts` (segundos): a primeira faixa que termina depois dele; passou de todas, a de hoje.
+function _taxaNaData(hist, ts, atual) {
+  const t = Number(ts) || 0;
+  for (const x of (hist || [])) if (t < Number(x.ate)) return Number(x.pct) || 0;
+  return Number(atual) || 0;
 }
 async function handlePresselsTotalPage(req, env){
   // Host de quem pediu: e o dominio da operacao dona desta pagina. Serve de padrao quando a
