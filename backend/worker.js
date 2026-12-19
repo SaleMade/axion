@@ -37469,6 +37469,7 @@ async function handlePresselDiag(req, env){
   const _cortaNum = _acessoReduzido(u) || _resumido;
   let _semNumD = {};
   try { _semNumD = await _presselCliquesSemNumero(env); } catch (_) { _semNumD = {}; }
+  const _plantaoNks = {};   // pressel de plantao -> a chave (8 digitos) de cada numero, antes de cortar pro gestor
   const out = pressels.map((p)=>{
     const sellers = _resolvePresselSellers(p, _chipsDaPressel(p, chips), liveSet, emUsoIds, foraIds, _aquecIdsDe(data), true);
     const _todos = [];
@@ -37491,6 +37492,7 @@ async function handlePresselDiag(req, env){
     // SellWave Web aberto. Sem dizer isso, a tela mostra o interruptor off e "Entregando lead para"
     // ao mesmo tempo, e quem olhar vai abrir bug (foi o que aconteceu com o aviso do numero mudo).
     const _plantao = _fila.ficam.some((x) => x && x.plantao);
+    if (_plantao) _plantaoNks[String(p.id)] = numeros.map((n) => _k8d(n && n.num));
     // Motivo: repete os MESMOS testes da roleta, um por vez, pra dizer em qual deles todo mundo caiu.
     let motivo = '';
     if(!numeros.length){
@@ -37534,6 +37536,35 @@ async function handlePresselDiag(req, env){
       // o motivo detalhado diz quem esta desligado/caido - estado que a linha resumida esconde
       motivo: _resumido ? (motivo ? 'nenhum número disponível pra receber agora' : '') : motivo };
   });
+  // PLANTAO: ESTA CHEGANDO GENTE? (19/12/2026, pedido do Bruno com print do gestor de trafego: "eles
+  // nao sabem se ta chegando lead ou nao, se as campanhas de fato estao mandando").
+  //
+  // De plantao ninguem esta com o SellWave Web aberto, entao a MENSAGEM do lead so chega na dash quando
+  // o vendedor abrir o app (e a captura que traz). O que da pra saber na hora e o CLIQUE: a pessoa viu a
+  // pressel e foi pro WhatsApp daquele numero (tt_pending.clicked, o mesmo "Foram pro WhatsApp" da
+  // Metrica, e num_key = o numero que a roleta entregou). Por numero: quantos na ultima hora e a hora do
+  // ultimo (janela de 12 h, pra madrugada inteira caber). So consulta quando alguma pressel esta de
+  // plantao, que e raro de dia: a tela pergunta isto a cada 15 s.
+  try {
+    const _plIds = Object.keys(_plantaoNks);
+    if (_plIds.length) {
+      const _ag = Math.floor(Date.now() / 1000);
+      const r = await env.DB.prepare(
+        'SELECT pid, num_key, SUM(CASE WHEN ts >= ? THEN 1 ELSE 0 END) n1h, MAX(ts) ult FROM tt_pending' +
+        ' WHERE ts >= ? AND clicked = 1 AND pid IN (SELECT value FROM json_each(?)) GROUP BY pid, num_key'
+      ).bind(_ag - 3600, _ag - 43200, JSON.stringify(_plIds)).all();
+      const _por = {};
+      for (const x of ((r && r.results) || [])) _por[String(x.pid) + '|' + String(x.num_key || '')] = x;
+      for (const o of out) {
+        const nks = o && _plantaoNks[String(o.id)];
+        if (!nks) continue;
+        o.numeros = (o.numeros || []).map((n, i) => {
+          const x = _por[String(o.id) + '|' + String(nks[i] || '')];
+          return { ...n, foram1h: x ? (Number(x.n1h) || 0) : 0, ultimo: x ? (Number(x.ult) || 0) : 0 };
+        });
+      }
+    }
+  } catch (_) { /* sem a contagem a faixa continua como era */ }
   // NUMEROS FORA POR SILENCIO (11/09/2026). A guarda do _presselBalancedPick tira o numero mudo da
   // roleta sozinha, mas fazia isso CALADA - o Bruno so descobriu que um chip tinha sido banido
   // porque estranhou o painel. Aqui o mesmo calculo vai pra tela, com o numero de visitas que ele
