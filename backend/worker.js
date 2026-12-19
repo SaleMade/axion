@@ -23586,6 +23586,20 @@ async function handleSwWeb(req, env, path) {
     const chave = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
     // 1) O QUE JA VENDEU. Reaproveita a rota de produtos em vez de copiar o SQL dela: duas consultas
     //    pro mesmo catalogo viram dois catalogos no dia em que uma mudar.
+    // KIT FORA DE VENDA (19/12/2026, pedido do Bruno: tirar o de R$ 197 do cadastro de pedido). O kit
+    // continua no cadastro com `ativo: false` (os pedidos antigos usam ele pra frasco, custo e
+    // estoque) e sai das DUAS metades da lista: o `ativo: false` so tirava a do catalogo, e o de 197
+    // tinha pedidos, entao voltava pela metade do que ja vendeu. Casa pelo id da oferta ou pelo nome
+    // sem espaco, nunca pelo preco (9 e 10 meses custam o mesmo). Gemeo: src/lib/kits-a-venda.js na dash.
+    let foraDeVenda = [];
+    try {
+      const dk = await _getDashData(env);
+      foraDeVenda = (Array.isArray(dk && dk.regras && dk.regras.kits) ? dk.regras.kits : [])
+        .filter((k) => k && k.ativo === false)
+        .map((k) => ({ id: String(k.id || ''), nome: chave(k.nome) }));
+    } catch (_) { foraDeVenda = []; }
+    const saiuDeVenda = (offerId, label) => foraDeVenda.some((k) =>
+      (k.id && String(offerId || '') === k.id) || (k.nome && chave(label) === k.nome));
     try {
       const r = await handleFiveProducts(req, env);
       const d = await r.json();
@@ -23596,6 +23610,7 @@ async function handleSwWeb(req, env, path) {
           for (const o of ofs) {
             const label = String(o.offer_title || o.title || nome || '').trim();
             if (!label || vistos.has(chave(label))) continue;
+            if (saiuDeVenda(o.offer_id, label)) { vistos.add(chave(label)); if (o.offer_id) idsVistos.add(String(o.offer_id)); continue; }
             vistos.add(chave(label));
             if (o.offer_id) idsVistos.add(String(o.offer_id));
             saida.push({
