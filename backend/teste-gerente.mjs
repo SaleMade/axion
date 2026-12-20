@@ -57,6 +57,8 @@ const estado = {
   lancamentos: [{ id: 'lc1', tipo: 'pagamento_equipe', at: 'vend_b', valor: 900, cat: 'Salário fixo' }],
   gastos: [{ id: 1, valor: 100 }],
   regras: { kits: [], fixos: [{ nome: 'Salario - Fulano', valor: 3000 }] },
+  doms_meta: { 'pressel-um.com': { status: 'uso', dono: '', obs: '' } },
+  doms_off: ['velho.com'],
 }
 sq.prepare('INSERT INTO dashboard_state (id,data,version,updated_at,updated_by) VALUES (1,?,1,0,?)').run(JSON.stringify(estado), 'teste')
 
@@ -135,6 +137,44 @@ r = await chama(TK.ger, 'POST', '/api/pedido/novo', { lead: { id: 'N1', nome: 'C
 t(r.st === 200 && doId('N1').at === 'vend_a', 'o gerente cadastra no nome do vendedor que escolheu', r.st + ' ' + doId('N1').at)
 r = await chama(TK.va, 'POST', '/api/pedido/novo', { lead: { id: 'N2', nome: 'Cliente N2', at: 'vend_b', col: 'A Enviar', vl: 297, hist: [] } })
 t(r.st !== 200 || doId('N2').at === 'vend_a', 'o vendedor continua sem poder cadastrar no nome de outro', r.st + ' ' + doId('N2').at)
+
+console.log('\n6) DOMINIOS (19/12/2026): o gerente ve e grava, o vendedor nao')
+r = await chama(TK.ger, 'GET', '/api/state')
+t(!!(r.j.data && r.j.data.doms_meta && r.j.data.doms_meta['pressel-um.com']), 'o gerente recebe a lista de dominios', JSON.stringify(r.j.data && r.j.data.doms_meta))
+t(!(r.j.data && 'gastos' in r.j.data), 'e continua sem os gastos')
+let verG = r.j.version
+const dG = { ...r.j.data, doms_meta: { ...r.j.data.doms_meta, 'pressel-dois.com': { status: 'livre', dono: '', obs: 'novo' } } }
+r = await chama(TK.ger, 'POST', '/api/state', { data: dG, base_version: verG, app_version: '99.0.0' })
+t(r.st === 200 && !!(ler().doms_meta || {})['pressel-dois.com'], 'o gerente salva um dominio novo', r.st + ' ' + JSON.stringify(r.j).slice(0, 120))
+t(!!(ler().gastos || []).length && !!((ler().regras || {}).fixos || []).length, 'e o POST dele nao apaga gasto nem folha')
+r = await chama(TK.va, 'GET', '/api/state')
+t(!(r.j.data && 'doms_meta' in r.j.data), 'o vendedor nao recebe a lista de dominios')
+const dV = { ...r.j.data, doms_meta: { 'hack.com': { status: 'uso' } } }
+r = await chama(TK.va, 'POST', '/api/state', { data: dV, base_version: r.j.version, app_version: '99.0.0' })
+t(!(ler().doms_meta || {})['hack.com'] && !!(ler().doms_meta || {})['pressel-dois.com'], 'e o POST do vendedor nao mexe nos dominios', r.st)
+
+console.log('\n7) SELLWAVE WEB (19/12/2026): o gerente e a direcao do app')
+r = await chama(TK.ger, 'GET', '/api/swweb/numeros')
+t(r.st === 200 && r.j.direcao === true, 'o app abre com o gerente como direcao', r.st + ' ' + JSON.stringify(r.j).slice(0, 160))
+r = await chama(TK.va, 'GET', '/api/swweb/numeros')
+t(r.st === 200 && r.j.direcao === false, 'o vendedor continua vendedor no app', r.st + ' ' + JSON.stringify(r.j).slice(0, 160))
+r = await chama(TK.ger, 'GET', '/api/swweb/numeros?como=vend_a')
+t(r.st === 200 && r.j.direcao === false, 'o "ver como vendedor" do app funciona pro gerente', r.st + ' ' + JSON.stringify(r.j).slice(0, 120))
+r = await chama(TK.ger, 'GET', '/api/swweb/numeros?como=dir')
+t(r.st === 200 && r.j.direcao === true, 'mas nunca vira o diretor', r.st + ' ' + JSON.stringify(r.j).slice(0, 120))
+r = await chama(TK.ger, 'GET', '/api/state?como=vend_a')
+t(((r.j.data && r.j.data.leads) || []).length > 1, 'e fora do app o "ver como" nao vale pra ele', JSON.stringify(((r.j.data && r.j.data.leads) || []).map((l) => l.id)))
+r = await chama(TK.ger, 'GET', '/api/swweb/auto/config')
+t(r.st === 200 && r.j.casa === true, 'abre as automaticas da cobranca da casa no app', r.st + ' ' + JSON.stringify(r.j).slice(0, 120))
+r = await chama(TK.va, 'GET', '/api/swweb/auto/config')
+t(r.st === 403, 'o vendedor nao', r.st)
+r = await chama(TK.ger, 'POST', '/api/swweb/app', { versao: '9.9.9' })
+t(r.st === 403, 'publicar versao do app continua so da direcao', r.st)
+
+console.log('\n8) ELE CONTINUA VENDEDOR NO PODIO E NA META')
+r = await chama(TK.ger, 'GET', '/api/podio')
+t(r.st === 200 && !!(r.j.vendedores && r.j.vendedores.ger), 'o gerente aparece no podio e na meta do mes', r.st + ' ' + Object.keys((r.j && r.j.vendedores) || {}).join(','))
+t(!!(r.j.vendedores && r.j.vendedores.vend_a), 'junto com os vendedores')
 
 console.log('\n' + ok + ' ok, ' + mau + ' falha(s)')
 process.exit(mau ? 1 : 0)

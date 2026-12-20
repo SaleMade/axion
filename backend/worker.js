@@ -348,9 +348,14 @@ async function authUser(req, env) {
 // As regras de antes continuam: so ESTREITA (o alvo nunca e diretor, entao nao ha como ver mais), so
 // LEITURA (gravacao segue como o diretor; o POST /api/state recusa o carimbo __como), e `_comoDe`
 // marca que a resposta e de preview.
+// O GERENTE (19/12/2026) tem o "ver como" SO nas rotas do SellWave Web (o app mostra a opcao pra quem e
+// direcao la, e agora ele e) e SO pra vendedor ou cobrador ativo da casa: nunca diretor, outro gerente,
+// afiliado ou desligado. Fora do app nao ha preview pra ele (o saque e o extrato de alguem continuam fora).
+const _gerenteVeComoAqui = (req) => { try { const p = new URL(req.url).pathname; return p.startsWith('/api/swweb/') || p === '/api/wa/crm'; } catch (_) { return false; } };
 async function _verComoNaLeitura(req, env, u) {
   const metodo = String(req.method || 'GET').toUpperCase();
-  if ((metodo !== 'GET' && metodo !== 'HEAD') || !isDirector(u)) return u;
+  const _ger = !isDirector(u) && isGerente(u) && _gerenteVeComoAqui(req);
+  if ((metodo !== 'GET' && metodo !== 'HEAD') || !(isDirector(u) || _ger)) return u;
   let como = '';
   try { como = new URL(req.url).searchParams.get('como') || ''; } catch (_) { como = ''; }
   if (!como || String(como) === String(u.id)) return u;
@@ -365,6 +370,7 @@ async function _verComoNaLeitura(req, env, u) {
     catch (_2) { try { alvo = await env.DB.prepare(SEL('')).bind(String(como)).first(); } catch (_3) { alvo = null; } }
   }
   if (!alvo || isDirector(alvo)) return u;
+  if (_ger && (Number(alvo.archived) === 1 || String(alvo.afiliado_id || '').trim() || !['atendente', 'cobrador'].includes(String(alvo.role || '').toLowerCase()))) return u;
   const desligado = Number(alvo.archived) === 1;
   delete alvo.archived;
   return { ...alvo, desligado, user_id: alvo.id, expires_at: u.expires_at, _comoDe: String(u.id) };
@@ -6421,6 +6427,8 @@ async function handleAfiliadoPedidos(req, env) {
 // o blob inteiro) apagaria as decisoes de despesa em silencio, e o lucro pularia sozinho.
 const STATE_OCULTO = ['gastos','entradas','saidas','aportes','nextAporte','invest','invCats','nextInv','payouts','nextPayout','fechamentos','caixaPlat','caixaPlatUpd','cs_cards','payt_debug','lancamentos','proConfig','demConfig','trafego_aloc','nextGasto','nextEntrada','nextSaida','cs_ok','cs_motivos','cats_despesa','doms_off','doms_meta'];
 const STATE_SO_DIRETOR_ESCREVE = STATE_OCULTO.concat(['acl_v2','regras','custos','custos_produtor']);
+// Das escondidas, as que o GERENTE ve e grava (19/12/2026): a tela de Dominios.
+const STATE_GERENTE_ESCREVE = ['doms_meta', 'doms_off'];
 // CHAVES QUE NINGUEM GRAVA POR ESTE CAMINHO. Cada uma tem endpoint proprio, com gate proprio:
 // chips e pressels vao por /api/pressel/save e /api/chip/save, o Sale Chat por /api/salechat/save.
 // Deixa-las passar no POST /api/state generico e dar a qualquer login uma porta lateral pra
@@ -6514,6 +6522,10 @@ async function _stateVisivel(u, data, env) {
   const _idsMundo = (env && (noMundoAfiliado(u) || afiliadoSemVinculo(u))) ? await _idsDoMundoAfiliado(env, aflDe(u)) : [];
   const d = { ...data };
   for (const k of STATE_OCULTO) delete d[k];
+  // OS DOMINIOS VOLTAM PRO GERENTE (19/12/2026, pedido do Bruno: "contingencia, Pressels, dominios"). Nao
+  // e dinheiro: e a lista de enderecos das pressels e quem usa cada um. O POST dele grava as duas de volta
+  // (ver STATE_GERENTE_ESCREVE no _stateProtegido).
+  if (isGerente(u)) for (const k of STATE_GERENTE_ESCREVE) if (Object.prototype.hasOwnProperty.call(data, k)) d[k] = data[k];
   // O QUE JA FOI PAGO A ELE VOLTA, SO O DELE (29/09/2026).
   //
   // `lancamentos` esta no STATE_OCULTO com razao: e a folha inteira da empresa, com o salario de
@@ -7101,7 +7113,9 @@ async function _stateProtegido(env, u, novo, atual) {
   if (novo && typeof novo === 'object' && 'doms_liberados' in novo) { novo = { ...novo }; delete novo.doms_liberados; }
   if (isDirector(u)) return novo;
   const d = { ...novo };
+  const _gerGrava = isGerente(u) ? new Set(STATE_GERENTE_ESCREVE) : null;
   for (const k of STATE_SO_DIRETOR_ESCREVE) {
+    if (_gerGrava && _gerGrava.has(k) && Object.prototype.hasOwnProperty.call(novo, k)) continue;   // Dominios (19/12/2026)
     if (Object.prototype.hasOwnProperty.call(atual, k)) d[k] = atual[k];
     else delete d[k];
   }
@@ -9895,7 +9909,7 @@ const _hostValidoDom = (h) => {
 async function handleDomainsDetect(req, env) {
   const u = await authUser(req, env);
   if (!u) return err('Não autenticado', 401);
-  if (!_podeMexerMeta(u)) return err('Sem permissão', 403);
+  if (!_podeMexerMeta(u) && !isGerente(u)) return err('Sem permissão', 403);   // gerente: Dominios (19/12/2026)
   // DUAS GRAFIAS DA MESMA COISA, E SO UMA ESTAVA NO CONFIG (08/10/2026). O _ehDashDaCasa le
   // `WORKER_NAME`, que esta no wrangler-cg.toml; este trecho lia so `CF_WORKER_NAME`, que NAO
   // estava. Como o deploy substitui os [vars] pelo que esta no arquivo, todo deploy apagava a
@@ -14003,12 +14017,14 @@ function _botPagoMs(l) {
   return ht || _botCriadoMs(l);
 }
 async function _botVendedores(env) {
-  const r = await env.DB.prepare("SELECT id, name FROM users WHERE COALESCE(archived,0)=0 AND (afiliado_id IS NULL OR afiliado_id='') AND lower(role)='atendente' ORDER BY name").all().catch(() => null);
+  const r = await env.DB.prepare("SELECT id, name FROM users WHERE COALESCE(archived,0)=0 AND (afiliado_id IS NULL OR afiliado_id='') AND lower(role) IN ('atendente','gerente') ORDER BY name").all().catch(() => null);   // o gerente tambem vende (19/12/2026)
   return ((r && r.results) || []).map((u) => ({ id: String(u.id), nome: String(u.name || u.id) }));
 }
 async function _botEquipe(env) {
   const r = await env.DB.prepare("SELECT id, name, role FROM users WHERE COALESCE(archived,0)=0 AND (afiliado_id IS NULL OR afiliado_id='') ORDER BY CASE lower(role) WHEN 'atendente' THEN 0 WHEN 'cobrador' THEN 1 WHEN 'diretor' THEN 2 WHEN 'socio' THEN 3 ELSE 4 END, name").all().catch(() => null);
-  return ((r && r.results) || []).map((u) => ({ id: String(u.id), nome: String(u.name || u.id), role: String(u.role || '').toLowerCase() }));
+  // O GERENTE, PRO BOT, E VENDEDOR (19/12/2026): ele continua vendendo ate 31/12 e o bot conta os pedidos
+  // dele, responde os numeros dele e avisa a direcao quando o numero dele cai, como de qualquer vendedor.
+  return ((r && r.results) || []).map((u) => { const role = String(u.role || '').toLowerCase(); return { id: String(u.id), nome: String(u.name || u.id), role: role === 'gerente' ? 'atendente' : role }; });
 }
 const _botZero = () => ({ pedidos: 0, valor: 0, entrega: 0, antecipados: 0, futuras: 0, leads: 0, conversao: 0, pagos: 0, pagos_antigos: 0, aguardando: 0 });
 // OS NUMEROS DO PERIODO, por vendedor e o geral. `tipo` 'diario' (o dia) ou 'semanal' (a semana que
@@ -19123,7 +19139,7 @@ async function _botConfereNumero(env, pnid) {
   // (_botEhDoBot) ia descartar a resposta de quem e do time sem distinguir nada mais.
   try {
     const dono = row.at_id ? await env.DB.prepare('SELECT name, role FROM users WHERE id=? AND COALESCE(archived,0)=0').bind(String(row.at_id)).first() : null;
-    if (dono && String(dono.role || '').toLowerCase() === 'atendente') return { erro: 'Esse número é do vendedor ' + String(dono.name || row.at_id) + '. Use um número parado na Contingência.' };
+    if (dono && ['atendente', 'gerente'].includes(String(dono.role || '').toLowerCase())) return { erro: 'Esse número é do vendedor ' + String(dono.name || row.at_id) + '. Use um número parado na Contingência.' };
   } catch (_) {}
   return { display_phone: _botSoDigitos(row.display_phone) };
 }
@@ -19353,7 +19369,10 @@ const _swwebMundo = (u) => String(aflDe(u) || '').trim();
 // QUEM MANDA NA OPERACAO que esta pedindo. Na casa e o diretor; dentro do mundo de um afiliado e
 // ele proprio, que e o diretor da operacao dele (ver ehDonoDoMundo). Usar SEMPRE depois do corte
 // por mundo, nunca no lugar dele.
-const _swwebManda = (u) => (_swwebMundo(u) ? ehDonoDoMundo(u) : isDirector(u));
+// O GERENTE TAMBEM (19/12/2026, pedido do Bruno: "toda a parte do SellWave Web e as configuracoes ali, ele
+// tambem consiga gerenciar (...) gerenciar os numeros, passar para o time"). So na casa: _comandaOperacao
+// so e verdade pro gerente sem afiliado_id. Continua so do diretor: publicar versao, a central e o bot.
+const _swwebManda = (u) => (_swwebMundo(u) ? ehDonoDoMundo(u) : _comandaOperacao(u));
 
 // CONECTADO NO SELLWAVE WEB? (16/12/2026, pedido do Bruno: a coluna Disponiveis da Contingencia e a
 // prateleira do app partem em "Disponiveis" (conectado, pronto pra passar a alguem) e "A conectar").
@@ -21368,7 +21387,7 @@ const _swItensPode = (u, row) => {
   if (!u || !row) return false;
   if (String(row.dono) === String(u.id)) return true;
   if (String(row.mundo || '') !== _swItensMundo(u)) return false;
-  return (isDirector(u) && !row.mundo) || (ehDonoDoMundo(u) && !!row.mundo);
+  return (_comandaOperacao(u) && !row.mundo) || (ehDonoDoMundo(u) && !!row.mundo);   // gerente: 19/12/2026
 };
 const SWITEM_TIPOS = ['text', 'audio', 'video', 'image', 'document', 'funil'];
 const SWITEM_ID_OK = /^[A-Za-z0-9_.:-]{1,80}$/;
@@ -22306,8 +22325,9 @@ async function handleSwWeb(req, env, path) {
   //   texto DA CASA e apaga a versao propria de todo mundo naquele campo (ela disse "pra todos").
   // A DIRECAO SEM "ver como" E SEM `de` E A CASA (13/11/2026, rodada 2): o GET devolve a operacao
   //   inteira (`casa: true`) e o POST {id, ligado} liga e desliga PRA OPERACAO, como a dash.
+  // O GERENTE E A DIRECAO AQUI (19/12/2026): ele ja liga e desliga as automaticas na dash (/api/cob/auto).
   if (path === '/api/swweb/auto/config' && (req.method === 'GET' || req.method === 'POST')) {
-    if (mundo || !(isDirector(u) || _ehCobrador(u))) return err('Só o cobrador da casa tem automações', 403);
+    if (mundo || !(_comandaOperacao(u) || _ehCobrador(u))) return err('Só o cobrador da casa tem automações', 403);
     const pess = await _cobAutoPessoas(env);
     let uid = String(u.id);
     if (req.method === 'POST') {
@@ -22317,7 +22337,7 @@ async function handleSwWeb(req, env, path) {
       if (campo ? !Object.prototype.hasOwnProperty.call(COB_AUTO_TXT, campo) : !COB_AUTO_IDS.includes(id)) return err(campo ? 'Mensagem desconhecida' : 'Automação desconhecida', 400);
       const de = String((b && b.de) || '');
       if (de && de !== uid) {
-        if (!isDirector(u)) return err('Cada um mexe só nas suas', 403);
+        if (!_comandaOperacao(u)) return err('Cada um mexe só nas suas', 403);
         if (!(await _cobradoresDaCasa(env)).some((c) => String(c.id) === de)) return err('Cobrador não encontrado', 404);
         uid = de;
       }
@@ -22326,8 +22346,8 @@ async function handleSwWeb(req, env, path) {
         const texto = volta ? '' : String(b.texto == null ? '' : b.texto).replace(/\r\n/g, '\n').trim();
         if (!volta) { const ruim = _cobAutoConfere(campo, texto); if (ruim) return err(ruim, 400); }
         // A DIRECAO SEM "ver como" nao tem numero de cobranca: o que ela salva e o texto da casa.
-        if (b.todos === true && !isDirector(u)) return err('Só a direção troca o texto de todos', 403);
-        const todos = !volta && isDirector(u) && (b.todos === true || uid === String(u.id));
+        if (b.todos === true && !_comandaOperacao(u)) return err('Só a direção troca o texto de todos', 403);
+        const todos = !volta && _comandaOperacao(u) && (b.todos === true || uid === String(u.id));
         const tira = (quem) => {
           const m = (pess[quem] && typeof pess[quem] === 'object') ? { ...pess[quem] } : null;
           if (!m) return;
@@ -22357,7 +22377,7 @@ async function handleSwWeb(req, env, path) {
         }
         await _writeConfig(env, COB_AUTO_PESSOA_KEY, JSON.stringify(pess));
         console.log('COB_AUTO_TEXTO uid=' + (todos ? 'todos' : uid) + ' campo=' + campo + ' ' + (volta ? 'padrao' : texto.length + ' letras') + ' por=' + String(u.id));
-      } else if (isDirector(u) && uid === String(u.id)) {
+      } else if (_comandaOperacao(u) && uid === String(u.id)) {
         // O INTERRUPTOR DA CASA: so a chave que ela mexeu (as outras, e o `recr` que segue o `rec`
         // enquanto ninguem mexe nele, ficam como estao). E o mesmo cob_auto que a dash grava.
         let cru = null;
@@ -22380,8 +22400,8 @@ async function handleSwWeb(req, env, path) {
     // mostra a OPERACAO: o liga/desliga da casa, o texto da casa, o que saiu por TODOS os numeros de
     // cobrador (com o nome de quem mandou) e quem esta diferente (`desligou` a dele, `outros` = usa
     // outro texto). `cobradores` e a lista pro seletor da propria aba (Todos / cada cobrador).
-    const casa = isDirector(u) && !u._comoDe && uid === String(u.id);
-    const ehDir = isDirector(u) || !!u._comoDe;
+    const casa = _comandaOperacao(u) && !u._comoDe && uid === String(u.id);
+    const ehDir = _comandaOperacao(u) || !!u._comoDe;
     const nomes = ehDir ? await _cobNomes(env) : {};
     const cobs = ehDir ? (await _cobradoresDaCasa(env)).map((c) => ({ id: String(c.id), nome: _cobAutoPrimeiro(nomes[String(c.id)] || '') || String(c.id) })) : [];
     const donoNk = new Map();
@@ -22430,7 +22450,7 @@ async function handleSwWeb(req, env, path) {
     return json({
       ok: true, tipos, ultimos, numeros: meusNks.length, edita: true, dir: ehDir, varRot: COB_AUTO_VARS, casa,
       ...(ehDir ? { cobradores: cobs } : {}),
-      de: (u._comoDe || (isDirector(u) && uid !== String(u.id))) ? { id: uid, nome: _cobAutoPrimeiro(nomes[uid] || '') } : null,
+      de: (u._comoDe || (_comandaOperacao(u) && uid !== String(u.id))) ? { id: uid, nome: _cobAutoPrimeiro(nomes[uid] || '') } : null,
     });
   }
   // POST /api/swweb/auto/pega {k, chaves, nk, tipo, fone, pedido, nome} — A TRAVA: so um app manda
@@ -24065,7 +24085,7 @@ async function handleBotConfig(req, env) {
       if (_idsAfl.has(String(r.at_id || ''))) continue;
       const tok = String(r.token || '');
       const eq = equipe.find((x) => x.id === String(r.at_id || ''));
-      numeros.push({ phone_number_id: String(r.phone_number_id), display_phone: _botSoDigitos(r.display_phone), dono: await _botRotuloDono(env, r.at_id, equipe), de_vendedor: !!(eq && eq.role === 'atendente'), quality: r.quality || '', verified: Number(r.verified) || 0, tem_token: (tok.length >= 60 && tok.indexOf('*') < 0) ? 1 : 0, conversas30d: conv[_bot8(r.display_phone)] || 0 });
+      numeros.push({ phone_number_id: String(r.phone_number_id), display_phone: _botSoDigitos(r.display_phone), dono: await _botRotuloDono(env, r.at_id, equipe), de_vendedor: !!(eq && (eq.role === 'atendente' || eq.role === 'gerente')), quality: r.quality || '', verified: Number(r.verified) || 0, tem_token: (tok.length >= 60 && tok.indexOf('*') < 0) ? 1 : 0, conversas30d: conv[_bot8(r.display_phone)] || 0 });
     }
   } catch (_) {}
   const row = await _botNumeroRow(env, cfg);
@@ -42646,10 +42666,10 @@ async function handleCobRegra(req, env) {
   // equipe. Vendedor = cargo atendente da casa, ativo: e de quem sai a mensagem com o link.
   let nomes = {}, vendedores = [];
   try {
-    const r = await env.DB.prepare("SELECT id, name, role, afiliado_id FROM users WHERE COALESCE(archived,0)=0 AND LOWER(role) IN ('cobrador','atendente') ORDER BY name").all();
+    const r = await env.DB.prepare("SELECT id, name, role, afiliado_id FROM users WHERE COALESCE(archived,0)=0 AND LOWER(role) IN ('cobrador','atendente','gerente') ORDER BY name").all();
     for (const x of ((r && r.results) || [])) {
       nomes[String(x.id)] = String(x.name || x.id);
-      if (String(x.role).toLowerCase() === 'atendente' && !x.afiliado_id) vendedores.push({ id: String(x.id), name: String(x.name || x.id) });
+      if (['atendente', 'gerente'].includes(String(x.role).toLowerCase()) && !x.afiliado_id) vendedores.push({ id: String(x.id), name: String(x.name || x.id) });
     }
   } catch (_) { /* sem nomes a tela mostra o id */ }
   let gente = {};
