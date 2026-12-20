@@ -628,6 +628,8 @@ function isDirector(user) {
 // afiliados, trafego e excluir pedido continuam em isDirector. Por isso ele NUNCA entra no
 // ROLE_DIRETOR: cada rota da operacao pergunta _comandaOperacao, e a que nao pergunta continua
 // fechada pra ele. So existe na casa (cargo de afiliado nao tem gerente).
+// Os cargos que o GERENTE cadastra e edita na tela Vendedores (20/12/2026). Ver handleCreateOrUpdateUser.
+const _GERENTE_CADASTRA = ['atendente', 'cobrador'];
 function isGerente(user) {
   return !!user && String(user.role || '').toLowerCase() === 'gerente' && !String(user.afiliado_id || '').trim();
 }
@@ -12313,6 +12315,9 @@ async function handleListUsers(req, env) {
       // O GERENTE VE A TAXA DO TIME DA CASA (12/12/2026): ele acompanha a comissao de cada vendedor e
       // cobrador (Analise por vendedor, Demonstrativo). Salario, e-mail e login continuam so da direcao.
       ...(!linhaCheia(r) && isGerente(u) && !r.afiliado_id ? { com_pct: r.com_pct, com_ant: r.com_ant, com_ent: r.com_ent } : {}),
+      // E O LOGIN E O E-MAIL DE QUEM ELE CADASTRA (20/12/2026): a tela Vendedores manda o login de volta
+      // ao editar e ao trocar a senha. So vendedor e cobrador da casa (_GERENTE_CADASTRA); salario nunca.
+      ...(!linhaCheia(r) && isGerente(u) && !r.afiliado_id && _GERENTE_CADASTRA.includes(String(r.role || '').toLowerCase()) ? { login: r.login, email: r.email } : {}),
     })) });
   }
   // banner tambem sai da lista: e imagem grande e NENHUMA tela de lista usa (so o proprio perfil,
@@ -12361,9 +12366,24 @@ async function handleCreateOrUpdateUser(req, env) {
       : true;
     if (alvoJaEDele && CARGOS_DO_AFILIADO.includes(String(role || '').toLowerCase())) comoAfiliado = true;
   }
-  if (!isDir && !isSelf && !comoAfiliado) return err('Apenas Diretor pode gerenciar usuários', 403);
+  // O GERENTE CADASTRA O TIME DA CASA (20/12/2026, pedido do Bruno: "quero que voce de muito mais
+  // permissoes para ele, quero principalmente que ele tenha acesso a area de vendedores"). Ele cria
+  // vendedor ou cobrador, corrige nome, login e e-mail e troca a senha de quem esqueceu. NAO mexe na
+  // comissao nem no salario (mudar taxa pede carimbar a antiga nos pedidos em aberto, e isso e da
+  // direcao), nao muda o cargo de quem ja existe, nao arquiva, e nao toca em si mesmo, em outro
+  // gerente, na direcao nem no time de afiliado.
+  let comoGerente = false;
+  if (!isDir && !comoAfiliado && isGerente(u) && !isSelf) {
+    if (existing) {
+      const alvo = await env.DB.prepare('SELECT role, afiliado_id FROM users WHERE id=?').bind(id).first();
+      comoGerente = !!alvo && _GERENTE_CADASTRA.includes(String(alvo.role || '').toLowerCase()) && !String(alvo.afiliado_id || '').trim();
+    } else comoGerente = _GERENTE_CADASTRA.includes(String(role || '').toLowerCase());
+  }
+  if (!isDir && !isSelf && !comoAfiliado && !comoGerente) return err('Apenas Diretor pode gerenciar usuários', 403);
   // Campos privilegiados (login, cargo, comissão, salário) só o diretor altera; no self-edit são preservados.
   const canPriv = isDir || comoAfiliado;
+  // O gerente: login e e-mail sim; cargo so na criacao (vendedor ou cobrador); comissao e salario nao.
+  const canCadastro = canPriv || comoGerente;
   // A QUE MUNDO A PESSOA PERTENCE. Quem o afiliado cria nasce carimbado com o afiliado DELE, sem
   // ele poder escolher: e o campo que decide o que a pessoa enxerga. O diretor pode carimbar de
   // proposito (mover alguem pro time de um afiliado). Ninguem mais mexe nisso.
@@ -12371,7 +12391,7 @@ async function handleCreateOrUpdateUser(req, env) {
 
   // Login único (só barra quando o login vai de fato ser gravado)
   const dup = await env.DB.prepare('SELECT id FROM users WHERE lower(login) = ? AND id != ?').bind(loginNorm, id || '').first();
-  if (dup && (canPriv || !existing)) return err('Login já está em uso', 409);
+  if (dup && (canCadastro || !existing)) return err('Login já está em uso', 409);
 
   let pwdHash = existing?.pwd_hash || null;
   if (password) {
@@ -12403,13 +12423,13 @@ async function handleCreateOrUpdateUser(req, env) {
   const colorB = (color === undefined) ? null : (color || null);
   const bgB = (bg === undefined) ? null : (bg || null);
   // Privilegiados: no self-edit de não-diretor viram null (COALESCE preserva o valor atual).
-  const loginB = canPriv ? loginNorm : null;
-  const roleB = canPriv ? role : null;
+  const loginB = canCadastro ? loginNorm : null;
+  const roleB = canPriv ? role : null;   // o gerente nao muda o cargo de quem ja existe
   const comPctB = (!canPriv || com_pct === undefined) ? null : (Number(com_pct) || 0);
   const salarioB = (!canPriv || salario === undefined) ? null : (Number(salario) || 0);
   // E-mail e as duas comissões: mesma regra dos privilegiados (só diretor muda) e COALESCE
   // pra o perfil pessoal, que manda só name/login/role, não zerar o que o diretor cadastrou.
-  const emailB = (!canPriv || email === undefined) ? null : (String(email || '').trim() || null);
+  const emailB = (!canCadastro || email === undefined) ? null : (String(email || '').trim() || null);
   const comAntB = (!canPriv || com_ant === undefined) ? null : (Number(com_ant) || 0);
   const comEntB = (!canPriv || com_ent === undefined) ? null : (Number(com_ent) || 0);
   if (existing) {
@@ -12454,7 +12474,7 @@ async function handleCreateOrUpdateUser(req, env) {
     }
     await env.DB.prepare(
       `INSERT INTO users (id, afiliado_id, login, pwd_hash, name, abbr, role, color, bg, com_pct, salario, photo, banner, email, com_ant, com_ent) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
-    ).bind(newId, aflFinal, loginNorm, pwdHash, name, abbr || null, role, color || null, bg || null, Number(com_pct) || 0, Number(salario) || 0, photoB, bannerB, emailB, comAntB, comEntB).run();
+    ).bind(newId, aflFinal, loginNorm, pwdHash, name, abbr || null, role, color || null, bg || null, canPriv ? (Number(com_pct) || 0) : 0, canPriv ? (Number(salario) || 0) : 0, photoB, bannerB, emailB, comAntB, comEntB).run();
     return json({ ok: true, id: newId, action: 'created' });
   }
 }
