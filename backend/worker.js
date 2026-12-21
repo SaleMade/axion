@@ -2536,7 +2536,7 @@ async function _cronPaylogAbertos(env) {
 //
 // A VIGIA: junto da varredura dos abertos (meia em meia hora), pega os pedidos da PayLog que a dash
 // conhece e que ainda nao tem envio, pergunta o status de cada um e guarda em `pl_nao_lib` os que
-// continuam em Cadastrado 1 hora depois de criados. A direcao recebe UM aviso quando entra pedido
+// continuam em Cadastrado 3 dias depois de criados (era 1 hora ate 21/12/2026). A direcao recebe UM aviso quando entra pedido
 // novo na lista (push_avisos reserva por pedido; a reserva expira em 4 dias, e quem continua parado
 // avisa de novo). O GET /api/paylog/nao-liberados entrega a lista pras Aceitacoes.
 // Consulta pedido a pedido de proposito: a varredura dos abertos para em 500 pedidos (10 paginas) e
@@ -2550,7 +2550,13 @@ async function _cronPaylogAbertos(env) {
 // Nao confundir com o "Parado / Erro fiscal" da PayLog normal (webhook v2): TODO pedido nasce assim
 // (o produto esta marcado pra nao emitir nota la, a nota sai da dash no pagamento) e a equipe deles
 // solta em umas 6 horas. Medido em 25/11: 345 de 350 desde 04/11 andaram.
-const _PL_NAO_LIB_ESPERA_S = 3600;
+// SO DEPOIS DE 3 DIAS (21/12/2026, regra do Bruno: "nao faz sentido voce me mandar uma notificacao (...)
+// falando que esse pedido nao foi enviado, porque ele foi cadastrado hoje. Pedidos cadastrados e menos no
+// prazo de ate 3 dias, nao precisa me avisar nem nada (...) passou desse prazo, ai sim, ja abre um alerta").
+// Era 1 hora. Vale pro "nao liberou" (Cadastrado): lista, aviso no celular, Aceitacoes e a coluna Parados
+// do Kanban seguem esta lista. A Correcao de endereco continua na hora: ela nao anda sozinha, alguem tem
+// que falar com o cliente. Mesmo prazo do relogio do Kanban (PARADO_DIAS em lib/crm-leads.js).
+const _PL_NAO_LIB_ESPERA_S = 3 * 86400;
 async function _plVigiaNaoLiberados(env, opts) {
   if (!_ehDashDaCasa(env)) return { ok: false, erro: 'so na dash da casa' };
   if (!(await _plMundoPronto(env, '')).ok) return { ok: false, erro: 'a casa nao tem PayLog configurada' };

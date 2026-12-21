@@ -2,7 +2,7 @@
 //
 // O caso: 14 pedidos do Ceara ficaram parados em "Cadastrado" no AfterPayLog de 18/10 a 13/11 (a
 // cotacao de frete falhou e a aprovacao automatica nunca rodou). Ninguem viu ate o cliente reclamar.
-// A vigia pergunta a PayLog o status de cada pedido sem envio e guarda os parados ha mais de 1 hora;
+// A vigia pergunta a PayLog o status de cada pedido sem envio e guarda os parados ha mais de 3 dias (era 1 hora);
 // a direcao recebe UM aviso por pedido novo na lista; as Aceitacoes leem pelo GET.
 //
 // Este teste recorta do worker.js as tres funcoes de verdade e roda com um SQLite em memoria e uma
@@ -96,7 +96,7 @@ const AFL = { id: 'afiliado_y', role: 'afiliado', afiliado_id: 'afl_1' }
 // ── o cenario ──
 const poe = (id, c) => db.prepare('INSERT INTO five_orders VALUES (?,?,?,?,?,?)').run(id, c.sh ?? null, c.sc ?? null, c.ch ?? null, c.ls ?? 'Pedido Cadastrado', c.criado ?? agora - 5 * 3600)
 poe('PL-ORDPARADO1', { criado: agora - 26 * 86400 })                 // o caso do Antonio: 26 dias parado
-poe('PL-ORDPARADO2', { criado: agora - 3 * 3600, ls: 'Cadastrado' })  // rotulo da varredura, sem "Pedido"
+poe('PL-ORDPARADO2', { criado: agora - 4 * 86400, ls: 'Cadastrado' })  // rotulo da varredura, sem "Pedido"
 poe('PL-ORDAPROVADO', {})                                              // aprovado, ainda sem etiqueta
 poe('PL-ORDNOVINHO', { criado: agora - 600 })                          // 10 minutos: ainda pode aprovar sozinho
 poe('PL-ORDENVIADO', { sc: 'AB123BR', sh: 'IN_TRANSIT', ls: 'Pedido Em Trânsito' })
@@ -105,7 +105,7 @@ poe('PL-ORDVELHO', { criado: agora - 70 * 86400 })                     // fora d
 poe('MAN-123', {})                                                     // nao e da PayLog
 pl = {
   ORDPARADO1: { status: 'cadastrado', criado: agora - 26 * 86400, nome: 'Antonio Cesar Bentes' },
-  ORDPARADO2: { status: 'cadastrado', criado: agora - 3 * 3600, nome: 'Maria Lucineide' },
+  ORDPARADO2: { status: 'cadastrado', criado: agora - 4 * 86400, nome: 'Maria Lucineide' },
   ORDAPROVADO: { status: 'aprovado', criado: agora - 5 * 3600, nome: 'Raimundo X' },
   ORDNOVINHO: { status: 'cadastrado', criado: agora - 600, nome: 'Joao Y' },
   ORDENVIADO: { status: 'em_transito', criado: agora - 5 * 3600, nome: 'Z' },
@@ -123,6 +123,16 @@ conta('so pergunta a PayLog de quem esta sem envio, sem cancelar e dentro de 60 
 conta('a lista guardada nao leva nome de cliente', !/Antonio|Maria/.test(db.prepare("SELECT v FROM app_config WHERE k='pl_nao_lib'").get().v))
 conta('UM aviso pra cada diretor, dizendo quantos', avisos.length === 2 && avisos.every((a) => a.title === 'PayLog não liberou 2 pedidos'), JSON.stringify(avisos))
 conta('o aviso abre as Aceitacoes', avisos[0].url === '/pressels/aceitacoes')
+{
+  // regra do Bruno (21/12/2026): Cadastrado so vira alerta depois de 3 dias
+  const guarda = avisos.slice()
+  avisos.length = 0
+  pl.ORDNOVINHO.criado = agora - (2 * 86400 + 23 * 3600)
+  const r2 = await _plVigiaNaoLiberados(env)
+  conta('Cadastrado ha 2 dias e 23 h ainda nao entra nem avisa (so depois de 3 dias)', r2.ok && codigos(r2) === 'ORDPARADO1,ORDPARADO2' && avisos.length === 0, codigos(r2) + ' ' + JSON.stringify(avisos))
+  avisos.length = 0
+  avisos.push(...guarda)
+}
 
 console.log('\nsegunda vigia, nada novo:')
 avisos.length = 0
@@ -131,7 +141,7 @@ conta('mesma lista', codigos(r) === 'ORDPARADO1,ORDPARADO2')
 conta('nao avisa de novo', avisos.length === 0, JSON.stringify(avisos))
 
 console.log('\nentra um parado novo:')
-pl.ORDNOVINHO.criado = agora - 2 * 3600
+pl.ORDNOVINHO.criado = agora - (3 * 86400 + 600)
 r = await _plVigiaNaoLiberados(env)
 conta('ele entra na lista', codigos(r).includes('ORDNOVINHO'))
 conta('o aviso e so dele, com o nome', avisos.length === 2 && avisos[0].title === 'PayLog não liberou um pedido' && /^Joao Y está parado em Cadastrado/.test(avisos[0].body), JSON.stringify(avisos[0]))
@@ -255,8 +265,8 @@ conta('parado ha dias e ja no arquivo: o dono da cobranca recebe mesmo assim', p
 console.log('\nnao liberado (Cadastrado) nao vai pro cobrador:')
 leadsDash.push({ id: 'L8', five_id: 'PL-ORDCADVINI', cob: 'cob_vini' })
 db.prepare('UPDATE dashboard_state SET data = ? WHERE id = 1').run(JSON.stringify({ _arq: 3, leads: leadsDash }))
-poe('PL-ORDCADVINI', { criado: agora - 2 * 3600 })
-pl.ORDCADVINI = { status: 'cadastrado', criado: agora - 2 * 3600, nome: 'Pedro Teste' }
+poe('PL-ORDCADVINI', { criado: agora - 4 * 86400 })
+pl.ORDCADVINI = { status: 'cadastrado', criado: agora - 4 * 86400, nome: 'Pedro Teste' }
 avisos.length = 0
 r = await _plVigiaNaoLiberados(env)
 conta('direcao e gerente recebem o "nao liberou"', ['dir_bruno', 'dir_heynan', 'ger_gui'].every((id) => para(id).length === 1 && para(id)[0].title === 'PayLog não liberou um pedido'), JSON.stringify(avisos))
