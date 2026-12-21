@@ -355,7 +355,7 @@ function monta(mundo) {
     },
   };
   const nomes = Object.keys(deps);
-  const f = new Function(...nomes, CODIGO + '\n;return { _botDiagTipo, _botDiagSozinho, _botDiagMiolo, _botDiagDeQuem, _botVende, _botIaComanda, _botLembreCru, _botDiag, _botDiagAppTexto, _botDiagLeadTexto, _botQuedasSemana, _botDiagFichaTexto, _botDiagTimeTexto, _botMemCmd, _botMemDados, _botLembreTempo, _botLembreLe, _botLembretesTick, _botResolveSemIa, _botCasosTexto, _botCfgPadrao, _botNormaliza, _botIaPadrao, _botIaNormaliza, _botIaEscuta, _botIaQuem, _botIaFreio, _botIaChamar, _botIaLimpa, _botIaNorm, _botIaNumerosDe, _botIaAcharPedidos, _botIaPedidoTexto, _botIaResponder, _botIaMensagem, _botIaAck, _botIaFaxina, _botIaProvocaTick, _botIaSistema, _botCfgLer, _cobNomes, _cobTagMap, handleBotAgente, handleBotChat, handleBotIaTeste, BOT_IA_MODELOS, _botIaGrupoDe, _botIaEhTeste, _botIaTesteTexto, _botIaTesteMudou, _botIaProvocaTeste, _botIaTextoSemMarca, BOT_IA_HORA, BOT_IA_DIA, BOT_IA_PESSOA_10MIN, BOT_IA_EXEMPLOS, BOT_IA_MARCADO, BOT_IA_NAO_SEI_QUEM, BOT_IA_MANUAL, _botIaManualPara, _botIaPseudo, _botIaNomeBonito, _botIaGemFora, _botMetaMes, _botMetaTxt, _botDados, _botIaPlacarTexto, META_MENSAL, BOT_IA_TOM_VELHOS, _botIaIntensidade, _botIaSemVocativo, BOT_IA_ASSUNTO_VENDA_RE, BOT_IA_GRITO_RE, _botIaTextoProblema, _botIaFichaCurta, _botIaChamouOutroPeloNome, BOT_IA_MARCA_OUTRO_RE, _botIaLinhaDoTempo, _botIaSoRiso, _botIaEscolheForma, _botIaTempero, _botIaRepete, _botIaFormaDe, _botIaMarcoAgora, BOT_IA_QUEM_MANDA_RE, _botIaVersaoOk, _botIaComMidia, _botIaCitouResposta, _botIaReacaoOk, BOT_IA_TOM_VEND, BOT_IA_TOM_COB, BOT_IA_CAIU, BOT_IA_CAIU_SEM_AVISO, BOT_IA_FESTA_REACOES, _botIaNumeroCaiu, _botIaFoneParecido, _botIaFoneFora, _botIaListaTipo, _botIaConfirma, _botIaFilaDe, _botIaListaTexto, _botIaOndeAparece, _botCobSituacao, _botDadosCob, _botTextoCobranca, _botIaMascaraNum, _botIaPendChave, _botSabePeriodo, _botSabeLinhas, _botSabeMov, _botSabeAgora, _botSabeBase, _botSabeTexto, _botSabeRelatorio, _botSabeListaEv, _botSabePedeRelatorio, _botSabeLiga, _botSabeAnuncio, _botSabeAnuncioDe, _botIaEhSala, BOT_SABE_GLOSSARIO, BOT_IA_POLITICA_MSG_RE, _botIaPolitica, _botFrasesDe, _botSorteia, _botSorteioGuarda, BOT_FRASE_PROPRIA_CHANCE, _botIaForaDoTomMsg, _botIaForaDoTom, _botIaMulherNo, BOT_IA_SEM_SEXO };');
+  const f = new Function(...nomes, CODIGO + '\n;return { _botMemDadoPessoal, _botIaTiraPromessa, BOT_IA_NAO_MARQUEI, BOT_IA_NAO_GUARDEI, BOT_IA_NAO_GUARDEI_DIR, BOT_LEMBRE_ERRO, _botDiagTipo, _botDiagSozinho, _botDiagMiolo, _botDiagDeQuem, _botVende, _botIaComanda, _botLembreCru, _botDiag, _botDiagAppTexto, _botDiagLeadTexto, _botQuedasSemana, _botDiagFichaTexto, _botDiagTimeTexto, _botMemCmd, _botMemDados, _botLembreTempo, _botLembreLe, _botLembretesTick, _botResolveSemIa, _botCasosTexto, _botCfgPadrao, _botNormaliza, _botIaPadrao, _botIaNormaliza, _botIaEscuta, _botIaQuem, _botIaFreio, _botIaChamar, _botIaLimpa, _botIaNorm, _botIaNumerosDe, _botIaAcharPedidos, _botIaPedidoTexto, _botIaResponder, _botIaMensagem, _botIaAck, _botIaFaxina, _botIaProvocaTick, _botIaSistema, _botCfgLer, _cobNomes, _cobTagMap, handleBotAgente, handleBotChat, handleBotIaTeste, BOT_IA_MODELOS, _botIaGrupoDe, _botIaEhTeste, _botIaTesteTexto, _botIaTesteMudou, _botIaProvocaTeste, _botIaTextoSemMarca, BOT_IA_HORA, BOT_IA_DIA, BOT_IA_PESSOA_10MIN, BOT_IA_EXEMPLOS, BOT_IA_MARCADO, BOT_IA_NAO_SEI_QUEM, BOT_IA_MANUAL, _botIaManualPara, _botIaPseudo, _botIaNomeBonito, _botIaGemFora, _botMetaMes, _botMetaTxt, _botDados, _botIaPlacarTexto, META_MENSAL, BOT_IA_TOM_VELHOS, _botIaIntensidade, _botIaSemVocativo, BOT_IA_ASSUNTO_VENDA_RE, BOT_IA_GRITO_RE, _botIaTextoProblema, _botIaFichaCurta, _botIaChamouOutroPeloNome, BOT_IA_MARCA_OUTRO_RE, _botIaLinhaDoTempo, _botIaSoRiso, _botIaEscolheForma, _botIaTempero, _botIaRepete, _botIaFormaDe, _botIaMarcoAgora, BOT_IA_QUEM_MANDA_RE, _botIaVersaoOk, _botIaComMidia, _botIaCitouResposta, _botIaReacaoOk, BOT_IA_TOM_VEND, BOT_IA_TOM_COB, BOT_IA_CAIU, BOT_IA_CAIU_SEM_AVISO, BOT_IA_FESTA_REACOES, _botIaNumeroCaiu, _botIaFoneParecido, _botIaFoneFora, _botIaListaTipo, _botIaConfirma, _botIaFilaDe, _botIaListaTexto, _botIaOndeAparece, _botCobSituacao, _botDadosCob, _botTextoCobranca, _botIaMascaraNum, _botIaPendChave, _botSabePeriodo, _botSabeLinhas, _botSabeMov, _botSabeAgora, _botSabeBase, _botSabeTexto, _botSabeRelatorio, _botSabeListaEv, _botSabePedeRelatorio, _botSabeLiga, _botSabeAnuncio, _botSabeAnuncioDe, _botIaEhSala, BOT_SABE_GLOSSARIO, BOT_IA_POLITICA_MSG_RE, _botIaPolitica, _botFrasesDe, _botSorteia, _botSorteioGuarda, BOT_FRASE_PROPRIA_CHANCE, _botIaForaDoTomMsg, _botIaForaDoTom, _botIaMulherNo, BOT_IA_SEM_SEXO };');
   return { api: f(...nomes.map((n) => deps[n])), env, cfgdb, chat, quem, fila, envios, chamadas, pushes, tetos, estado, mundo, gravacoes, curtos, casos, mems, lembretes };
 }
 
@@ -3339,9 +3339,10 @@ titulo('47. A revisao de 17/12: conversa de venda nao e socorro, aviso que nao c
     let r = await m.api._botIaResponder(m.env, cfg, marcado('aprende: quando o numero caiu é pra mandar o final dele', BRUNO));
     conf(/^aprendido \(regra 1\)/.test(r.resposta) && m.mems.length === 1 && m.pushes.length === 0 && m.casos.length === 0, '"aprende: quando o numero caiu..." da direcao e regra nova, nao numero caido');
     r = await m.api._botIaResponder(m.env, cfg, marcado('me lembra às 15h de reconectar o chip que caiu'));
-    conf(/^marcado: te lembro hoje às 15:00 \(reconectar o chip que caiu\)/.test(r.resposta) && m.lembretes.length === 1 && m.pushes.length === 0 && m.casos.length === 0, '"me lembra às 15h de reconectar o chip que caiu" e lembrete, nao numero caido');
+    // 19/12 (terceira revisao): o lembrete e marcado E a direcao e avisada do numero (antes o numero ficava sem aviso)
+    conf(/^marcado: te lembro hoje às 15:00 \(reconectar o chip que caiu\)/.test(r.resposta) && /\ne já avisei a direção do número que caiu$/.test(r.resposta) && m.lembretes.length === 1 && m.pushes.length === 2 && m.casos.length === 1, '"me lembra às 15h de reconectar o chip que caiu" e lembrete, e a direcao fica sabendo do numero (' + r.resposta.replace(/\n/g, ' / ') + ')');
     r = await m.api._botIaResponder(m.env, cfg, marcado('meu numero caiu'));
-    conf(ehCaiu(m.api, r.resposta) && m.pushes.length === 2 && m.casos.length === 1, 'e "meu numero caiu" marcando o bot continua sendo queda');
+    conf(ehCaiu(m.api, r.resposta) && m.pushes.length === 2 && m.casos.length === 2, 'e "meu numero caiu" marcando o bot continua sendo queda, sem avisar a direcao duas vezes (' + m.pushes.length + ' avisos, ' + m.casos.length + ' casos)');
   }
 
   // ── achado 6: a hora do lembrete e a que esta colada no pedido, nao qualquer palavra de tempo da frase ──
@@ -3798,7 +3799,7 @@ titulo('48. A segunda revisao (18/12): gramatica fechada da resposta pronta, de 
     // e o comando de verdade continua sendo comando
     const m = monta({ ...MUNDO, push: true });
     let r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado('me lembra amanhã 9h de reconectar o chip que caiu'));
-    conf(/^marcado/.test(r.resposta) && m.lembretes.length === 1 && m.pushes.length === 0, 'o lembrete que cita a queda continua sendo lembrete');
+    conf(/^marcado/.test(r.resposta) && m.lembretes.length === 1 && m.pushes.length > 0 && /já avisei a direção do número que caiu/.test(r.resposta), 'o lembrete que cita a queda continua sendo lembrete, e a direcao fica sabendo do numero');
     r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado('fica sabendo que quando o número caiu é pra mandar o final', BRUNO));
     conf(/^aprendido/.test(r.resposta) && m.mems.length === 1, 'e a direcao ensinando pelo "fica sabendo que" continua ensinando');
   }
@@ -3846,6 +3847,390 @@ titulo('48. A segunda revisao (18/12): gramatica fechada da resposta pronta, de 
     const m = monta(mundo);
     const r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado('não tá chegando lead'));
     conf(r.acao === 'respondeu' && /socorro \(lead\)/.test(r.motivo) && /interruptor desligado/.test(r.resposta) && m.chamadas.length === 0, 'o gerente reclama de lead: sai o diagnostico do servidor, como pro vendedor (' + r.motivo + ')');
+  }
+}
+
+titulo('49. A terceira revisao (19/12): data do lembrete, pra quem ele e, dado de cliente na memoria, pergunta que nao e pedido, queda dentro de comando, ficha de quem, a IA que diz que fez');
+{
+  const A = agoraS();
+  const VERSAO = JSON.stringify({ versao: '1.26.36' });
+  const vistoDe = (id, haS, extra) => ({ user_id: id, maquina: 'pc-' + id.slice(-4), versao: '1.26.36', ts: A - haS, ini: A - 5 * 3600, antes: 0, ...(extra || {}) });
+  const BRUNO = { de_jid: '5515999990009@s.whatsapp.net', de_fone: '5515999990009', de_nome: 'Bruno' };
+  const marcado = (texto, extra) => pacote({ texto: '@Barbadinho ' + texto, menciona: true, marcado: true, ...(extra || {}) });
+  const noCob = (texto) => ({ ...pacote({ texto: '@Barbadinho ' + texto, menciona: true, marcado: true, jid: GC, de_jid: '111222333444@lid', de_fone: '', de_nome: 'Bryan' }), grupo: 'cob' });
+  const UM_CHIP = [{ num: '5515988880001', at: GUI, st: 'ativo', wa_st: 'em_uso', em_uso: true }, { num: '5515977770001', at: KEVIN, st: 'ativo', em_uso: true }];
+  const P2 = [{ id: 'p2', vendedores: [] }];
+  const IA = (texto, extra) => [{ json: { responder: true, texto, ...(extra || {}) } }];
+  // o Kevin no "Quem e quem" do bot (a config de teste so tem o Guilherme, o Bryan e o Bruno)
+  const CFGK = (api) => api._botNormaliza({ ...CFG_RAW, pessoas: [...CFG_RAW.pessoas, { id: KEVIN, nome: 'Kevin', fone: '5515999990003', jid: '5515999990003@s.whatsapp.net' }] }, null);
+  const GERENTE = USERS.map((u) => (u.id === GUI ? { ...u, role: 'gerente' } : u));
+  const e2e = async (mundo, pk, cfgF) => { const m = monta(mundo); const r = await m.api._botIaResponder(m.env, (cfgF || cfgDe)(m.api), pk, { reage: true }); return { r, m }; };
+  const pend = (m) => m.lembretes.filter((x) => x.status === 'pendente');
+  const vivas = (m) => m.mems.filter((x) => x.ativo);
+  const difere = (esperado, f) => Object.keys(esperado).filter((s) => f(s) !== esperado[s]).map((s) => s + ' -> ' + f(s));
+
+  // ── 1. a data do lembrete e pra quem ele e (funcao pura) ──
+  {
+    const { api } = monta({});
+    const equipe = USERS.filter((u) => !u.afiliado_id).map((u) => ({ id: u.id, nome: u.name, role: u.role }));
+    const le = (g) => (s) => { const x = api._botLembreLe(api._botLembreCru(s), RELOGIO.agora, equipe, g); return x === null ? 'null' : x.erro ? 'erro:' + x.erro : new Date(x.quando * 1000 - 3 * 3600000).toISOString().slice(0, 16).replace('T', ' ') + ' | ' + x.texto + (x.alvo ? ' | pra ' + x.alvo.nome : '') + (x.todos ? ' | grupo' : ''); };
+    // agora = quinta 05/11/2026 11:00
+    const DATAS = {
+      'me lembra amanhã de manhã às 10h de ligar pro cliente': '2026-11-06 10:00 | ligar pro cliente',
+      'me lembra amanhã à tarde às 4 de cobrar a Maria': '2026-11-06 16:00 | cobrar a Maria',
+      'me lembra hoje à noite às 8 de mandar o relatório': '2026-11-05 20:00 | mandar o relatório',
+      'me lembra amanhã cedo às 7h de abrir o app': '2026-11-06 07:00 | abrir o app',
+      'me lembra amanhã ao meio dia de almoçar com o cliente': '2026-11-06 12:00 | almoçar com o cliente',
+      'me lembra amanhã 10 e meia de ligar pro cliente': '2026-11-06 10:30 | ligar pro cliente',
+      'me lembra segunda que vem às 14h de ligar pro cliente': '2026-11-09 14:00 | ligar pro cliente',
+      'me lembra quinta que vem às 15h de ligar': '2026-11-12 15:00 | ligar',
+      'me lembra sexta dia 20 às 10h da reunião': '2026-11-20 10:00 | reunião',
+      'me lembra amanhã, sexta, às 10h de ligar': '2026-11-06 10:00 | ligar',
+      'me lembra dia 10 de dezembro às 15h de pagar o boleto': '2026-12-10 15:00 | pagar o boleto',
+      'me lembra dia 10 do mês que vem de pagar a proxy': '2026-12-10 09:00 | pagar a proxy',
+      'me lembra daqui a 2 dias às 9h de cobrar o cliente': '2026-11-07 09:00 | cobrar o cliente',
+      'me lembra em 1:30 de ligar': '2026-11-05 12:30 | ligar',
+      'me lembra às 12 da noite de desligar': '2026-11-06 00:00 | desligar',
+      'me lembra depois de amanhã 15h de ligar': '2026-11-07 15:00 | ligar',
+      'me lembra domingo à noite de programar a semana': '2026-11-08 19:00 | programar a semana',
+      'me lembra hj 6 e meia de fechar': '2026-11-05 18:30 | fechar',
+      'me lembra 11h de ligar': '2026-11-06 11:00 | ligar',
+      'me lembra 11:01 de ligar': '2026-11-05 11:01 | ligar',
+      'me lembra meio dia e meia de almoçar': '2026-11-05 12:30 | almoçar',
+      'me lembra 13h de ligar pro cliente das 15h': '2026-11-05 13:00 | ligar pro cliente das 15h',
+      'me lembra de ligar pro cliente 15h': '2026-11-05 15:00 | ligar pro cliente',
+      'me lembra de ligar pra Maria sexta': '2026-11-06 09:00 | ligar pra Maria',
+      'me lembra de ver o pedido de ontem às 15h': '2026-11-05 15:00 | ver o pedido de ontem',
+      'me lembra do pedido 1520 amanhã': '2026-11-06 09:00 | pedido 1520',
+      'me lembra amanhã do pedido das 14h30': '2026-11-06 09:00 | pedido das 14h30',
+      'me lembra 15h do pedido 2/3 pago': '2026-11-05 15:00 | pedido 2/3 pago',
+      'me lembra 06/11/26 15:00 de conferir': '2026-11-06 15:00 | conferir',
+      'me lembra 6-11 15h de conferir': '2026-11-06 15:00 | conferir',
+      'me lembra daqui a uma hora e meia de ligar': '2026-11-05 12:30 | ligar',
+      'me lembra em 20min de ligar': '2026-11-05 11:20 | ligar',
+      'me lembra em 3 horas e 15 de ligar': '2026-11-05 14:15 | ligar',
+      'me lembra em 1 semana de ligar': '2026-11-12 11:00 | ligar',
+      'me lembra as 15 pras 3 de ligar': '2026-11-05 14:45 | ligar',
+      'me lembra 3h15 de ligar': '2026-11-05 15:15 | ligar',
+      'me lembra 03:15 de ligar': '2026-11-06 03:15 | ligar',
+      'me lembra amanhã nesse horário de ligar': '2026-11-06 11:00 | ligar',
+      'me lembra amanhã lá pras 3 de ligar': '2026-11-06 15:00 | ligar',
+      'me lembra amanhã as 3 da manha de ligar': '2026-11-06 03:00 | ligar',
+      'me lembra lá pra sexta de cobrar': '2026-11-06 09:00 | cobrar',
+      // o que o bot nao entende ele PERGUNTA, nunca marca no chute
+      'me lembra às 14h, 16h de ligar': 'erro:dois',
+      'me lembra amanhã às 9h e sexta de ligar': 'erro:dois',
+      'me lembra as 7 de ligar': 'erro:turno',
+      'me lembra de ligar pro cliente das 15h': 'erro:quando',
+      'me lembra de cobrar o boleto que vence dia 10': 'erro:quando',
+      'me lembra amanhã mesmo horário': 'erro:vazio',
+      'me lembra amanhã depois do almoço de ligar': 'erro:confuso',
+      'me lembra amanhã entre 9 e 10 de ligar': 'erro:confuso',
+      'me lembra semana que vem de ligar pro cliente': 'erro:confuso',
+      'me lembra daqui a pouco de ligar': 'erro:confuso',
+      'me lembra sexta dia 21 às 10h da reunião': 'erro:confuso',   // 21/11/2026 e sabado
+      'me lembra sexta 13 de ligar': 'erro:confuso',
+      'me lembra dia 10 do mês passado de pagar': 'erro:confuso',
+      'me lembra amanhã às dez e pouco de ligar': 'erro:confuso',
+      'me lembra amanhã às 10 e tal de ligar': 'erro:confuso',
+      'me lembra amanhã às 9 às 10 de ligar': 'erro:confuso',
+      'me lembra amanhã às 9h pelas 10 de ligar': 'erro:confuso',
+      'me lembra sexta 13 às 10h de ligar': 'erro:confuso',
+      'me lembra amanhã 9h 10h de ligar': 'erro:dois',
+      'me lembra amanhã às 9h 30 de ligar': '2026-11-06 09:30 | ligar',
+      'me lembra dia 20 10h30 de ligar': '2026-11-20 10:30 | ligar',
+      'me lembra amanhã às 15:30h de ligar': '2026-11-06 15:30 | ligar',
+      // o dia abre o pedido e a hora fecha a frase (ou o contrario): um quando so
+      'me lembra amanhã de ligar pro cliente às 14h': '2026-11-06 14:00 | ligar pro cliente',
+      'me lembra às 15h de ligar pro cliente amanhã': '2026-11-06 15:00 | ligar pro cliente',
+      // conta nao e hora: numero sem "h" seguido de nome no plural e quantidade, e ai o pedido nao tem quando
+      'me lembra de cobrar as 3 parcelas': 'null',
+      'me lembra de mandar o kit pras 3 clientes': 'null',
+      'me lembra de ver umas 3 coisas': 'null',
+      'me lembra de passar pelas 4 lojas': 'null',
+      'me lembra de mandar as duas propostas pro cliente': 'null',
+      'me lembra as 3 parcelas do João': 'null',
+      'me lembra as duas propostas do João': 'null',
+      'me lembra de entregar as duas pro João': 'null',   // por extenso no meio da frase: pode ser hora ou quantidade, nao marca
+      'me lembra às duas de ligar': '2026-11-05 14:00 | ligar',
+      'me lembra de pegar 15 pras 3 caixas': 'null',
+      'me lembra às 15h de cobrar as 3 parcelas': '2026-11-05 15:00 | cobrar as 3 parcelas',
+      'me lembra amanhã de cobrar as 3 parcelas do João': '2026-11-06 09:00 | cobrar as 3 parcelas do João',
+      'me lembra de ligar as 3 pra Maria': '2026-11-05 15:00 | ligar pra Maria',
+      'me lembra de ligar pro cliente às 3 da tarde': '2026-11-05 15:00 | ligar pro cliente',
+      'me lembra de ligar lá pras 3': '2026-11-05 15:00 | ligar',
+      'me lembra às 3 mais ou menos de ligar': '2026-11-05 15:00 | ligar',
+      // a palavra de tempo que e do ASSUNTO: ordinal, duracao, o que repete
+      'me lembra de fazer a segunda etapa do cadastro': 'null',
+      'me lembra de mandar a segunda mensagem': 'null',
+      'me lembra de conferir a sexta unidade': 'null',
+      'me lembra de pedir a segunda foto às 15h': '2026-11-05 15:00 | pedir a segunda foto',
+      'me lembra de fazer uma segunda ligação amanhã às 10h': '2026-11-06 10:00 | fazer uma segunda ligação',
+      'me lembra que a segunda é feriado': 'erro:quando',
+      'me lembra de ligar na segunda pro cliente': '2026-11-09 09:00 | ligar pro cliente',
+      'me lembra todo dia 10 de pagar': 'erro:repete',
+      'me lembra de pagar todo dia 10': 'erro:repete',
+      'me lembra a cada 2 horas de trocar o chip': 'erro:repete',
+      'me lembra de hora em hora de olhar a fila': 'erro:repete',
+      'me lembra no dia 10 de pagar': '2026-11-10 09:00 | pagar',
+      'me lembra de ligar 1 hora antes': 'erro:confuso',
+      'me lembra de cobrar o cliente 2 dias depois': 'erro:confuso',
+      'me lembra de esperar 2 horas pra ligar de novo': 'null',
+      'me lembra de aquecer o número por 2 horas': 'erro:quando',
+      'me lembra de ligar 15 horas pro cliente': '2026-11-05 15:00 | ligar pro cliente',
+      'me lembra 2 horas de ligar': '2026-11-05 14:00 | ligar',
+      'me lembra de ligar às 2 horas pro cliente': '2026-11-05 14:00 | ligar pro cliente',
+      'me lembra amanhã 2 horas de ligar': '2026-11-06 14:00 | ligar',
+      // pedaco fraco no meio da frase e do assunto
+      'me lembra 6-11 de conferir': 'null',
+      'me lembra de conferir a faixa 8-10 do estoque': 'null',
+      'me lembra amanhã de conferir a versão 1.5 do app': '2026-11-06 09:00 | conferir a versão 1.5 do app',
+      // jeito de falar: pedido em forma de pergunta, "marca um lembrete", enchimento
+      'pode me lembrar amanhã às 9h de ligar pro cliente?': '2026-11-06 09:00 | ligar pro cliente',
+      'quero que vc me lembre amanhã às 9h de ligar': '2026-11-06 09:00 | ligar',
+      'marca um lembrete pra amanhã às 9h: ligar pro cliente': '2026-11-06 09:00 | ligar pro cliente',
+      'põe um lembrete aí pras 15h de ligar': '2026-11-05 15:00 | ligar',
+      'lembra pra mim amanhã às 9h de ligar': '2026-11-06 09:00 | ligar',
+      'me lembra aí amanhã às 9h pfv de ligar': '2026-11-06 09:00 | ligar',
+      'me lembra amanhã às 9h de ligar pro cliente, por favor': '2026-11-06 09:00 | ligar pro cliente',
+      'me lembra às 15h de pedir o pf do cliente': '2026-11-05 15:00 | pedir o pf do cliente',
+      'lembra toda sexta às 9h de mandar o relatório': 'erro:repete',
+    };
+    let er = difere(DATAS, le('vend'));
+    conf(er.length === 0, 'a data do lembrete: periodo com hora, "que vem", dia do mes com o dia da semana, mes por extenso, "em 1:30", "15 pras 3", e o que nao da pra saber vira pergunta (' + er.join(' | ') + ')');
+    const QUEM = {
+      'lembra o kev amanhã 9h de subir os pedidos': '2026-11-06 09:00 | subir os pedidos | pra Kevin Marques',
+      'lembra o Kevin Marques amanhã 9h de subir os pedidos': '2026-11-06 09:00 | subir os pedidos | pra Kevin Marques',
+      'lembra @Kevin amanhã 9h de subir os pedidos': '2026-11-06 09:00 | subir os pedidos | pra Kevin Marques',
+      'lembrete pro Kevin amanhã 9h subir os pedidos': '2026-11-06 09:00 | subir os pedidos | pra Kevin Marques',
+      'manda um lembrete pro Kevin amanhã 9h subir os pedidos': '2026-11-06 09:00 | subir os pedidos | pra Kevin Marques',
+      'lembra a galera às 17h de fechar o dia': '2026-11-05 17:00 | fechar o dia | grupo',
+      'lembra o grupo amanhã às 9h da reunião': '2026-11-06 09:00 | reunião | grupo',
+      'lembra todo mundo às 17h de fechar': '2026-11-05 17:00 | fechar | grupo',
+      'lembrete pra galera às 17h: fechar o dia': '2026-11-05 17:00 | fechar o dia | grupo',
+      'lembra os vendedores às 17h de fechar': '2026-11-05 17:00 | fechar | grupo',
+      'lembra a galera das vendas às 17h de fechar': '2026-11-05 17:00 | fechar | grupo',
+      'lembra os cobradores às 17h de fechar': 'erro:grupo',
+      'lembra o pessoal da cobrança às 17h de fechar a fila': 'erro:grupo',
+      'lembra o chefe amanhã às 9h de pagar': 'erro:quem',
+      'lembra o novato amanhã às 9h de subir': 'erro:quem',
+      'lembra o @alguém amanhã 9h de subir os pedidos': 'erro:quem',
+      'lembra o Haynan, o Bryan às 17h de fechar a fila': 'erro:um',
+      'lembra eu e o Kevin amanhã às 9h da reunião': 'erro:um',
+      'me lembra e lembra o Kevin amanhã às 9h da reunião': 'erro:um',
+    };
+    er = difere(QUEM, le('vend'));
+    conf(er.length === 0, 'pra quem e o lembrete: apelido, nome com sobrenome, pessoa marcada, "lembrete pro Kevin", o grupo; papel sem nome ("o chefe"), marcado desconhecido e duas pessoas viram pergunta (' + er.join(' | ') + ')');
+    const NO_COB = {
+      'lembra os vendedores às 17h de fechar': 'erro:grupo',
+      'lembra a galera das vendas às 17h de fechar': 'erro:grupo',
+      'lembra os cobradores às 17h de fechar': '2026-11-05 17:00 | fechar | grupo',
+      'lembra o pessoal da cobrança às 17h de fechar a fila': '2026-11-05 17:00 | fechar a fila | grupo',
+      'lembra a galera às 17h de fechar o dia': '2026-11-05 17:00 | fechar o dia | grupo',
+    };
+    er = difere(NO_COB, le('cob'));
+    conf(er.length === 0, 'o lembrete do grupo so vale no grupo em que foi pedido: "os vendedores" dito no grupo dos cobradores nao marca la (' + er.join(' | ') + ')');
+    conf(/primeiro nome/.test(api.BOT_LEMBRE_ERRO.quem) && /outro grupo/.test(api.BOT_LEMBRE_ERRO.grupo), 'as duas respostas novas do lembrete existem (pra quem, de qual grupo)');
+  }
+
+  // ── 2. pra quem e o lembrete, do comeco ao fim ──
+  {
+    let { r, m } = await e2e(MUNDO, marcado('lembra o kev amanhã 9h de subir os pedidos'));
+    conf(/só a direção marca/.test(r.resposta) && pend(m).length === 0 && m.chamadas.length === 0, 'o vendedor pede lembrete pro colega pelo apelido: nao marca, e nao vira lembrete dele mesmo (' + r.resposta + ')');
+    ({ r, m } = await e2e({ ...MUNDO, users: GERENTE }, marcado('lembra o kev amanhã 9h de subir os pedidos')));
+    conf(/^marcado: lembro Kevin amanhã às 09:00 \(subir os pedidos\)/.test(r.resposta) && pend(m).length === 1 && pend(m)[0].alvo_nome === 'Kevin' && pend(m)[0].quem_id === GUI, 'o gerente marca lembrete pro Kevin pelo apelido (' + r.resposta + ')');
+    ({ r, m } = await e2e(MUNDO, marcado('lembra a galera às 17h de fechar o dia', BRUNO)));
+    conf(/^marcado: lembro o grupo hoje às 17:00 \(fechar o dia\)/.test(r.resposta) && pend(m).length === 1 && pend(m)[0].alvo_nome === 'o grupo', 'a direcao marca lembrete pro grupo ("a galera") (' + r.resposta + ')');
+    ({ r, m } = await e2e(MUNDO, marcado('lembra a galera às 17h de fechar o dia')));
+    conf(/só a direção marca/.test(r.resposta) && pend(m).length === 0, 'o vendedor nao marca lembrete pro grupo');
+    ({ r, m } = await e2e(MUNDO, noCob('lembra os vendedores às 17h de fechar')));
+    conf(r.resposta === m.api.BOT_LEMBRE_ERRO.grupo && pend(m).length === 0, 'pedido no grupo dos cobradores de lembrete pros vendedores: o bot manda pedir no outro grupo (' + r.resposta + ')');
+    ({ r, m } = await e2e(MUNDO, marcado('lembra os cobradores às 17h de fechar', BRUNO)));
+    conf(r.resposta === m.api.BOT_LEMBRE_ERRO.grupo && pend(m).length === 0, 'e o contrario tambem, mesmo vindo da direcao');
+    ({ r, m } = await e2e(MUNDO, marcado('lembra o chefe amanhã às 9h de pagar', BRUNO)));
+    conf(r.resposta === m.api.BOT_LEMBRE_ERRO.quem && pend(m).length === 0, '"lembra o chefe": o bot pergunta o nome em vez de marcar pra quem pediu');
+    ({ r, m } = await e2e(MUNDO, marcado('pode me lembrar amanhã às 9h de ligar pro cliente?')));
+    conf(/^marcado: te lembro amanhã às 09:00 \(ligar pro cliente\)/.test(r.resposta) && pend(m).length === 1 && pend(m)[0].texto === 'ligar pro cliente' && m.chamadas.length === 0, 'o pedido em forma de pergunta ("pode me lembrar...?") marca, e o assunto sai sem a interrogacao (' + r.resposta + ')');
+    ({ r, m } = await e2e(MUNDO, marcado('marca um lembrete pra amanhã às 9h: ligar pro cliente')));
+    conf(/^marcado: te lembro amanhã às 09:00 \(ligar pro cliente\)/.test(r.resposta) && pend(m).length === 1, '"marca um lembrete pra amanha as 9h: ..." marca');
+    ({ r, m } = await e2e(MUNDO, marcado('lembra eu e o Kevin amanhã às 9h da reunião', BRUNO)));
+    conf(r.resposta === m.api.BOT_LEMBRE_ERRO.um && pend(m).length === 0, '"lembra eu e o Kevin": um por lembrete, o bot avisa em vez de marcar so pra um');
+  }
+
+  // ── 3. dado de cliente nao entra na memoria ──
+  {
+    const { api } = monta({});
+    const dp = (s) => api._botMemDadoPessoal(s, s);
+    const DADO = {
+      'o telefone do cliente é 15 99999-8888': 'numero', 'o cliente Joao mora no 11 9 8888 7777': 'numero', 'o pix é 12345678901': 'numero', 'chave 5515999998888': 'numero', 'liga no 0800 123 4567': 'numero',
+      'o código é 1234 5678': 'numero', 'o kit custa R$ 297 15 99999-8888': 'numero', 'o rg dela é 12.345.678-9': 'numero', 'o telefone é 15 - 99999 - 8888': 'numero', 'o pix é R$ 15999998888': 'numero', 'o contato é R$ 999998888': 'numero',
+      'o cpf é 123.456.789 - 00': 'documento',
+      'cpf do cliente 123.456.789-01': 'documento', 'manda no joao@gmail.com': 'email', 'o email é joao arroba gmail ponto com': 'email',
+      'os kits são 197, 297 e 397': '', 'o kit de 3 custa R$ 297,00 até 20/12/2026': '', 'o horário é das 8:00 às 18:00': '', 'a meta é 250 pedidos no mês': '', 'o cnpj da casa é 12.345.678/0001-90': '',
+      'o prazo é 7 dias úteis': '', 'promoção até 20/12 às 18h': '', 'o frete custa 1.500 reais no mês': '', 'os preços: 197; 297; 397': '', 'a proxy vence dia 10/01/2027': '', 'a meta do ano é R$ 1.250.000,00': '',
+    };
+    const er = difere(DADO, dp);
+    conf(er.length === 0, 'dado de cliente na regra: telefone com qualquer separador, documento, pix e e-mail sao recusados; preco, data, hora, lista de valores e o CNPJ da casa passam (' + er.join(' | ') + ')');
+    let { r, m } = await e2e(MUNDO, marcado('aprende: manda o comprovante no joao@gmail.com', BRUNO));
+    conf(/e-mail/.test(r.resposta) && /não guardo/.test(r.resposta) && vivas(m).length === 0, 'a direcao ensina regra com e-mail: o bot recusa e nao guarda (o e-mail chega cortado no texto, a conferencia e no original) (' + r.resposta + ')');
+    ({ r, m } = await e2e(MUNDO, marcado('aprende: o cliente bom é o do 15 99999-8888', BRUNO)));
+    conf(/telefone ou documento/.test(r.resposta) && vivas(m).length === 0, 'regra com telefone: recusa e ensina a separar preco de telefone');
+    ({ r, m } = await e2e(MUNDO, marcado('aprende: cpf do cliente 123.456.789-01', BRUNO)));
+    conf(/documento/.test(r.resposta) && vivas(m).length === 0, 'regra com CPF: recusa');
+    ({ r, m } = await e2e(MUNDO, marcado('aprende: os kits são 197, 297 e 397', BRUNO)));
+    conf(/^aprendido \(regra 1\)/.test(r.resposta) && vivas(m).length === 1, 'regra com a lista de precos continua sendo aprendida (' + r.resposta + ')');
+    ({ r, m } = await e2e(MUNDO, marcado('aprende: o kit de 3 custa R$ 297,00 até 20/12/2026', BRUNO)));
+    conf(/^aprendido \(regra 1\)/.test(r.resposta) && vivas(m).length === 1, 'regra com preco e data continua sendo aprendida');
+    // regra que so aponta pra uma conversa nao e regra
+    for (const t of ['memoriza isso que eu te falei', 'aprende: o que o Heynan falou ontem', 'fica sabendo que eu mandei']) {
+      ({ r, m } = await e2e(MUNDO, marcado(t, BRUNO)));
+      conf(/não peguei a regra/.test(r.resposta) && vivas(m).length === 0 && m.chamadas.length === 0, '"' + t + '": nao veio regra nenhuma, o bot pede ela escrita em vez de guardar "eu te falei" (' + r.resposta + ')');
+    }
+    ({ r, m } = await e2e(MUNDO, marcado('aprende: o Heynan falou que sexta não tem expediente', BRUNO)));
+    conf(/^aprendido/.test(r.resposta) && vivas(m).length === 1, 'e a regra que cita quem falou, com o conteudo junto, e aprendida');
+  }
+
+  // ── 4. perguntar se da nao e pedir ──
+  {
+    const m = monta(MUNDO); const cfg = cfgDe(m.api);
+    let r = await m.api._botIaResponder(m.env, cfg, marcado('me lembra amanhã às 9h de ligar pro cliente'));
+    conf(pend(m).length === 1, 'preparo: um lembrete marcado');
+    for (const t of ['tem como cancelar lembrete?', 'dá pra cancelar o lembrete 1?', 'consegue cancelar meu lembrete?']) {
+      r = await m.api._botIaResponder(m.env, cfg, marcado(t));
+      conf(/^dá sim\. manda: cancela o lembrete/.test(r.resposta) && pend(m).length === 1 && m.chamadas.length === 0, '"' + t + '" e pergunta: o bot explica como pedir e nao cancela nada (' + r.resposta + ')');
+    }
+    r = await m.api._botIaResponder(m.env, cfg, marcado('dá pra cancelar o lembrete 1?'));
+    conf(r.resposta === 'dá sim. manda: cancela o lembrete 1', 'quando a pergunta traz o numero, a resposta ja vem com ele');
+    r = await m.api._botIaResponder(m.env, cfg, marcado('pode cancelar meu lembrete?'));
+    conf(/^cancelado: ligar pro cliente/.test(r.resposta) && pend(m).length === 0, '"pode cancelar meu lembrete?" e pedido e cancela (' + r.resposta + ')');
+    const m2 = monta(MUNDO); const cfg2 = cfgDe(m2.api);
+    r = await m2.api._botIaResponder(m2.env, cfg2, marcado('aprende: o prazo de troca é 7 dias', BRUNO));
+    for (const t of ['tem como apagar a regra 1?', 'dá pra esquecer a regra 1?']) {
+      r = await m2.api._botIaResponder(m2.env, cfg2, marcado(t, BRUNO));
+      conf(r.resposta === 'dá sim. manda: esquece a regra 1' && vivas(m2).length === 1, '"' + t + '" e pergunta: a regra continua guardada (' + r.resposta + ')');
+    }
+    r = await m2.api._botIaResponder(m2.env, cfg2, marcado('esquece a regra 1', BRUNO));
+    conf(r.resposta === 'esqueci a regra 1' && vivas(m2).length === 0, 'e o pedido direto esquece');
+  }
+
+  // ── 5. a queda dita dentro de um comando ──
+  {
+    let { r, m } = await e2e(MUNDO, marcado('me lembra às 15h de reconectar, meu número caiu'));
+    conf(/^marcado: te lembro hoje às 15:00/.test(r.resposta) && /\ne já avisei a direção do número que caiu$/.test(r.resposta) && pend(m).length === 1 && m.pushes.length === 2 && m.casos.length === 1 && /número caiu/.test(m.pushes[0].payload.title) && r.alerta === 1,
+      'o vendedor marca lembrete e diz que o numero caiu: o lembrete e marcado E a direcao e avisada do numero (' + r.resposta.replace(/\n/g, ' / ') + ' · ' + m.pushes.length + ' avisos)');
+    ({ r, m } = await e2e(MUNDO, marcado('me lembra às 15h de reconectar o chip que caiu', BRUNO)));
+    conf(/^marcado/.test(r.resposta) && !/avisei a direção/.test(r.resposta) && m.pushes.length === 0 && m.casos.length === 0, 'vindo da direcao nao tem aviso (e ela quem resolve)');
+    for (const t of ['me lembra às 15h de ver se o número caiu', 'me lembra às 15h de reconectar o chip se cair', 'me lembra às 15h de avisar o Bruno quando o número cair']) {
+      ({ r, m } = await e2e(MUNDO, marcado(t)));
+      conf(/^marcado/.test(r.resposta) && !/avisei a direção/.test(r.resposta) && m.pushes.length === 0 && m.casos.length === 0, '"' + t + '" e hipotese: marca o lembrete e nao avisa ninguem');
+    }
+    ({ r, m } = await e2e({ ...MUNDO, push: false }, marcado('me lembra às 15h de reconectar, meu número caiu')));
+    conf(/^marcado/.test(r.resposta) && !/avisei a direção/.test(r.resposta) && pend(m).length === 1, 'se o aviso nao chega em ninguem, o bot nao diz que avisou');
+  }
+
+  // ── 6. o que e queda ──
+  {
+    const { api } = monta({});
+    const q = (s) => { const x = api._botIaNumeroCaiu(s); return x && x.caiu ? 'C' + (x.fim ? ':' + x.fim : '') : '-'; };
+    const QUEDA = {
+      'nunca caiu tanto número assim, caiu mais um': 'C', 'meu número nunca caiu tanto, caiu de novo': 'C', 'não caiu não, foi banido': 'C', 'não desconectou não, tá banido': 'C',
+      'meu número foi banido': 'C', 'tomei ban no 2248': 'C:2248', 'o final 2248 tomou ban': 'C:2248', 'baniram meu número': 'C', 'baniram o 2248': 'C:2248', 'o whats baniu meu chip': 'C', 'meu número caiu': 'C', 'caiu o 2248': 'C:2248', 'não foi banido não, só caiu': 'C', 'nunca caiu tanto número igual hoje': 'C', 'nunca caiu assim meu número': 'C', 'não caiu não foi banido': 'C',
+      'nunca caiu': '-', 'meu número não foi banido': '-', 'meu número nunca caiu': '-', 'não caiu não': '-', 'não caiu, só travou': '-', 'se cair eu aviso': '-', 'ainda bem que não caiu': '-', 'o número não caiu, graças a deus': '-', 'quando o número cai eu reconecto': '-',
+      'não baniram meu número': '-', 'nunca baniram meu número': '-', 'me baniram': '-', 'baniram o Kevin do grupo': '-',
+    };
+    const er = difere(QUEDA, q);
+    conf(er.length === 0, 'queda: o "nunca" que reforca ("nunca caiu tanto"), o "nao" repetido ("nao caiu nao, foi banido") e o verbo de ban com o numero junto sao queda; negacao de verdade e "baniram fulano do grupo" nao (' + er.join(' | ') + ')');
+  }
+
+  // ── 7. de quem e a ficha ──
+  {
+    const MF = () => ({ ...MUNDO, chips: UM_CHIP, pressels: P2, visto: [vistoDe(KEVIN, 2 * 3600), vistoDe(GUI, 30)], config: { swweb_app: VERSAO } });
+    for (const t of ['como tá o app do @Kevin?', 'o @Kevin tá online?', 'kev tá online?', 'como tá o app do Kevin?']) {
+      let { r, m } = await e2e(MF(), marcado(t), CFGK);
+      conf(/^os números de Kevin são com ele/.test(r.resposta) && !/SEM SINAL|Guilherme/.test(r.resposta) && m.chamadas.length === 0, 'vendedor: "' + t + '" nao leva a ficha do colega nem a dele no lugar (' + r.resposta + ')');
+      ({ r, m } = await e2e(MF(), marcado(t, BRUNO), CFGK));
+      conf(/^\*Kevin Marques\*/.test(r.resposta) && /SEM SINAL/.test(r.resposta) && m.chamadas.length === 0, 'direcao: "' + t + '" leva a ficha do Kevin (' + r.motivo + ')');
+    }
+    let { r, m } = await e2e(MF(), marcado('como tá o app do @alguém?', BRUNO), CFGK);
+    conf(/^de quem\? manda o primeiro nome/.test(r.resposta) && m.chamadas.length === 0, 'pessoa marcada que o bot nao conhece: ele pergunta o nome em vez de mostrar o time ou a ficha de quem pediu (' + r.resposta + ')');
+    ({ r, m } = await e2e(MF(), marcado('como tá o app do @alguém?'), CFGK));
+    conf(/só mostro pra direção/.test(r.resposta) && m.chamadas.length === 0, 'e pro vendedor a mesma pergunta e recusada (' + r.resposta + ')');
+    ({ r, m } = await e2e(MF(), marcado('como tão meus números?'), CFGK));
+    conf(/^\*Guilherme\*/.test(r.resposta) && m.chamadas.length === 0, 'a ficha de quem pergunta do "meu" continua saindo');
+    ({ r, m } = await e2e(MF(), marcado('como tão os números da galera?', BRUNO), CFGK));
+    conf(/^\*Time agora\*/.test(r.resposta) && m.chamadas.length === 0, '"os numeros da galera" e o retrato do time (so pra direcao)');
+    ({ r, m } = await e2e(MF(), marcado('como tão os números da galera?'), CFGK));
+    conf(!/Time agora/.test(r.resposta), 'e o vendedor nao leva o retrato do time');
+  }
+
+  // ── 8. a IA que diz que fez o que nao fez ──
+  {
+    const { api } = monta({});
+    const tp = (resp, msg, o) => { const x = api._botIaTiraPromessa(resp, api._botIaNorm(msg), o || {}); return x ? x.tipo + ' | ' + x.texto : 'null'; };
+    const casos = [
+      ['marcado, te lembro amanhã às 9h', 'me lembra de ligar pro cliente', null, 'lembrete | '],
+      ['Marcado! Te lembro amanhã. Boa venda aí', 'me lembra de ligar pro cliente', null, 'lembrete | Boa venda aí'],
+      ['pode deixar, anotado', 'me lembra de ligar', null, 'lembrete | '],
+      ['vou te lembrar disso amanhã', 'beleza', null, 'lembrete | '],
+      ['o lembrete tá marcado pras 15h', 'cadê meu lembrete', null, 'lembrete | '],
+      ['marcado, te lembro amanhã às 9h', 'me lembra de ligar pro cliente', { temLembrete: true }, 'null'],
+      ['anotado, aprendi', 'aprende que o prazo é 7 dias', null, 'regra | '],
+      ['regra guardada', 'fica sabendo que sexta não tem expediente', null, 'regra | '],
+      ['tem 3 com retorno marcado pra hoje', 'quantos retornos tenho', null, 'null'],
+      ['o cliente marcou retorno pra amanhã', 'me lembra do cliente', null, 'null'],
+      ['lembra de cobrar o cliente', 'o que eu faço', null, 'null'],
+      ['anotado', 'quanto vendi hoje', null, 'null'],
+    ];
+    const er = casos.filter((c) => tp(c[0], c[1], c[2]) !== c[3]).map((c) => c[0] + ' -> ' + tp(c[0], c[1], c[2]));
+    conf(er.length === 0, 'a frase em que a IA diz que marcou lembrete ou guardou regra sai; "retorno marcado", conselho ("lembra de cobrar") e quem ja tem lembrete ficam (' + er.join(' | ') + ')');
+
+    let { r, m } = await e2e({ ...MUNDO, ia: IA('marcado, te lembro amanhã às 9h') }, marcado('me lembra de ligar pro cliente depois'));
+    conf(r.resposta === m.api.BOT_IA_NAO_MARQUEI && pend(m).length === 0, 'pedido de lembrete sem hora cai na IA e ela responde "marcado, te lembro": sai a frase certa, que ensina a pedir (' + r.resposta + ')');
+    ({ r, m } = await e2e({ ...MUNDO, ia: IA('Marcado! Te lembro amanhã. Bora vender') }, marcado('me lembra de ligar pro cliente depois')));
+    conf(r.resposta === 'Bora vender\n' + m.api.BOT_IA_NAO_MARQUEI, 'o resto da resposta da IA fica, so a promessa sai (' + r.resposta.replace(/\n/g, ' / ') + ')');
+    ({ r, m } = await e2e({ ...MUNDO, ia: IA('anotado, aprendi') }, marcado('decora aí que sexta eu não venho')));
+    conf(r.resposta === m.api.BOT_IA_NAO_GUARDEI && vivas(m).length === 0, 'vendedor pede pra decorar e a IA responde "anotado, aprendi": o bot diz que nao guardou e quem ensina (' + r.resposta + ')');
+    ({ r, m } = await e2e({ ...MUNDO, ia: IA('anotado, aprendi') }, marcado('decora aí o que eu falei ontem', BRUNO)));
+    conf(r.resposta === m.api.BOT_IA_NAO_GUARDEI_DIR && vivas(m).length === 0, 'pra direcao a frase ensina o jeito de guardar (' + r.resposta + ')');
+    ({ r, m } = await e2e({ ...MUNDO, ia: IA('tem 3 com retorno marcado pra hoje') }, marcado('quantos retornos eu tenho?')));
+    conf(r.resposta === 'tem 3 com retorno marcado pra hoje', 'resposta normal com a palavra "marcado" nao e mexida');
+    // quem TEM lembrete: a IA pode confirmar
+    {
+      const mm = monta({ ...MUNDO, ia: IA('teu lembrete tá marcado pras 9h de amanhã, te lembro lá') }); const cfg = cfgDe(mm.api);
+      await mm.api._botIaResponder(mm.env, cfg, marcado('me lembra amanhã às 9h de ligar pro cliente'));
+      const r2 = await mm.api._botIaResponder(mm.env, cfg, marcado('e aquele lembrete, vc lembra mesmo?'));
+      conf(pend(mm).length === 1 && r2.resposta === 'teu lembrete tá marcado pras 9h de amanhã, te lembro lá', 'quem ja tem lembrete marcado: a confirmacao da IA fica como veio (' + r2.resposta + ')');
+    }
+    // "ja avisei o Bruno"
+    ({ r, m } = await e2e({ ...MUNDO, ia: IA('calma que já avisei o Bruno') }, marcado('o cliente tá me xingando aqui')));
+    conf(r.resposta === 'calma que já avisei o Bruno' && m.pushes.length === 2 && /pediu ajuda no grupo/.test(m.pushes[0].payload.body), 'a IA diz "ja avisei o Bruno" sem ter pedido aviso: o aviso sai na hora, pra frase ser verdade (' + m.pushes.length + ' avisos)');
+    ({ r, m } = await e2e({ ...MUNDO, push: false, ia: IA('calma que já avisei o Bruno') }, marcado('o cliente tá me xingando aqui')));
+    conf(r.resposta === m.api.BOT_IA_CAIU_SEM_AVISO[0] && /troquei a frase/.test(r.motivo), 'e se o aviso nao chega em ninguem, a frase vira "marca o Bruno aqui" (' + r.resposta + ')');
+    ({ r, m } = await e2e({ ...MUNDO, ia: IA('já avisei o Heynan disso') }, marcado('o cliente tá me xingando aqui', BRUNO)));
+    conf(m.pushes.length === 0, 'a direcao nao recebe aviso dela mesma');
+  }
+
+  // ── 9. o colega marcado e a frase solta depois da resposta do bot ──
+  {
+    const MG = () => ({ ...MUNDO, chips: UM_CHIP, pressels: P2, visto: [vistoDe(GUI, 2 * 3600), vistoDe(KEVIN, 30)], config: { swweb_app: VERSAO } });
+    const MK = () => ({ ...MUNDO, chips: UM_CHIP, pressels: P2, visto: [vistoDe(KEVIN, 2 * 3600), vistoDe(GUI, 30)], config: { swweb_app: VERSAO } });
+    for (const t of ['o @Kevin não tá recebendo lead', 'o app do @Kevin não abre']) {
+      const { r, m } = await e2e(MG(), marcado(t), CFGK);
+      conf(!/socorro/.test(r.motivo) && !/olhei daqui/.test(r.resposta) && m.pushes.length === 0 && m.casos.length === 0, 'vendedor marca o bot falando do colega marcado ("' + t + '"): nao sai o diagnostico de quem escreveu nem aviso pra direcao (' + (r.motivo || 'IA') + ')');
+    }
+    let { r, m } = await e2e(MK(), marcado('o app do @Kevin não abre', BRUNO), CFGK);
+    conf(/socorro \(app\)/.test(r.motivo) && /^\*Kevin Marques\*/.test(r.resposta) && /O que achei/.test(r.resposta) && m.chamadas.length === 0 && m.pushes.length === 0, 'a direcao marca o bot falando do Kevin marcado: sai o diagnostico do Kevin (' + r.motivo + ')');
+    ({ r, m } = await e2e(MG(), marcado('meu app não abre'), CFGK));
+    conf(/socorro \(app\)/.test(r.motivo) && /^olhei daqui/.test(r.resposta) && m.casos.length === 1, 'e a queixa de quem escreve continua levando o diagnostico dele');
+    // conversa aberta: frase solta pro grupo nao e queixa
+    const mc = monta(MG()); const cfg = CFGK(mc.api);
+    await mc.api._botIaResponder(mc.env, cfg, marcado('quanto vendi hoje?'));
+    const antes = mc.chamadas.length;
+    for (const t of ['pessoal não abre o app agora que tô atualizando', 'hoje não chega lead, é feriado']) {
+      const r2 = await mc.api._botIaResponder(mc.env, cfg, pacote({ texto: t }));
+      conf(!r2.responder && mc.pushes.length === 0 && mc.casos.length === 0, 'logo depois de o bot responder, "' + t + '" (aviso pro grupo, sem chamar o bot) nao vira diagnostico nem aviso (' + r2.acao + ': ' + r2.motivo + ')');
+    }
+    conf(mc.chamadas.length === antes, 'e essas frases nem gastam chamada de IA');
   }
 }
 

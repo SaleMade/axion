@@ -15698,7 +15698,7 @@ function _botIaTextoProblema(t) {
 // passado pelo _botIaTextoProblema; devolve { caiu, fim } (fim = os 4 ultimos digitos do numero, quando vieram).
 const BOT_IA_CAIU_TIRA = /\b(?:caiu|cairam|caindo|cai)\s+(?:(?:o|a|os|as|um|uma|uns|umas|na|no|nas|nos|mais|minha|meu)\s+)?(?:pix|ficha|luz|energia|internet|net|wifi|rede|sinal|sistema|site|dash|app|aplicativo|campanhas?|anuncios?|pagamentos?|vendas?|boleto|dinheiro|grana|cartao|chuva|leads?|clientes?|pedidos?|real|golpe|ligacao|chamada|caixa|conversa|labia|papo|lista|spam|fila|fora|audio|video|mensage(?:m|ns))\b|\b(?:pix|luz|energia|internet|net|wifi|rede|sinal|sistema|site|dash|app|aplicativo|campanhas?|anuncios?|pagamentos?|vendas?|boleto|leads?|clientes?|pedidos?|ligacao|chamada|conversao|taxa|roas|cpl|cpa|custo|media|rendimento|desempenho|faturamento|resultado|movimento|ritmo|producao|numeros? de (?:vendas|leads|pedidos|clientes))\s+(?:(?:dele|dela|aqui|la|ja|tambem|tbm|tb|do nada)\s+)?(?:caiu|cairam|caindo|cai)\b|\b(?:caiu|cairam|caindo|cai)\s+(?:pra|para|pro|de|do|da)\s+(?:\d+\s*[oaºª]?|primeir[oa]|segund[oa]|terceir[oa]|ultim[oa])\s+(?:lugar|posicao|colocacao)\b/g;
 const BOT_IA_CAIU_FORTE = /\b(?:banid[oa]s?|ban|banimento)\b|\b(?:pediu|pedindo|pede|pedia)\s+(?:o\s+|um\s+)?qr\b/;
-const BOT_IA_CAIU_VERBO = /\b(?:caiu|cairam|caindo|desconect(?:ou|ad[oa]s?|aram|ando|a)|deslog(?:ou|ad[oa]s?))\b/;
+const BOT_IA_CAIU_VERBO = /\b(?:caiu|cairam|caindo|desconect(?:ou|ad[oa]s?|aram|ando|a)|deslog(?:ou|ad[oa]s?)|baniu|baniram)\b/;   // "baniram meu numero" (19/12/2026): pede o numero ou o "meu" junto, como o "caiu"
 const BOT_IA_CAIU_RESTR = /\b(?:restrit[oa]s?|restricao|bloquead[oa]s?|bloqueou|bloquearam)\b/;
 const BOT_IA_CAIU_OQUE = /\b(?:numeros?|chips?|whats|whatsapp|zap|conta|linha)\b/;
 const BOT_IA_CAIU_MEU = /\b(?:meu|minha)\b/;
@@ -15708,7 +15708,7 @@ const BOT_IA_CAIU_DINHEIRO = /\b(?:pix|reais|rs|pagou|pago|paga|pagamento|boleto
 // O QUE NAO E QUEDA (17/12/2026, medido em 30 dias de grupo: "um numero meu nao caiu" e "de 39 caiu pra 20" ganharam "ja
 // avisei o Bruno"). A negacao e lida no texto COM a pontuacao ("nao, caiu o meu" continua sendo queda) e so tira o verbo
 // que ela nega ("o meu nao caiu, o dele que caiu" continua sendo queda); a conta que caiu sai do texto.
-const BOT_IA_CAIU_NEGA = /\b(?:nao|n|nn|nem|nunca)\s+(?:(?:ainda|mais|chegou a|tinha)\s+)?(?:caiu|cairam|caindo|desconect(?:ou|ad[oa]s?|aram|ando|a)|deslog(?:ou|ad[oa]s?))\b/g;
+const BOT_IA_CAIU_NEGA = /\b(?:nao|n|nn|nem|nunca)\s+(?:(?:ainda|mais|chegou a|tinha)\s+)?(?:caiu|cairam|caindo|desconect(?:ou|ad[oa]s?|aram|ando|a)|deslog(?:ou|ad[oa]s?)|baniu|baniram)\b/g;
 const BOT_IA_CAIU_NEGA_FORTE = /\b(?:nao|n|nn|nem|nunca)\s+(?:(?:foi|fui|ta|esta|to|estou|ainda|tinha sido)\s+)?(?:banid[oa]s?|ban)\b/;
 const BOT_IA_CAIU_CONTA = /\b(?:de\s+\d+\s+(?:\w+\s+)?)?(?:caiu|cairam|caindo)\s+(?:pra|para|pro)\s+\d+\b|\bde\s+\d+\s+(?:\w+\s+)?(?:caiu|cairam)\b|\b(?:caiu|cairam|caindo)\s+de\s+\d+\b(?!\s+em\s+\d)/g;   // "caiu de 15 em 15 minutos" e de quanto em quanto tempo, nao conta
 // Banido e pedir QR sao negados cada um por si: 'meu numero nao ta banido mas pediu qr' e queda (revisao de 17/12).
@@ -15716,6 +15716,12 @@ const BOT_IA_CAIU_BAN = /\b(?:banid[oa]s?|ban|banimento)\b/;
 const BOT_IA_CAIU_QR = /\b(?:pediu|pedindo|pede|pedia)\s+(?:o\s+|um\s+)?qr\b/;
 const BOT_IA_CAIU_NEGA_QR = /\b(?:nao|n|nn|nem|nunca)\s+(?:(?:ta|esta|tinha|ainda)\s+)?(?:pediu|pedindo|pede|pedia)\s+(?:o\s+|um\s+)?qr\b/;
 const BOT_IA_CAIU_VERBO_G = new RegExp(BOT_IA_CAIU_VERBO.source, 'g');
+// Terceira revisao (19/12/2026), tres frases que a producao pegava e a negacao engolia:
+// "nunca caiu tanto numero igual hoje" e "nunca caiu assim meu numero": o "nunca" ai reforca, nao nega;
+// "nao caiu nao foi banido": o segundo "nao" e reforco do primeiro ("nao caiu nao, foi banido"), nao nega o ban;
+// "nao foi banido nao, so caiu": o ban negado ainda diz do que se fala (ver `oque` no _botIaNumeroCaiu).
+const BOT_IA_CAIU_NUNCA_TANTO = /\bnunca(\s+(?:(?:ainda|mais|tinha)\s+)?(?:caiu|cairam|caindo|desconect\w+|deslog\w+)\s+(?:tant[oa]s?|assim|igual|desse jeito|dessa forma|que nem)\b)/g;
+const BOT_IA_CAIU_REFORCO = /(\b(?:nao|n|nn|nem|nunca)\s+(?:(?:ainda|mais|chegou a|tinha)\s+)?(?:caiu|cairam|caindo|desconect\w+|deslog\w+))\s+(?:nao|n|nn)(?=\s+(?:(?:foi|fui|ta|esta|to|estou|ainda|tinha sido)\s+)?(?:banid[oa]s?|ban)\b)/g;
 function _botIaNumeroCaiu(texto) {
   const bruto = String(texto || '');
   const nT = _botIaNorm(bruto).replace(BOT_IA_CAIU_TIRA, ' ');
@@ -15727,15 +15733,16 @@ function _botIaNumeroCaiu(texto) {
   const cru = _botSabeSemAcento(bruto);
   // a negacao e contada no texto ja sem o que cai e nao e numero: "nao caiu o pix ainda mas meu numero caiu" e queda
   const cruT0 = cru.replace(BOT_IA_CAIU_TIRA, ' ');
-  const cruT = conta ? cruT0.replace(BOT_IA_CAIU_CONTA, ' ') : cruT0;
-  const forte = (BOT_IA_CAIU_BAN.test(n) && !BOT_IA_CAIU_NEGA_FORTE.test(cru)) || (BOT_IA_CAIU_QR.test(n) && !BOT_IA_CAIU_NEGA_QR.test(cru)) || BOT_IA_BLOQ_NUMERO_RE.test(bruto);
+  const cruT = (conta ? cruT0.replace(BOT_IA_CAIU_CONTA, ' ') : cruT0).replace(BOT_IA_CAIU_NUNCA_TANTO, '$1');
+  const cruF = cru.replace(BOT_IA_CAIU_REFORCO, '$1');
+  const forte = (BOT_IA_CAIU_BAN.test(n) && !BOT_IA_CAIU_NEGA_FORTE.test(cruF)) || (BOT_IA_CAIU_QR.test(n) && !BOT_IA_CAIU_NEGA_QR.test(cru)) || BOT_IA_BLOQ_NUMERO_RE.test(bruto);
   const verbo = (n.match(BOT_IA_CAIU_VERBO_G) || []).length > (cruT.match(BOT_IA_CAIU_NEGA) || []).length, restr = BOT_IA_CAIU_RESTR.test(n);
   if (!forte && !verbo && !restr) return { caiu: false, fim: '' };
   const dinheiro = BOT_IA_CAIU_DINHEIRO.test(n);
   const fone = dinheiro ? null : bruto.match(BOT_IA_CAIU_FONE);
   const m = dinheiro || fone ? null : n.match(BOT_IA_CAIU_FINAL);
   const fim = fone ? fone[0].replace(/\D/g, '').slice(-4) : (m ? m[1] : '');
-  const oque = !!fim || BOT_IA_CAIU_OQUE.test(n);
+  const oque = !!fim || BOT_IA_CAIU_OQUE.test(n) || BOT_IA_CAIU_BAN.test(n);
   return { caiu: forte || (verbo && (oque || BOT_IA_CAIU_MEU.test(n))) || (restr && oque), fim };
 }
 // Palavra de COMEMORACAO (06/11/2026, pedido do Bruno: "caso algum deles bata meta, chegue num numero bom, ele tambem
@@ -19141,6 +19148,11 @@ const BOT_MEM_LISTA_RE = /\b(?:o que (?:vc|voce|tu|vcs) (?:ja )?(?:aprendeu|sabe
 // "esquece a regra 3" (com a palavra regra) ou a mensagem inteira "esquece a 3": "esquece 3 pedidos que eu subi errado" nao e.
 // Segunda revisao (18/12/2026): pedido direto, do comeco da mensagem. "nao esquece a regra 3 hein" apagava a regra 3.
 const BOT_MEM_ESQUECE_RE = /^(?:(?:por favor|pfv|pf|ei|oi|opa|entao|ai|agora|pode|consegue|da pra|tem como) )*(?:esquec(?:e|er|a)|desaprend(?:e|er|a)|apag(?:a|ar|ue)|remov(?:e|er|a)|tir(?:a|ar|e)|exclu(?:i|ir|a)|delet(?:a|ar|e)) (?:(?:a|da|essa|aquela) )?regra (?:(?:numero|n|de numero) )?(\d{1,5})(?: (?:por favor|pfv|pf|ai|blz|beleza|valeu|vlw|ok))*$|^(?:esquec(?:e|er|a)|desaprend(?:e|er|a)) (?:a |o )?(\d{1,5})$/;
+// PERGUNTA SE DA ("tem como apagar a regra 2?", "da pra cancelar o lembrete?", "consegue tirar a regra 2?") nao apaga nem
+// cancela nada: o bot responde como pedir (terceira revisao, 19/12/2026). So com a interrogacao no fim; "pode cancelar meu
+// lembrete?" e "cancela o lembrete 1?" sao pedido e continuam valendo.
+const BOT_CAPACIDADE_RE = /^(?:(?:por favor|pfv|pf|ei|oi|opa|entao|ai|agora) )*(?:tem como|da pra|da para|consegue|conseguiria|teria como|e possivel|sera que da)\b/;
+const BOT_PERGUNTA_FIM_RE = /\?[\s.!?]*(?:@?barbadinho[\s.!?]*)?$/i;
 function _botMemCmd(texto) {
   const cru = String(texto || '').replace(/^\s*@?barbadinho(?![\p{L}\d])[\s,:!]*/iu, '').replace(/[\s,]*@?barbadinho\s*[.!?]*\s*$/iu, '').trim();
   const m = cru.match(BOT_MEM_ENSINA_RE);
@@ -19149,7 +19161,7 @@ function _botMemCmd(texto) {
   if (m && !/\?\s*$/.test(m[3]) && !(m[2] && /^lembr/i.test(m[1]))) return { tipo: 'ensina', texto: m[3].replace(/\s+/g, ' ').trim(), suave: !!m[2] };
   const tn = _botIaNorm(cru);
   const e = tn.match(BOT_MEM_ESQUECE_RE);
-  if (e) return { tipo: 'esquece', n: Number(e[1] || e[2]) || 0 };
+  if (e) return { tipo: BOT_CAPACIDADE_RE.test(tn) && BOT_PERGUNTA_FIM_RE.test(String(texto || '').trim()) ? 'esquece_como' : 'esquece', n: Number(e[1] || e[2]) || 0 };
   if (BOT_MEM_LISTA_RE.test(tn)) return { tipo: 'lista' };
   return null;
 }
@@ -19164,10 +19176,44 @@ async function _botMemLe(env, fresco) {
   return _botMemCache;
 }
 const BOT_MEM_ESCOPO_TXT = { todos: 'nos dois grupos', vend: 'no grupo dos vendedores', cob: 'no grupo dos cobradores' };
+// DADO DE CLIENTE NA REGRA (terceira revisao, 19/12/2026). A conta antiga so via 10+ digitos com separador de ate 2 sinais:
+// passavam o telefone sem DDD ("99999-8888", "3232-4455"), o CPF e o telefone com separador largo ("123.456.789 - 00",
+// "15 - 99999 - 8888"), o numero atras de "R$" ("R$ 15999998888") e o e-mail (o texto chega sem o "@gmail.com", por isso ele
+// e conferido no texto ORIGINAL). Agora: digitos seguidos, com ate 6 sinais entre eles, somando 8 ou mais = recusa. Saem da
+// conta a data, a hora, o valor em reais e a lista separada por virgula ("197, 297 e 397"); o CNPJ (14 digitos com 0001) e
+// da casa. O que nao da pra pegar: digito por extenso e nome com endereco.
+const BOT_MEM_DADO_TXT = {
+  numero: 'isso parece telefone ou documento: dado de cliente eu não guardo na memória. se for preço, data ou hora, separa com vírgula ou com "e" (197, 297 e 397)',
+  documento: 'isso tem número de documento: dado de cliente eu não guardo na memória',
+  email: 'isso tem e-mail: dado de cliente eu não guardo na memória',
+};
+function _botMemDadoPessoal(texto, original) {
+  const t = String(texto || '');
+  if (/[\w.+-]{2,}@[\w-]{2,}\.[a-z]{2,}/i.test(String(original || '') + ' ' + t) || /\b(?:gmail|hotmail|outlook|yahoo|icloud)\s*(?:\.|ponto)\s*com\b/i.test(t) || /\barroba\b/i.test(t)) return 'email';
+  if (/\b(?:cpf|rg|cnh)\b[^\d\n]{0,12}\d{3}/i.test(t)) return 'documento';
+  const dm = (m, d, mo) => ((Number(d) >= 1 && Number(d) <= 31 && Number(mo) >= 1 && Number(mo) <= 12) ? ' x ' : m);
+  const s = t
+    .replace(/(?<![\d/])(\d{1,2})\/(\d{1,2})\/(?:\d{2}|(?:19|20)\d{2})(?![\d/])/g, dm)
+    .replace(/(?<![\d/])(\d{1,2})\/(\d{1,2})(?![\d/])/g, dm)
+    .replace(/(?<![\d:])(?:[01]?\d|2[0-3])(?::|h)[0-5]\d(?![\d:])/gi, ' x ')
+    .replace(/r\$\s*(?:\d{1,3}(?:\.\d{3}){0,2}|\d{1,7})(?:,\d{1,2})?(?![^\p{L}\d]{0,6}\d)/giu, ' x ')
+    .replace(/(?<!\d[^\p{L}\d]{0,6})\d{1,3}(?:\.\d{3}){1,2}(?:,\d{1,2})?(?=\s*(?:reais|real|contos?|pilas?)(?![\p{L}\d]))/giu, ' x ')
+    .replace(/[,;]\s+/g, ' x ');
+  for (const m of s.matchAll(/\d(?:[^\p{L}\d]{0,6}\d)*/gu)) {
+    const d = m[0].replace(/\D/g, '');
+    if (d.length >= 8 && !(d.length === 14 && /0001\d{2}$/.test(d))) return 'numero';
+  }
+  return '';
+}
+// REGRA QUE SO APONTA PRA UMA CONVERSA ("memoriza isso que eu te falei", "aprende: o que o Heynan falou ontem") nao e regra:
+// o bot guardava "eu te falei" e respondia "aprendido" (19/12/2026). Ele pede a regra escrita.
+const BOT_MEM_VAGA_RE = /^(?:(?:(?:isso|isto|aquilo|o|tudo)(?: ai| aqui)? )?(?:que )?)?(?:(?:eu|a gente|nos|ele|ela|vc|voce|o \w+|a \w+) )?(?:(?:te|lhe|me|ja|tinha|acabei de|acabou de|acabamos de) )*(?:falei|falou|falamos|disse|dissemos|expliquei|explicou|mandei|mandou|passei|passou|ensinei|ensinou|combinei|combinou|combinamos|conversamos|escrevi|escreveu)(?: (?:ontem|hoje|agora|antes|ai|aqui|acima|la|cedo|mais cedo|pra vc|pra voce|no grupo|aqui em cima|em cima|agora pouco|agora ha pouco))*$/;
+const BOT_MEM_VAGA_TXT = 'não peguei a regra. manda ela escrita, assim: aprende: e a regra';
 async function _botMemFaz(env, cmd, x) {
   const out = { acao: 'respondeu', responder: true, quem_id: x.quem.id || '', resposta: '', motivo: '' };
   // A LISTA e de todo mundo (regra da casa nao e segredo): quem nao e da direcao ve as do grupo dele. Ensinar e esquecer, so a direcao.
   if (cmd.tipo !== 'lista' && !x.pode) { out.resposta = 'regra nova quem me ensina é a direção. fala com o Bruno ou o Heynan'; out.motivo = 'memória: quem pediu não é da direção'; return out; }
+  if (cmd.tipo === 'esquece_como') { out.resposta = 'dá sim. manda: esquece a regra ' + cmd.n; out.motivo = 'memória: perguntou se dá pra esquecer a regra ' + cmd.n + ', não mexi'; return out; }
   if (cmd.tipo === 'lista') {
     const rows = (await _botMemLe(env, true)).filter((r) => x.pode || !x.ver || r.escopo === 'todos' || r.escopo === x.ver);
     if (!rows.length) { out.resposta = 'ainda não me ensinaram nenhuma regra' + (x.pode ? '. pra ensinar: "aprende: " e a regra' : ''); out.motivo = 'memória: lista vazia'; return out; }
@@ -19187,11 +19233,12 @@ async function _botMemFaz(env, cmd, x) {
   }
   // ensina
   const texto = String(cmd.texto || '').slice(0, 400);
+  if (BOT_MEM_VAGA_RE.test(_botIaNorm(texto))) { out.resposta = BOT_MEM_VAGA_TXT; out.motivo = 'memória: não veio a regra, pedi ela escrita'; return out; }
   // Telefone e documento com QUALQUER separador (segunda revisao, 18/12/2026: "11 9 8888–7777", "11/98888/7777", "123,456,789,00"
   // e "11_98888_7777" passavam). Data e valor em reais saem da conta; o CNPJ (14 digitos com 0001) e da casa, nao de cliente.
-  const semData = texto.replace(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g, ' ').replace(/r\$\s*[\d.,]+/gi, ' ');
-  const blocos = [...(semData.match(/\d{8,}/g) || []), ...(semData.replace(/(\d)[^\p{L}\d]{1,2}(?=\d)/gu, '$1').match(/\d{10,}/g) || [])];
-  if (blocos.some((x) => !(x.length === 14 && /0001\d{2}$/.test(x)))) { out.resposta = 'isso tem telefone ou documento: dado de cliente eu não guardo na memória'; out.motivo = 'memória: recusou (número de telefone ou documento)'; return out; }
+  // (a conta de hoje esta no _botMemDadoPessoal: 8+ digitos seguidos com qualquer separador, documento e e-mail)
+  const dado = _botMemDadoPessoal(texto, x.original);
+  if (dado) { out.resposta = BOT_MEM_DADO_TXT[dado] || BOT_MEM_DADO_TXT.numero; out.motivo = 'memória: recusou (' + (dado === 'numero' ? 'parece telefone ou documento' : dado === 'email' ? 'e-mail' : 'documento') + ')'; return out; }
   if (_botIaForaDoTomMsg(texto)) { out.resposta = (await _botSorteia(env, 'ia_sem_sexo', BOT_IA_SEM_SEXO)) || BOT_IA_SEM_SEXO[0]; out.motivo = 'memória: recusou (fora do tom)'; return out; }
   if (x.seco) { out.resposta = '(teste: não guardei nada) no grupo eu aprenderia: "' + texto.slice(0, 140) + '"'; out.motivo = 'memória: teste, nada gravado'; return out; }
   const rows = await _botMemLe(env, true);
@@ -19231,74 +19278,158 @@ const BOT_LEMBRE_NUM = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, ci
 const BOT_LEMBRE_WD = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'];
 const BOT_LEMBRE_ENCHE = new Set('por favor pfv pf ei oi opa fala e ai entao mano man cara ae ow o bot bom boa dia tarde noite galera pessoal alguemmarcado'.split(' '));
 // Lembrete que REPETE ("todo dia as 9h", "toda segunda") o bot nao marca: diz isso, em vez de marcar um so e ficar calado.
-const BOT_LEMBRE_REPETE_RE = /\b(?:todo (?:santo )?dia(?! \d)|todos os dias|toda (?:segunda|terca|quarta|quinta|sexta|semana|manha|tarde|noite)|todas as (?:segundas|tercas|quartas|quintas|sextas|semanas|manhas|tardes|noites)|todo (?:sabado|domingo|mes)|todos os (?:sabados|domingos|meses)|diariamente|semanalmente|mensalmente|sempre as|de \d+ em \d+ (?:horas?|dias?|min\w*))\b/;
+const BOT_LEMBRE_REPETE_RE = /\b(?:todo (?:santo )?dia|todos os dias|toda hora|de hora em hora|a cada (?:\d+ )?(?:horas?|dias?|semanas?|min\w*)|toda (?:segunda|terca|quarta|quinta|sexta|semana|manha|tarde|noite)|todas as (?:segundas|tercas|quartas|quintas|sextas|semanas|manhas|tardes|noites)|todo (?:sabado|domingo|mes)|todos os (?:sabados|domingos|meses)|diariamente|semanalmente|mensalmente|sempre as|de \d+ em \d+ (?:horas?|dias?|min\w*))\b/;
 // O QUANDO do lembrete. REVISAO DE 17/12/2026 (antes de publicar): a hora do PEDIDO nao e qualquer palavra de tempo do
 // texto ("me lembra as 15h de cobrar a dona Maria que ficou de pagar amanha" e hoje as 15h, e o "amanha" e do assunto).
 // Os pedacos de tempo sao lidos com a posicao e juntados em CADEIAS (pedacos colados: "amanha as 9h", "dia 20 as 10h").
 // Vale UMA cadeia: a que vem logo depois do pedido; sem ela, a que fecha a frase; sem ela, a primeira. O resto fica no
 // assunto, como a pessoa escreveu.
-function _botLembreTokens(s) {
+const BOT_LEMBRE_MESES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const BOT_LEMBRE_HORA_EXT = { uma: 1, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12 };
+// TERCEIRA REVISAO (18/12/2026, antes de publicar): o bot gravava a data ERRADA sem perguntar ("amanha de manha as 10h"
+// virava 9h, "dia 10 de dezembro" virava 10 de novembro, "segunda que vem as 14h" virava 9h, "que amanha tem reuniao as
+// 14h" virava hoje). Agora os pedacos tem tipo: `rel` (daqui a), `dia`, `hora`, `per` (de manha, a tarde, cedo: sozinho
+// vale 9h/14h/19h/8h, junto de uma hora diz o turno dela) e `vago` ("no fim da tarde", "antes das 10", "semana que vem",
+// "mais tarde"): com tempo vago, ou com coisa de hora sobrando ao lado do que foi lido, o bot PERGUNTA em vez de chutar.
+// `fraco` = so vale colado em outro pedaco ou na ponta do pedido ("20/11", "seg", "as dez", "15 pras 3").
+function _botLembreTokens(s, agoraMs) {
   const A = '(?<![\\p{L}\\d])', Z = '(?![\\p{L}\\d])';
   const sem = (v) => _botSabeSemAcento(v);
   const toks = [];
+  const livre = (i, f) => !toks.some((t) => i < t.f && f > t.i);
   const acha = (fonte, faz) => {
     const re = new RegExp(fonte, 'giu');
     let m;
     while ((m = re.exec(s))) {
       if (!m[0]) { re.lastIndex++; continue; }
       const i = m.index, f = i + m[0].length;
-      if (toks.some((t) => i < t.f && f > t.i)) continue;   // ja e de outro pedaco ("depois de amanha" antes de "amanha")
+      if (!livre(i, f)) continue;   // ja e de outro pedaco ("depois de amanha" antes de "amanha")
       const t = faz(m);
       if (t) toks.push({ i, f, ...t });
     }
   };
-  // "daqui a 30 min", "em 2 horas", "daqui a 1h30", "em meia hora", "daqui a 2 horas e meia"
-  acha(A + '(?:daqui(?:\\s+a)?|em|dentro\\s+de)\\s+(?:uns\\s+|umas\\s+)?(?:(meia)\\s+hora|(\\d{1,2})\\s*h(?:oras?|rs?)?\\s*(?:e\\s+)?(\\d{1,2})(?:\\s*min\\w*)?|(\\d{1,3}|um|uma|dois|duas|tr[eê]s|quatro|cinco|dez|quinze|vinte|trinta)\\s*(minutos?|mins?|m|horas?|hrs?|h|dias?)(\\s+e\\s+meia)?)' + Z + '(?!\\s+[uú]teis)', (m) => {
-    let rel = 0;
-    if (m[1]) rel = 30 * 60000;
-    else if (m[2]) rel = Number(m[2]) * 3600000 + Number(m[3]) * 60000;
-    else {
-      const n = /^\d/.test(m[4]) ? Number(m[4]) : (BOT_LEMBRE_NUM[sem(m[4])] || 0);
-      const u = sem(m[5])[0];
-      rel = n * (u === 'm' ? 60000 : u === 'h' ? 3600000 : 86400000);
-      if (m[6] && u === 'h') rel += 30 * 60000;
-    }
-    return rel ? { tipo: 'rel', rel } : null;
+  const vago = () => ({ tipo: 'vago' });
+  const HH = '\\d{1,2}(?:\\s*[:h]\\s*\\d{2}|\\s*(?:horas?|hrs?|hs|h))?';
+  // TEMPO VAGO: vem antes de tudo, pra levar junto o numero ("antes das 10" nao e "as 10")
+  acha(A + '(?:antes|depois)\\s+d[aeo]s?\\s+(?:' + HH + '|meio[- ]dia|meia[- ]noite)' + Z, vago);
+  acha(A + 'at[ée]\\s+(?:(?:[àa]s|[ao])\\s+)?(?:' + HH + '|meio[- ]dia|meia[- ]noite)' + Z + '(?!\\s*(?:\\/|reais|pedidos?|leads?|vendas?|dias?|unidades?|caixas?|por\\s+cento|%))', vago);
+  acha(A + 'entre\\s+(?:(?:[àa]s|[ao])\\s+)?' + HH + '\\s+e\\s+(?:(?:[àa]s|[ao])\\s+)?' + HH + Z, vago);
+  acha(A + '(?:(?:n[ao]|ao|pel[ao]|pr[ao]|l[áa]\\s+p(?:r[ao]|el[ao]))\\s+)?(?:fim|final|finzinho|finalzinho|come[çc]o|comecinho|in[íi]cio|meio)\\s+d[aeo]\\s+(?:manh[ãa]|tarde|noite|dia|expediente|semana|m[eê]s|ano)' + Z, vago);
+  acha(A + '(?:(?:antes|depois)\\s+d[ao]\\s+(?:almo[çc]o|janta|jantar|caf[ée]|expediente|reuni[ãa]o|trabalho)|(?:n[ao]|na\\s+hora\\s+d[ao])\\s+(?:almo[çc]o|janta|jantar))' + Z, vago);
+  acha(A + '(?:(?:na|pela|logo\\s+na)\\s+)?primeira\\s+hora' + Z, vago);
+  // "ligar 1 hora antes", "cobrar 2 dias depois": duracao contada de outra coisa, nao a hora do lembrete (19/12/2026)
+  acha(A + '(?:\\d{1,2}|uma|duas|meia)\\s*(?:horas?|hrs?|hs|h|min\\w*|dias?)\\s+(?:antes|depois)' + Z, vago);
+  acha(A + '(?:mais\\s+(?:pra\\s+)?tarde|logo\\s+mais|daqui\\s+(?:a\\s+)?(?:pouco|pouquinho|uns\\s+minut\\w+|alguns\\s+minut\\w+|umas\\s+horas|algumas\\s+horas)|jaj[áa]|j[áa]\\s+j[áa]|(?:de|na|pela)\\s+madrugada)' + Z, vago);
+  // "dia 10 do mes que vem", "mes que vem dia 5", "dia 10 desse mes" (antes do vago "mes que vem")
+  const MQV = '(?:m[eê]s\\s+que\\s+vem|pr[óo]ximo\\s+m[eê]s)';
+  acha(A + '(?:dia\\s+)?(\\d{1,2})\\s+d[oe]\\s+' + MQV + Z, (m) => ({ tipo: 'dia', dia: { d: Number(m[1]), mesMais: 1 } }));
+  acha(A + '(?:(?:n[oa]|em)\\s+)?' + MQV + '\\s*,?\\s+(?:n?o\\s+)?dia\\s+(\\d{1,2})' + Z, (m) => ({ tipo: 'dia', dia: { d: Number(m[1]), mesMais: 1 } }));
+  acha(A + 'dia\\s+(\\d{1,2})\\s+d(?:esse|este|o)\\s+m[eê]s' + Z + '(?!\\s+(?:que\\s+vem|passado|retrasado))', (m) => ({ tipo: 'dia', dia: { d: Number(m[1]), mesMais: 0 } }));
+  acha(A + '(?:(?:n[ao]|ess[ae]|d[ao]|pr[ao]|em)\\s+)?(?:pr[óo]xim[ao]\\s+(?:semana|m[eê]s|ano)|(?:semana|m[eê]s|ano)\\s+que\\s+vem)' + Z, vago);
+  // "daqui a 30 min", "em 2 horas", "daqui a 1h30", "em 1:30", "em meia hora", "daqui a 2 horas e meia", "em 2 dias", "em 1 semana"
+  acha(A + '(?:daqui(?:\\s+a)?|em|dentro\\s+de)\\s+(?:uns\\s+|umas\\s+)?(?:(meia)\\s+hora|(\\d{1,2})\\s*h(?:oras?|rs?)?\\s*(?:e\\s+)?(\\d{1,2})(?:\\s*min\\w*)?|(\\d):(\\d{2})|(\\d{1,3}|um|uma|dois|duas|tr[eê]s|quatro|cinco|dez|quinze|vinte|trinta)\\s*(minutinhos?|minutos?|mins?|m|horinhas?|horas?|hrs?|h|dias?|semanas?)(\\s+e\\s+meia)?)' + Z + '(?!\\s+[uú]teis)', (m) => {
+    if (m[1]) return { tipo: 'rel', rel: 30 * 60000 };
+    if (m[2]) return { tipo: 'rel', rel: Number(m[2]) * 3600000 + Number(m[3]) * 60000 };
+    if (m[4]) return { tipo: 'rel', rel: Number(m[4]) * 3600000 + Number(m[5]) * 60000 };
+    const n = /^\d/.test(m[6]) ? Number(m[6]) : (BOT_LEMBRE_NUM[sem(m[6])] || 0);
+    const u = sem(m[7])[0];
+    if (!n) return null;
+    // "em 2 dias", "daqui a 1 semana" e um DIA: na mesma hora de agora, ou na hora dita junto ("em 2 dias as 9h")
+    if (u === 'd' || u === 's') return { tipo: 'dia', dia: { mais: n * (u === 's' ? 7 : 1), mesmaHora: true } };
+    return { tipo: 'rel', rel: n * (u === 'm' ? 60000 : 3600000) + (m[8] && u === 'h' ? 30 * 60000 : 0) };
   });
   acha(A + 'depois\\s+de\\s+amanh[ãa]' + Z, () => ({ tipo: 'dia', dia: { mais: 2 } }));
   acha(A + 'amanh[ãa]' + Z, () => ({ tipo: 'dia', dia: { mais: 1 } }));
   acha(A + '(?:hoje|hj)' + Z, () => ({ tipo: 'dia', dia: { mais: 0 } }));
-  acha(A + '(?:(?:n[ao]|ness[ae]|nest[ae]|pr[ao])\\s+)?(domingo|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado)(?:[- ]feira)?' + Z + '(?!\\s+(?:parcela|vez|via|op[çc][ãa]o|tentativa|compra|chance|dose|caixa))', (m) => ({ tipo: 'dia', dia: { wd: BOT_LEMBRE_WD.indexOf(sem(m[1])) } }));
+  // "dia 10 de dezembro", "10 de dezembro de 2026", "primeiro de janeiro"
+  acha(A + '(?:dia\\s+)?(\\d{1,2}|primeiro|1[ºo°])\\s+de\\s+(janeiro|fevereiro|mar[çc]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?:\\s+de\\s+(\\d{4}))?' + Z, (m) => ({ tipo: 'dia', dia: { d: /^\d{1,2}$/.test(m[1]) ? Number(m[1]) : 1, mes: BOT_LEMBRE_MESES.indexOf(sem(m[2])) + 1, ano: m[3] ? Number(m[3]) : 0 } }));
+  // "sexta", "na sexta", "proxima segunda", "segunda que vem" (`prox`: nunca hoje), "sexta agora". O "pra" de "pra sexta"
+  // fica de fora do pedaco de proposito: no meio da frase ele diz que o dia e do assunto ("separar o pedido pra sexta").
+  acha(A + '(?:(?:n[ao]|ness[ae]|nest[ae]|ess[ae]|est[ae])\\s+)?(?:(pr[óo]xim[ao])\\s+)?(domingo|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado)(?:[- ]feira)?(?:\\s+(que\\s+vem|agora|pr[óo]xim[ao]))?' + Z + '(?!\\s+(?:parcela|vez|via|op[çc][ãa]o|tentativa|compra|chance|dose|caixa))', (m) => {
+    // ORDINAL ("fazer a segunda etapa", "mandar a segunda mensagem", "a sexta unidade"): o artigo antes e um nome depois.
+    // Marcava segunda-feira 09:00 com o assunto "fazer a etapa" (19/12/2026). Com palavra de ligacao depois e o dia.
+    if (!m[1] && !m[3] && /(?:^|[^\p{L}\d])(?:a|uma)\s+$/iu.test(s.slice(0, m.index))
+      && /^\s+(?!(?:de|do|da|das|dos|as|[àa]s|pelas?|pr[ao]s?|para|que|tem|vai|vou|com|sem|cedo|bem|logo|at[ée]|agora|mesmo|inteira|toda|n[ãa]o|ele|ela|eu|vc|voc[êe]|tamb[ée]m|ou|se|eh|cai|caiu|dia)(?![\p{L}\d]))[\p{L}]{3,}/iu.test(s.slice(m.index + m[0].length))) return null;
+    return { tipo: 'dia', dia: { wd: BOT_LEMBRE_WD.indexOf(sem(m[2])), prox: !!(m[1] || (m[3] && sem(m[3]) !== 'agora')) } };
+  });
   acha(A + 'dia\\s+(\\d{1,2})(?:\\s*\\/\\s*(\\d{1,2}))?' + Z, (m) => ({ tipo: 'dia', dia: { d: Number(m[1]), mes: m[2] ? Number(m[2]) : 0 } }));
   // "20/11 as 10h" e "seg 9h" (segunda revisao, 18/12/2026). Sao pedacos FRACOS ("2/3 dos pedidos", "30 seg"): so valem
   // colados numa hora ou logo no comeco do pedido (ver _botLembreTempo).
   acha('(?<![\\p{L}\\d\\/.,])(?:(?:em|no)\\s+)?(\\d{1,2})\\s*\\/\\s*(\\d{1,2})(?:\\s*\\/\\s*(\\d{4}|\\d{2}))?(?![\\p{L}\\d\\/])', (m) => ({ tipo: 'dia', fraco: true, dia: { d: Number(m[1]), mes: Number(m[2]), ano: m[3] ? (Number(m[3]) < 100 ? 2000 + Number(m[3]) : Number(m[3])) : 0 } }));
+  // "6.11 15h", "6-11 as 15h": so vale com a hora colada ("1.5", "8-10" soltos nao sao data)
+  acha('(?<![\\p{L}\\d\\/.,\\-])(\\d{1,2})([.\\-])(\\d{1,2})(?:\\2(\\d{4}|\\d{2}))?(?![\\p{L}\\d\\/.,\\-])', (m) => (Number(m[1]) >= 1 && Number(m[1]) <= 31 && Number(m[3]) >= 1 && Number(m[3]) <= 12 ? { tipo: 'dia', fraco: true, soComHora: true, dia: { d: Number(m[1]), mes: Number(m[3]), ano: m[4] ? (Number(m[4]) < 100 ? 2000 + Number(m[4]) : Number(m[4])) : 0 } } : null));
   acha(A + '([2-6])\\s*[aª]\\.?\\s*feira' + Z, (m) => ({ tipo: 'dia', dia: { wd: Number(m[1]) - 1 } }));
   acha(A + '(seg|qua|qui|sex|s[áa]b)' + Z, (m) => ({ tipo: 'dia', fraco: true, dia: { wd: ({ seg: 1, qua: 3, qui: 4, sex: 5, sab: 6 })[sem(m[1])] } }));
-  const pre = '(?:(?:[àa]s|[àa]|pelas|pras|para\\s+as|l[áa]\\s+pelas|umas|at[ée]\\s+as)\\s+)?';
-  acha(A + pre + 'meia[- ]noite' + Z, () => ({ tipo: 'hora', hm: [0, 0], turno: 'x', zero: true }));
+  const preS = '(?:[àa]s|pelas|pras|para\\s+as|l[áa]\\s+pelas|l[áa]\\s+pras|l[áa]\\s+para\\s+as|por\\s+volta\\s+d[ae]s?|perto\\s+d[ae]s?|umas)';   // sem o "a" solto
+  const pre = '(?:(?:' + preS + '|[àa])\\s+)?';
   const tur = '(?:\\s+(?:da|de|a|à)\\s+(manh[ãa]|tarde|noite))?';
-  acha(A + pre + 'meio[- ]dia(\\s+e\\s+meia)?' + Z, (m) => ({ tipo: 'hora', hm: [12, m[1] ? 30 : 0], turno: '' }));
+  // `virada` = meia-noite: "hoje a meia-noite" e a que vem, nao a que ja passou
+  acha(A + '(?:(?:[àa]|pela|pra|para\\s+a|l[áa]\\s+pela|l[áa]\\s+pra|por\\s+volta\\s+da|perto\\s+da)\\s+)?meia[- ]noite' + Z, () => ({ tipo: 'hora', hm: [0, 0], turno: 'x', zero: true, virada: true }));
+  acha(A + '(?:(?:ao|[àa]s|[àa]|pelo|pro|para\\s+o|l[áa]\\s+pelo|l[áa]\\s+pro|por\\s+volta\\s+d[eo]|perto\\s+d[eo])\\s+)?meio[- ]dia(\\s+e\\s+mei[ao])?' + Z, (m) => ({ tipo: 'hora', hm: [12, m[1] ? 30 : 0], turno: 'x' }));
+  // "15 pras 3", "as 5 pras 6": antes das formas simples, senao o "as 15" virava 15h
+  acha(A + '(' + preS + '\\s+)?(5|10|15|20|25)\\s+(?:pras|pra|para\\s+as|para)\\s+(\\d{1,2}|meio[- ]dia|meia[- ]noite)' + Z + '(?!\\s*(?:\\/|pessoas?|clientes?|pedidos?|leads?|vendas?|reais|dias?|horas?|min|unidades?|caixas?|potes?|frascos?|meses|m[eê]s|vezes))' + tur, (m) => {
+    const alvo = sem(m[3]), min = 60 - Number(m[2]), fraco = !m[1];
+    if (/^meio/.test(alvo)) return { tipo: 'hora', hm: [11, min], turno: 'x', fraco };
+    if (/^meia/.test(alvo)) return { tipo: 'hora', hm: [23, min], turno: 'x', fraco };
+    const h = Number(alvo);
+    if (h < 1 || h > 24) return null;
+    if (h === 1 && !m[4]) return { tipo: 'hora', hm: [12, min], turno: 'x', fraco };
+    return { tipo: 'hora', hm: [h - 1, min], turno: sem(m[4] || ''), fraco };
+  });
   // "as 9 e meia", "as 15 e 30", "9h e meia": antes das formas simples, senao o "e meia" ficava no assunto
-  acha(A + '(?:(?:[àa]s|pelas|pras|para\\s+as|l[áa]\\s+pelas|umas)\\s+(\\d{1,2})(?:\\s*h(?:oras?)?)?|(\\d{1,2})\\s*h(?:oras?)?)\\s+e\\s+(meia|\\d{2})(?:\\s*min\\w*)?' + Z + tur, (m) => ({ tipo: 'hora', hm: [Number(m[1] || m[2]), sem(m[3]) === 'meia' ? 30 : Number(m[3])], turno: sem(m[4] || ''), zero: /^0/.test(m[1] || m[2]) }));
+  acha(A + '(?:' + preS + '\\s+(\\d{1,2})(?:\\s*h(?:oras?)?)?|(\\d{1,2})\\s*h(?:oras?)?)\\s+e\\s+(meia|\\d{2})(?:\\s*min\\w*)?' + Z + tur, (m) => ({ tipo: 'hora', hm: [Number(m[1] || m[2]), sem(m[3]) === 'meia' ? 30 : Number(m[3])], turno: sem(m[4] || ''), zero: /^0/.test(m[1] || m[2]) }));
   // `zero` = a hora veio com zero na frente ("06:00", "06h"): e a hora escrita, de manha, e nao vira 18h
-  acha(A + pre + '(\\d{1,2})\\s*[:h]\\s*(\\d{2})(?:\\s*(?:min|hs?|hrs?))?' + Z + tur, (m) => ({ tipo: 'hora', hm: [Number(m[1]), Number(m[2])], turno: sem(m[3] || ''), zero: /^0/.test(m[1]) }));
-  acha(A + pre + '(\\d{1,2})\\s*(?:horas?|hrs?|hs|h)' + Z + tur, (m) => ({ tipo: 'hora', hm: [Number(m[1]), 0], turno: sem(m[2] || ''), zero: /^0/.test(m[1]) }));
-  acha(A + '(?:[àa]s|pelas|pras|para\\s+as|l[áa]\\s+pelas|umas)\\s+(\\d{1,2})' + Z + '(?!\\s*(?:\\/|dias?|min|pedidos?|leads?|vendas?|reais))' + tur, (m) => ({ tipo: 'hora', hm: [Number(m[1]), 0], turno: sem(m[2] || '') }));
+  // o "h" depois do minuto so vale com dois pontos ("15:30h"): "9h 10h" sao duas horas, nao 9h10 (19/12/2026)
+  acha(A + pre + '(\\d{1,2})\\s*(?::\\s*(\\d{2})(?:\\s*(?:min|hs?|hrs?))?|h\\s*(\\d{2})(?:\\s*min)?)' + Z + tur, (m) => ({ tipo: 'hora', hm: [Number(m[1]), Number(m[2] || m[3])], turno: sem(m[4] || ''), zero: /^0/.test(m[1]) }));
+  // "esperar 2 horas pra ligar", "deixar o numero 3 horas parado": "N horas" por extenso, sem "as" e de 1 a 12, no meio da
+  // frase e duracao (`fraco`: so vale abrindo o pedido, fechando a frase ou colado no dia). "15h" e "as 2 horas" seguem valendo.
+  acha(A + '((?:' + preS + '|[àa])\\s+)?(\\d{1,2})\\s*(horas?|hrs?|hs|h)' + Z + tur, (m) => ({ tipo: 'hora', hm: [Number(m[2]), 0], turno: sem(m[4] || ''), zero: /^0/.test(m[2]), fraco: !m[1] && !m[4] && /^hora/i.test(m[3]) && Number(m[2]) >= 1 && Number(m[2]) <= 12 }));
+  // CONTA NAO E HORA (19/12/2026): "me lembra de cobrar as 3 parcelas" marcava lembrete pras 15:00 com o assunto "cobrar
+  // parcelas" (tambem "pras 2 clientes", "umas 3 coisas", "pelas 4 lojas", "as duas propostas"). Numero sem "h" seguido de
+  // nome no plural e quantidade. Ficam de fora as palavras em "s" que vem depois de hora ("as 3 vamos ligar", "as 3 mais ou menos").
+  const CONTA = '(?!\\s+(?!(?:pras|pros|pelas|pelos|mais|menos|temos|vamos|antes|depois|todos|todas|voc[eê]s|eles|elas|estamos|somos|horas|hrs)(?![\\p{L}\\d]))[\\p{L}]{3,}s(?![\\p{L}\\d]))';
+  // `solta` = so o numero ("as 7"): se a hora ja passou hoje e ainda cabe a noite, o bot pergunta se e de manha ou de noite
+  acha(A + preS + '\\s+(\\d{1,2})' + Z + '(?!\\s*(?:\\/|dias?|min|pedidos?|leads?|vendas?|reais))' + CONTA + tur, (m) => ({ tipo: 'hora', hm: [Number(m[1]), 0], turno: sem(m[2] || ''), solta: true }));
   acha(A + '(\\d{1,2})\\s+(?:da|de)\\s+(manh[ãa]|tarde|noite)' + Z, (m) => ({ tipo: 'hora', hm: [Number(m[1]), 0], turno: sem(m[2]) }));
-  acha(A + '(?:de|pela|a|à|no\\s+fim\\s+da)\\s+(manh[ãa]|tarde|noite)' + Z, (m) => ({ tipo: 'hora', hm: [({ manha: 9, tarde: 14, noite: 19 })[sem(m[1])], 0], turno: 'x' }));
-  acha(A + '(?:bem\\s+)?(?:cedinho|cedo)' + Z, () => ({ tipo: 'hora', hm: [8, 0], turno: 'x' }));   // "amanha cedo", "segunda bem cedo"
+  // "as dez", "as duas e meia", "pelas oito da noite"
+  acha(A + '(?:[àa]s|à|pelas|pras|para\\s+as|l[áa]\\s+pelas|l[áa]\\s+pras|por\\s+volta\\s+d[ae]s?)\\s+(uma|duas|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)(?:\\s+horas?)?(?:\\s+e\\s+(meia|quinze|dez|vinte|trinta|quarenta|cinquenta|\\d{2}))?' + Z + CONTA + tur, (m) => {
+    const mi = m[2] ? (/^\d/.test(m[2]) ? Number(m[2]) : ({ meia: 30, quinze: 15, dez: 10, vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50 })[sem(m[2])]) : 0;
+    return { tipo: 'hora', hm: [BOT_LEMBRE_HORA_EXT[sem(m[1])], mi], turno: sem(m[3] || ''), fraco: true, solta: true };
+  });
+  // "amanha nesse horario", "sexta nessa mesma hora": a hora de agora (so vale com o dia dito)
+  acha(A + '(?:(?:n?ess[ea]|n?est[ea])\\s+(?:mesm[oa]\\s+)?(?:hor[áa]rio|hora)|(?:n[oa]\\s+)?mesm[oa]\\s+(?:hor[áa]rio|hora))' + Z, () => { const d = new Date((Number(agoraMs) || 0) - BOT_BRT_MS); return { tipo: 'hora', hm: [d.getUTCHours(), d.getUTCMinutes()], turno: 'x', zero: true, agora: true }; });
+  acha(A + '(?:(?:de|pela|a|à|na)\\s+manh[ãa]\\s+(?:bem\\s+|logo\\s+)?(?:cedinho|cedo)|(?:bem\\s+|logo\\s+)?(?:cedinho|cedo)\\s+(?:de|da|pela)\\s+manh[ãa])' + Z, () => ({ tipo: 'per', per: 'cedo' }));
+  acha(A + '(?:de|pela|a|à|na)\\s+(manh[ãa]|tarde|noite)' + Z, (m) => ({ tipo: 'per', per: sem(m[1]) }));
+  acha('(?<![\\p{L}\\d])(?<!mais\\s+)(?:bem\\s+|logo\\s+)?(?:cedinho|cedo)' + Z, () => ({ tipo: 'per', per: 'cedo' }));   // "amanha cedo", "segunda bem cedo"
+  // Numero solto colado no dia e a hora: "amanha 14 de ligar", "hj 6 e meia". Depois de dia da semana ou de data so com
+  // "e meia" / "e 15" ("sexta 13" pode ser a sexta-feira 13: ai o bot pergunta).
+  for (const t of toks.filter((x) => x.tipo === 'dia' && !x.fraco && !x.dia.mesmaHora).sort((a, b) => a.i - b.i)) {
+    const m = s.slice(t.f).match(/^(\s*,?\s*)(\d{1,2})(?:\s+e\s+(meia|\d{2}))?(?:\s+(?:da|de|a|à)\s+(manh[ãa]|tarde|noite)(?![\p{L}\d]))?(?=\s+(?:de|do|da|dos|das|pra|pro|para|que)(?![\p{L}\d])|\s*[:;,]|\s*$)/iu);
+    if (!m) continue;
+    const i = t.f + m[1].length, f = t.f + m[0].length;
+    if (!livre(i, f) || Number(m[2]) > 23) continue;
+    if (!m[3] && !('mais' in t.dia)) continue;
+    toks.push({ i, f, tipo: 'hora', hm: [Number(m[2]), m[3] ? (sem(m[3]) === 'meia' ? 30 : Number(m[3])) : 0], turno: sem(m[4] || ''), fraco: true });
+  }
   return toks.sort((a, b) => a.i - b.i);
 }
-// Pedacos colados (so espaco ou virgula entre eles) viram uma cadeia: no maximo um dia e uma hora, ou um "daqui a".
+// Pedacos colados (so espaco, virgula ou parentese entre eles) viram uma cadeia: no maximo um dia, uma hora e um periodo,
+// ou um "daqui a". O tempo vago fica sempre sozinho.
 function _botLembreCadeias(s, toks) {
   const cs = [];
   for (const t of toks) {
+    if (t.tipo === 'vago') { cs.push({ i: t.i, f: t.f, vago: t }); continue; }
     const c = cs[cs.length - 1];
     // "as 15h de amanha", "as 10h do dia 20", "as 9 de segunda": a hora e o dia tambem colam com de/do/da/no/na no meio
     // (segunda revisao, 18/12/2026: sem isso "as 15h de amanha" virava HOJE as 15h, sem perguntar)
-    const cola = !!c && /^[\s,]*(?:(?:de|do|da|no|na|em)\s+)?$/iu.test(s.slice(c.f, t.i)) && !c[t.tipo] && !c.rel && t.tipo !== 'rel';
-    if (cola) { c[t.tipo] = t; c.f = t.f; } else cs.push({ i: t.i, f: t.f, [t.tipo]: t });
+    const perto = !!c && !c.vago && !c.rel && t.tipo !== 'rel' && /^[\s,()]*(?:(?:de|do|da|no|na|em)\s+)?[\s(]*$/iu.test(s.slice(c.f, t.i));
+    if (perto && !c[t.tipo]) { c[t.tipo] = t; c.f = t.f; continue; }
+    // "sexta dia 20", "dia 20 (sexta)", "amanha, sexta": o dia da semana dito junto da data e conferencia (`wdConf`)
+    if (perto && t.tipo === 'dia' && c.dia && c.wdConf == null && ('wd' in c.dia.dia) !== ('wd' in t.dia)) {
+      if ('wd' in t.dia) c.wdConf = t.dia.wd; else { c.wdConf = c.dia.dia.wd; c.dia = t; }
+      c.f = t.f; continue;
+    }
+    cs.push({ i: t.i, f: t.f, [t.tipo]: t });
   }
   return cs;
 }
@@ -19306,12 +19437,24 @@ function _botLembreCadeias(s, toks) {
 function _botLembreQuando(c, agoraMs) {
   if (c.rel) return { quando: agoraMs + c.rel.rel, virou: false };
   const dia = c.dia ? c.dia.dia : null;
-  const hm = c.hora ? [c.hora.hm[0], c.hora.hm[1]] : null;
-  const turno = c.hora ? c.hora.turno : '';
-  if (!dia && !hm) return null;
+  const per = c.per ? c.per.per : '';
+  let hm = c.hora ? [c.hora.hm[0], c.hora.hm[1]] : null;
+  let turno = c.hora ? c.hora.turno : '';
+  if (!dia && !hm && !per) return null;
+  if (c.hora && c.hora.agora && !dia) return { erro: 'confuso' };   // "nesse horario" sem dizer o dia
+  // O periodo dito junto da hora e o turno dela: "amanha de manha as 10h" e 10h, "hoje a tarde as 4" e 16h
+  const pt = per === 'cedo' ? 'manha' : per;
+  if (hm && pt) { if (!turno) turno = pt; else if (turno !== 'x' && turno !== pt) return { erro: 'hora' }; }
+  if (!hm && per) { hm = [({ manha: 9, tarde: 14, noite: 19, cedo: 8 })[per], 0]; turno = 'x'; }
+  let virada = !!(c.hora && c.hora.virada);
   if (hm) {
-    if ((turno === 'tarde' || turno === 'noite') && hm[0] < 12) hm[0] += 12;
-    else if (!turno && !(c.hora && c.hora.zero) && hm[0] >= 1 && hm[0] <= 6) {
+    if (turno === 'manha') { if (hm[0] > 12) return { erro: 'hora' }; }
+    else if (turno === 'tarde') { if (hm[0] >= 1 && hm[0] <= 7) hm[0] += 12; else if (hm[0] < 12) return { erro: 'hora' }; }
+    else if (turno === 'noite') {
+      if (hm[0] >= 6 && hm[0] <= 11) hm[0] += 12;
+      else if (hm[0] === 12) { hm[0] = 0; virada = true; }   // "12 da noite" e meia-noite
+      else if (hm[0] >= 1 && hm[0] < 18) return { erro: 'hora' };
+    } else if (!turno && !(c.hora && c.hora.zero) && hm[0] >= 1 && hm[0] <= 6) {
       // "as 3" no grupo e 15h. Com o DIA dito ("amanha as 6", "segunda as 5") 5 e 6 tambem podem ser da manha: o bot pergunta.
       if (dia && !('mais' in dia && dia.mais === 0) && hm[0] >= 5) return { erro: 'turno' };
       hm[0] += 12;
@@ -19322,50 +19465,96 @@ function _botLembreQuando(c, agoraMs) {
   const y = loc.getUTCFullYear(), mo = loc.getUTCMonth(), d0 = loc.getUTCDate();
   const h = hm ? hm[0] : 9, mi = hm ? hm[1] : 0;
   const em = (a, b, cc) => Date.UTC(a, b, cc, h, mi) + BOT_BRT_MS;
+  const futuro = (q) => q > agoraMs + 30000;
   let quando = 0, virou = false;
-  if (!dia) { quando = em(y, mo, d0); if (quando <= agoraMs + 30000) { quando = em(y, mo, d0 + 1); virou = true; } }
-  else if ('mais' in dia) {
+  if (!dia) {
+    quando = em(y, mo, d0);
+    if (!futuro(quando)) {
+      // "as 7" dito as 11h: 7 da manha de amanha ou 19h de hoje? Hora solta (sem "h" nem minuto) que ainda cabe a noite: pergunta
+      if (c.hora && c.hora.solta && !turno && hm[0] >= 7 && hm[0] <= 11 && futuro(quando + 12 * 3600000)) return { erro: 'turno' };
+      quando = em(y, mo, d0 + 1); virou = !virada;
+    }
+  } else if ('mais' in dia) {
+    if (dia.mesmaHora && !hm) return { quando: agoraMs + dia.mais * 86400000, virou: false };   // "em 2 dias": na hora de agora
     if (dia.mais === 0 && !hm) return null;   // "hoje" sem hora nao e lembrete
-    quando = em(y, mo, d0 + dia.mais);
-    if (quando <= agoraMs + 30000) return { erro: 'passou' };
+    quando = em(y, mo, d0 + dia.mais + (virada && dia.mais === 0 ? 1 : 0));
+    if (!futuro(quando)) return { erro: 'passou' };
   } else if ('wd' in dia) {
-    const k = (dia.wd - loc.getUTCDay() + 7) % 7;
+    let k = (dia.wd - loc.getUTCDay() + 7) % 7;
+    if (dia.prox && k === 0) k = 7;   // "quinta que vem" dito na quinta e a da outra semana
     quando = em(y, mo, d0 + k);
-    if (quando <= agoraMs + 30000) quando = em(y, mo, d0 + k + 7);
+    if (!futuro(quando)) quando = em(y, mo, d0 + k + 7);
   } else {
-    if (dia.d < 1 || dia.d > 31 || dia.mes > 12) return { erro: 'dia' };
+    if (dia.d < 1 || dia.d > 31 || (dia.mes || 0) > 12) return { erro: 'dia' };
     // O dia tem que EXISTIR no mes: "dia 31" em novembro e 31 de dezembro (a conta crua dava 1o de dezembro); "dia 31/2" nao existe.
     const noMes = (a, b) => { const q = em(a, b, dia.d); return new Date(q - BOT_BRT_MS).getUTCDate() === dia.d ? q : 0; };
-    const futuro = (q) => q > agoraMs + 30000;
-    if (dia.ano) { quando = noMes(dia.ano, dia.mes - 1); if (quando && !futuro(quando)) return { erro: 'data' }; }
+    if ('mesMais' in dia) { quando = noMes(y, mo + dia.mesMais); if (!quando) return { erro: 'dia' }; if (!futuro(quando)) return { erro: 'data' }; }
+    else if (dia.ano) { quando = noMes(dia.ano, dia.mes - 1); if (quando && !futuro(quando)) return { erro: 'data' }; }
     else if (dia.mes) { quando = noMes(y, dia.mes - 1); if (!futuro(quando)) quando = noMes(y + 1, dia.mes - 1); }
     else for (let k = 0; k < 4 && !futuro(quando); k++) quando = noMes(y, mo + k);
     if (!futuro(quando)) return { erro: 'dia' };
   }
+  // "sexta dia 21": o dia da semana dito junto tem que bater com a data. Nao bateu, o bot pergunta em vez de escolher um.
+  if (c.wdConf != null && new Date(quando - BOT_BRT_MS).getUTCDay() !== c.wdConf) return { erro: 'confuso' };
   return { quando, virou };
 }
 // Tira do texto o QUANDO e devolve { quando (ms), resto, virou, onde ('ini'|'fim'|'meio'), antes, cadeia } | { erro } | null
 // (sem hora nem dia: nao e lembrete). `antes` = a palavra logo antes da cadeia escolhida (pra saber se o tempo e da frase).
 function _botLembreTempo(cru, agoraMs) {
   const s = ' ' + String(cru || '') + ' ';
-  const noComeco = (c) => /^[\s,:;.\-–]*(?:(?:pra|para|l[áa])\s+)?$/iu.test(s.slice(0, c.i));
-  // pedaco fraco ("20/11", "seg") sozinho no meio da frase e do assunto ("conferir 2/3 dos pedidos"), nao e o quando
-  const cs = _botLembreCadeias(s, _botLembreTokens(s)).filter((c) => !(c.dia && c.dia.fraco && !c.hora) || noComeco(c));
-  if (!cs.length) return null;
+  const noComeco = (c) => /^[\s,:;.\-–(]*(?:(?:l[áa]\s+)?(?:pra|para|pro)\s+|l[áa]\s+|que\s+|n[oa]\s+|em\s+)?$/iu.test(s.slice(0, c.i));
+  const noFim = (c) => /^[\s,;.!?)\-–]*(?:(?:por\s+favor|pfv|pf|blz|beleza|valeu|vlw|ok)[\s.!?]*)?$/iu.test(s.slice(c.f));
+  const todas = _botLembreCadeias(s, _botLembreTokens(s, agoraMs));
+  const vagos = todas.filter((c) => c.vago);
+  // pedaco fraco sozinho no meio da frase e do assunto ("conferir 2/3 dos pedidos", "mandar as duas propostas"), nao e o quando
+  const cs = todas.filter((c) => !c.vago
+    && !(c.dia && c.dia.soComHora && !c.hora)
+    && (!(c.dia && c.dia.fraco && !c.hora) || noComeco(c))
+    && (!(c.hora && c.hora.fraco && (!c.dia || c.dia.fraco)) || noComeco(c) || noFim(c)));
+  if (!cs.length) return vagos.some((v) => noComeco(v) || noFim(v)) ? { erro: 'confuso' } : null;
   const ini = cs.find(noComeco) || null;
-  const fim = [...cs].reverse().find((c) => /^[\s,;.!?\-–]*(?:(?:por\s+favor|pfv|pf|blz|beleza|valeu|vlw|ok)[\s.!?]*)?$/iu.test(s.slice(c.f))) || null;
+  const fim = [...cs].reverse().find(noFim) || null;
+  if (!ini && vagos.some(noComeco)) return { erro: 'confuso' };
   const c = ini || fim || cs[0];
-  const r = _botLembreQuando(c, agoraMs);
+  // tempo vago colado no que foi lido ("amanha no fim do dia", "sexta antes das 10"): pergunta
+  const cola = /^[\s,()]*(?:(?:de|do|da|no|na|em|e|ou)\s+)?[\s(]*$/iu;
+  if (vagos.some((v) => (v.i >= c.f && cola.test(s.slice(c.f, v.i))) || (v.f <= c.i && cola.test(s.slice(v.f, c.i))))) return { erro: 'confuso' };
+  const antesDe = (x) => _botIaNorm(s.slice(0, x.i)).split(' ').pop() || '';
+  // "amanha ... as 14h" / "as 15h ... amanha": o dia abre o pedido e a hora fecha a frase (ou o contrario) sao um quando so,
+  // a nao ser que a ponta de la seja da frase ("do pedido das 14h", "que vence amanha")
+  let alvo = c, par = null;
+  if (ini && fim && fim !== ini && !ini.rel && !fim.rel && !BOT_LEMBRE_DA_FRASE.has(antesDe(fim))) {
+    const soDia = (x) => !!x.dia && !x.hora && !x.per, soHora = (x) => !x.dia && !!(x.hora || x.per);
+    if ((soDia(ini) && soHora(fim)) || (soHora(ini) && soDia(fim))) { par = fim; alvo = { i: ini.i, f: ini.f, dia: ini.dia || fim.dia, hora: ini.hora || fim.hora, per: ini.per || fim.per, wdConf: ini.wdConf != null ? ini.wdConf : fim.wdConf }; }
+  }
+  const r = _botLembreQuando(alvo, agoraMs);
   if (!r) return null;
   if (r.erro) return { erro: r.erro };
-  // DOIS horarios ligados por "e" ("hoje as 15h e amanha as 9h"): o bot marcava so o primeiro, calado. Agora pede um por vez.
+  // DOIS horarios seguidos ("hoje as 15h e amanha as 9h", "as 14h, 16h"): o bot marcava so o primeiro, calado. Pede um por vez.
   const k = cs.indexOf(c);
   for (const [a, z] of [[cs[k - 1], c], [c, cs[k + 1]]]) {
-    if (!a || !z || !/^\s*,?\s*(?:e|ou)\s+$/iu.test(s.slice(a.f, z.i))) continue;
+    if (!a || !z || a === par || z === par || !/^\s*[,;\/]?\s*(?:(?:e|ou)\s+)?$/iu.test(s.slice(a.f, z.i))) continue;
     const o2 = _botLembreQuando(a === c ? z : a, agoraMs);
     if (o2 && !o2.erro) return { erro: 'dois' };
   }
-  return { quando: r.quando, virou: r.virou, resto: s.slice(0, c.i) + ' ' + s.slice(c.f), onde: c === ini ? 'ini' : (c === fim ? 'fim' : 'meio'), antes: _botIaNorm(s.slice(0, c.i)).split(' ').pop() || '', cadeia: c };
+  // Mais de um tempo na frase e nenhum abre o pedido ("de ligar de manha pro cliente amanha"): nao da pra saber qual e o do lembrete
+  if (c !== ini && cs.length > 1) return { erro: 'quando' };
+  // REDE DE SEGURANCA: sobrou coisa de hora ou de data colada no que foi lido ("sexta 13 de ligar", "dia 10 do mes
+  // passado", "amanha as dez e pouco"). O bot pergunta em vez de gravar a metade que entendeu.
+  const dep = s.slice(c.f);
+  const HX = '(?:uma|duas|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|meio|meia)(?![\\p{L}\\d])';
+  if (new RegExp('^[\\s,(]*(?:(?:[àa]s|ao|pelas|pelo|pras|para\\s+as|l[áa]\\s+p(?:ras?|elas|elo|ro)|por\\s+volta\\s+d[aeo]s?|perto\\s+d[aeo]s?|umas)\\s+(?:\\d|' + HX + ')|\\d{1,2}(?:\\s*(?:horas?|hrs?|hs|h)(?![\\p{L}\\d])|\\s*:\\s*\\d{2}|\\s+e\\s+(?:meia|\\d{2})(?![\\p{L}\\d])))', 'iu').test(dep)) return { erro: 'confuso' };
+  if (alvo.dia && /^[\s,(]*(?:(?:que\s+vem|pr[óo]xim[ao]|retrasad[ao]|passad[ao])(?![\p{L}\d])|d[aeo]\s+(?:semana|m[eê]s|ano)(?![\p{L}\d])|de\s+(?:janeiro|fevereiro|mar[çc]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?![\p{L}\d]))/iu.test(dep)) return { erro: 'confuso' };
+  if (alvo.dia && !alvo.hora && !alvo.per && /^[\s,(]*\d{1,2}\s+(?:de|do|da|pra|pro|para|[àa]s|pelas|pras|umas|l[áa]\s+p(?:ras?|elas))(?![\p{L}\d])/iu.test(dep)) return { erro: 'confuso' };   // "sexta 13 as 10h" tambem
+  // "as dez e pouco", "as 10 e tal": hora aproximada (19/12/2026: marcava 10:00 e o assunto ficava "e pouco de ligar")
+  if (alvo.hora && /^[\s,(]*e\s+(?:pouco|pouquinho|poucos|pouca|tanto|tantos|tantas|tal|alguma\s+coisa|qualquer\s+coisa)(?![\p{L}\d])/iu.test(dep)) return { erro: 'confuso' };
+  // "dia 20 (sexta) de pagar": o parentese que abriu dentro do que foi lido fecha junto
+  let f2 = c.f;
+  const lido = s.slice(c.i, c.f);
+  if ((lido.match(/\(/g) || []).length > (lido.match(/\)/g) || []).length) { const mp = s.slice(c.f).match(/^\s*\)/); if (mp) f2 += mp[0].length; }
+  const cab = c === ini ? ' ' : s.slice(0, c.i) + ' ';
+  const resto = par ? cab + s.slice(f2, par.i) + ' ' : cab + s.slice(f2);
+  return { quando: r.quando, virou: r.virou, resto, onde: c === ini ? 'ini' : (c === fim ? 'fim' : 'meio'), antes: antesDe(c), cadeia: alvo };
 }
 // O texto sem NENHUM pedaco de tempo (pra saber se o que sobra antes do pedido e so enchimento).
 function _botLembreSemTempo(cru) {
@@ -19383,11 +19572,31 @@ function _botLembreRot(quandoS, agoraS) {
 }
 // O tempo que e da FRASE, nao do pedido ("que ficou de pagar amanha", "a reuniao e as 17h", "separar pra amanha"): a palavra
 // logo antes dele. Ai o bot nao chuta a hora: pergunta pra quando e (revisao de 17/12).
-const BOT_LEMBRE_DA_FRASE = new Set('das dos de se cai caem cair e eh sao sera serao foi era comeca comecam inicia termina acaba fecha abre vence vencem venceu paga pagam pagar pagou pagaria chega chegam chegar chegou sai saem sair saiu entrega entregam entregar marcou marcado marcada agendou agendado agendada volta voltam voltar recebe receber ate desde antes depois pra para ficou fica'.split(' '));
+const BOT_LEMBRE_DA_FRASE = new Set('a uma por durante das dos da do de pro se cai caem cair e eh sao sera serao foi era comeca comecam inicia termina acaba fecha abre vence vencem venceu paga pagam pagar pagou pagaria chega chegam chegar chegou sai saem sair saiu entrega entregam entregar marcou marcado marcada agendou agendado agendada volta voltam voltar recebe receber ate desde antes depois pra para ficou fica'.split(' '));
 // O texto do pedido de lembrete: sem a marcacao do bot, e com a pessoa marcada virando o nome ("lembra o @Kevin amanha...").
 const _botLembreCru = (texto) => String(texto || '').replace(/@barbadinho(?![\p{L}\d])/giu, ' ').replace(/@algu[eé]m(?![\p{L}\d])/giu, ' alguemmarcado ').replace(/@(?=\p{L})/gu, '').replace(/@\S+/g, ' ').replace(/\s+/g, ' ').trim();
 // Le o pedido de lembrete. Devolve null (nao e), { erro } ou { quando (s), texto, alvo (usuario | null), todos, virou }.
-function _botLembreLe(texto, agoraMs, equipe) {
+// PRA QUEM E O LEMBRETE (terceira revisao, 19/12/2026: "lembra o kev...", "lembrete pro Kevin...", "lembra os vendedores..." e
+// "lembra o chefe..." viravam lembrete de QUEM PEDIU). Com "lembra" e "avisa" a pessoa vem logo depois do verbo; com
+// "lembrete" so com "pro/pra/para" na frente ("lembrete pro Kevin amanha 9h: ..."). Apelido (comeco do primeiro nome, 3+
+// letras, de UMA pessoa so) vale com artigo na frente; "o chefe", "o cobrador" e apelido que serve pra duas pessoas nao dizem
+// quem e, e o bot pergunta. "os vendedores" dito no grupo dos cobradores (ou o contrario) nao marca no grupo errado.
+const BOT_LEMBRE_GRUPO_W = 'gente|grupo|time|galera|geral|equipe|mundo|todos|todas|rapaziada|pessoal|turma|povo|tropa|meninos|meninas|vendedores|vendedoras|cobradores|cobradoras';
+const BOT_LEMBRE_ART = '(?:todos\\s+os|todas\\s+as|todo\\s+o|toda\\s+a|para\\s+os|para\\s+as|para\\s+o|para\\s+a|pros|pras|pro|pra|aos|ao|às|à|os|as|o|a|todo|toda)';
+const BOT_LEMBRE_PRA = '(?:para\\s+os|para\\s+as|para\\s+o|para\\s+a|para|pros|pras|pro|pra|aos|ao|às|à)';
+const BOT_LEMBRE_GRUPO_RE = new RegExp('^(?:' + BOT_LEMBRE_ART + '\\s+)?(' + BOT_LEMBRE_GRUPO_W + ')(?![\\p{L}\\d])', 'iu');
+const BOT_LEMBRE_GRUPO_PRA_RE = new RegExp('^' + BOT_LEMBRE_PRA + '\\s+(?:(?:todos\\s+os|todas\\s+as|todo\\s+o|toda\\s+a|os|as|o|a|todo|toda)\\s+)?(' + BOT_LEMBRE_GRUPO_W + ')(?![\\p{L}\\d])', 'iu');
+const BOT_LEMBRE_PESSOA_RE = new RegExp('^(?:(' + BOT_LEMBRE_ART + ')\\s+)?([\\p{L}]{3,})(?![\\p{L}\\d])', 'iu');
+const BOT_LEMBRE_PESSOA_PRA_RE = new RegExp('^(' + BOT_LEMBRE_PRA + ')\\s+([\\p{L}]{3,})(?![\\p{L}\\d])', 'iu');
+const BOT_LEMBRE_MARCADO_RE = new RegExp('^(?:' + BOT_LEMBRE_ART + '\\s+)?alguemmarcado(?![\\p{L}\\d])', 'iu');
+const BOT_LEMBRE_MARCADO_PRA_RE = new RegExp('^' + BOT_LEMBRE_PRA + '\\s+alguemmarcado(?![\\p{L}\\d])', 'iu');
+const BOT_LEMBRE_PAPEL = new Set('chefe chefia chefes patrao patroa diretor diretora diretoria direcao gerente socio socios dono dona cobrador cobradora vendedor vendedora menino menina novato novata'.split(' '));
+const BOT_LEMBRE_NAO_APELIDO = new Set('dia hoje amanha depois daqui seg ter qua qui sex sab dom mes ano hora fim final logo mais cedo tarde noite manha que todo toda cada ate para pra pro com por sem'.split(' '));
+// O que pode vir ANTES do verbo sem deixar de ser pedido: "pode me lembrar...", "quero que vc me lembre..." (so com "me" ou
+// "nos") e "marca um lembrete...", "poe um lembrete..." (so com a palavra lembrete). 19/12/2026: iam pra IA, que nao marca.
+const BOT_LEMBRE_ENCHE_PEDE = new Set('pode poderia consegue vc voce tu quero queria preciso que tem como da pra sera'.split(' '));
+const BOT_LEMBRE_ENCHE_SUBST = new Set('manda mandar marca marcar marque cria criar crie coloca colocar bota botar poe faz fazer deixa deixar agenda agendar anota anotar quero queria preciso um novo outro mais pode consegue vc voce tu que tem como da pra'.split(' '));
+function _botLembreLe(texto, agoraMs, equipe, grupo) {
   const cru = String(texto || '').replace(/^\s*@?barbadinho(?![\p{L}\d])[\s,:!]*/iu, '').replace(/[\s,]*@?barbadinho\s*[.!?]*\s*$/iu, '').trim();
   const m = cru.match(/^([\s\S]{0,40}?)(?<![\p{L}\d])(?:(me|nos)\s+)?(lembr[ae]r?|lembrete|avis[ae]r?)(?![\p{L}\d])[\s,:]*([\s\S]*)$/iu);
   if (!m) return null;
@@ -19395,33 +19604,65 @@ function _botLembreLe(texto, agoraMs, equipe) {
   // "lembra de ontem as 3?" e pergunta, nao pedido (com "me" ou "lembrete" continua valendo: "me lembra as 15h de ligar?").
   if (!m[2] && verbo !== 'lembrete' && /\?\s*$/.test(cru)) return null;
   let resto = m[4];
+  // enchimento logo depois do verbo ("me lembra ai as 15h", "poe um lembrete pra mim as 15h") nao e assunto
+  resto = resto.replace(/^(?:(?:a[ií]|aqui|pfv|pf|por\s+favor|pra\s+mim|para\s+mim)(?![\p{L}\d])[\s,]*)+/iu, '');
+  // "lembra eu e o Kevin amanha 9h", "me lembra e lembra o Kevin amanha 9h": duas pessoas num lembrete so. Um por vez.
+  if (/^(?:eu\s+e\s+|e\s+(?:me\s+)?(?:lembr[ae]r?|avis[ae]r?)(?![\p{L}\d]))/iu.test(resto) && _botLembreTempo(resto, agoraMs)) return { erro: 'um' };
   // "me lembra quem e o cliente das 15h?", "me lembra como faz o reenvio": pergunta, nao pedido (segunda revisao, 18/12/2026)
   if (verbo !== 'lembrete' && /^(?:quem|qual|quais|onde|como|quant[oa]s?|o\s+que|oq|por\s+que|pq)(?![\p{L}\d])/iu.test(resto.trim())) return null;
   let alvo = null, todos = _botSabeSemAcento(m[2] || '') === 'nos';
-  if (!m[2] && verbo !== 'lembrete') {
-    const mg = resto.match(/^(?:(?:a|o|ao|pro|pra|todo|toda|todo\s+o|toda\s+a)\s+)?(gente|grupo|time|galera|geral|equipe|mundo|todos|rapaziada|pessoal)(?![\p{L}\d])/iu);
-    const mt = mg ? null : resto.match(/^(?:(?:o|a|ao|à|pro|pra|para\s+o|para\s+a)\s+)?([\p{L}]{3,})(?![\p{L}\d])/iu);
+  const deLembrete = verbo === 'lembrete';
+  if (!m[2]) {
+    const mg = resto.match(deLembrete ? BOT_LEMBRE_GRUPO_PRA_RE : BOT_LEMBRE_GRUPO_RE);
+    const mt = mg ? null : resto.match(deLembrete ? BOT_LEMBRE_PESSOA_PRA_RE : BOT_LEMBRE_PESSOA_RE);
     // a pessoa foi MARCADA e o bot nao sabe quem e ("lembra o @alguem amanha 9h"): nao vira lembrete pra quem pediu
-    if (/^(?:(?:o|a|ao|à|pro|pra)\s+)?alguemmarcado(?![\p{L}\d])/iu.test(resto)) return { erro: 'quem' };
-    if (mg) { todos = true; resto = resto.slice(mg[0].length); }
-    else if (mt) { const u = (equipe || []).find((e) => _botIaNorm(e.nome).split(' ')[0] === _botIaNorm(mt[1])); if (u) { alvo = u; resto = resto.slice(mt[0].length); } }
+    if ((deLembrete ? BOT_LEMBRE_MARCADO_PRA_RE : BOT_LEMBRE_MARCADO_RE).test(resto)) return { erro: 'quem' };
+    if (mg) {
+      const gw = _botIaNorm(mg[1]);
+      const gDito = /^vendedor/.test(gw) ? 'vend' : /^cobrador/.test(gw) ? 'cob' : '';
+      resto = resto.slice(mg[0].length);
+      // "o pessoal da cobranca", "a galera das vendas": o grupo dito pelo nome
+      const mgs = resto.match(/^\s+d[aeo]s?\s+(cobran[cç]a|cobradores|cobradoras|vendas?|vendedores|vendedoras)(?![\p{L}\d])/iu);
+      const gDito2 = mgs ? (/^cobr/.test(_botIaNorm(mgs[1])) ? 'cob' : 'vend') : gDito;
+      if (mgs) resto = resto.slice(mgs[0].length);
+      if (gDito2 && grupo && gDito2 !== grupo) return { erro: 'grupo' };
+      todos = true;
+    } else if (mt) {
+      const w = _botIaNorm(mt[2]), comArt = !!mt[1];
+      const nomes = (equipe || []).map((e) => ({ e, p: _botIaNorm(e.nome).split(' ') }));
+      let u = (nomes.find((x) => x.p[0] === w) || {}).e || null;
+      if (!u && comArt && w.length >= 3 && !BOT_LEMBRE_NAO_APELIDO.has(w)) {
+        const ap = nomes.filter((x) => x.p[0].length > w.length && x.p[0].startsWith(w));
+        if (ap.length > 1) return { erro: 'quem' };
+        if (ap.length === 1) u = ap[0].e;
+      }
+      if (u) {
+        alvo = u; resto = resto.slice(mt[0].length);
+        // o sobrenome dito junto ("lembra o Kevin Marques amanha 9h de ...") sai com o nome
+        const sob = _botIaNorm(u.nome).split(' ').slice(1).filter((p) => p.length >= 3);
+        for (let i = 0; i < 3; i++) { const ms = resto.match(/^\s+([\p{L}]{3,})(?![\p{L}\d])/u); if (ms && sob.includes(_botIaNorm(ms[1]))) resto = resto.slice(ms[0].length); else break; }
+      } else if (comArt && BOT_LEMBRE_PAPEL.has(w)) return { erro: 'quem' };
+    }
     // "lembra o Haynan e o Bryan as 17h": marcava so o primeiro. Um por vez.
     if (alvo) { const m2 = resto.match(/^\s*(?:,|e)\s+(?:(?:o|a|ao|pro|pra)\s+)?([\p{L}]{3,})(?![\p{L}\d])/iu); if (m2 && (equipe || []).some((e) => _botIaNorm(e.nome).split(' ')[0] === _botIaNorm(m2[1]))) return { erro: 'um' }; }
-    if (/^avis/.test(verbo) && !alvo && !todos) return null;   // "avisa quando chegar": nao e lembrete
+    if (alvo || todos) resto = resto.replace(/^\s*[,:;]\s*/u, ' ');   // "lembrete pro Kevin: amanha 9h ..."
+    if (!deLembrete && /^avis/.test(verbo) && !alvo && !todos) return null;   // "avisa quando chegar": nao e lembrete
     // "lembra que eu te falei as 3 do cliente", "lembra quando caiu as 10h?": sem "me" e sem dizer pra quem, e comentario
-    if (!alvo && !todos && /^(?:que|quando|daquil[oe]|daquel[ae]s?|aquel[ae]s?|aquilo|do que|da vez|d[ao]s?)(?![\p{L}\d])/iu.test(resto.trim())) return null;
+    if (!deLembrete && !alvo && !todos && /^(?:que|quando|daquil[oe]|daquel[ae]s?|aquel[ae]s?|aquilo|do que|da vez|d[ao]s?)(?![\p{L}\d])/iu.test(resto.trim())) return null;
   }
   // O que vem antes do verbo so pode ser enchimento ou a hora ("amanha as 9 me lembra de..."); frase de verdade nao e pedido.
   // O que repete: dito antes do pedido ("todo dia as 9h me lembra..."), logo no comeco dele ou fechando a frase. No meio do
   // assunto ("ligar pro cliente que reclama todo dia") e do assunto.
-  if (m[2] || verbo === 'lembrete' || alvo || todos) {
+  // Sem "me" e sem dizer pra quem ("lembra toda sexta as 9h de ligar") so conta quando tem hora: ai viraria lembrete de um dia so.
+  const t0r = _botLembreTempo(resto, agoraMs);
+  if (m[2] || verbo === 'lembrete' || alvo || todos || t0r) {
     const rn = _botIaNorm(resto).split(' ');
     // fechando a frase so conta quando o pedido nao comeca pela hora ("me lembra as 15h de ligar pro cliente que reclama todo dia")
-    const t0 = _botLembreTempo(resto, agoraMs);
+    const t0 = t0r;
     const comHora = !!(t0 && !t0.erro && t0.onde === 'ini');
     if (BOT_LEMBRE_REPETE_RE.test(_botIaNorm(m[1])) || BOT_LEMBRE_REPETE_RE.test(rn.slice(0, 6).join(' ')) || (!comHora && BOT_LEMBRE_REPETE_RE.test(rn.slice(-4).join(' ')))) return { erro: 'repete' };
   }
-  if (_botIaNorm(_botLembreSemTempo(m[1])).split(' ').filter((w) => w && !BOT_LEMBRE_ENCHE.has(w)).length) return null;
+  if (_botIaNorm(_botLembreSemTempo(m[1])).split(' ').filter((w) => w && !BOT_LEMBRE_ENCHE.has(w) && !(m[2] && BOT_LEMBRE_ENCHE_PEDE.has(w)) && !(deLembrete && BOT_LEMBRE_ENCHE_SUBST.has(w))).length) return null;
   const tp = _botLembreTempo(m[1], agoraMs), tb = _botLembreTempo(resto, agoraMs);
   if (!tp && !tb) return null;
   let t = null, txt = resto;
@@ -19431,15 +19672,16 @@ function _botLembreLe(texto, agoraMs, equipe) {
     t = tp;
     // "amanha me lembra as 9h de ...": o dia antes do pedido e a hora logo depois (ou o contrario) sao um quando so
     const a = tp.cadeia, c = (tb && !tb.erro && tb.onde === 'ini') ? tb.cadeia : null;
-    if (c && !a.rel && !c.rel && ((a.dia && !a.hora && c.hora && !c.dia) || (a.hora && !a.dia && c.dia && !c.hora))) {
-      const j = _botLembreQuando({ dia: a.dia || c.dia, hora: a.hora || c.hora }, agoraMs);
+    const semPer = !(a.per && c && c.per);
+    if (c && !a.rel && !c.rel && semPer && ((a.dia && !a.hora && !c.dia && (c.hora || c.per)) || (!a.dia && (a.hora || a.per) && c.dia && !c.hora))) {
+      const j = _botLembreQuando({ dia: a.dia || c.dia, hora: a.hora || c.hora, per: a.per || c.per, wdConf: a.wdConf != null ? a.wdConf : c.wdConf }, agoraMs);
       if (j && j.erro) return { erro: j.erro };
       if (j) { t = j; txt = tb.resto; }
     }
   } else {
     // "avisa" so e lembrete com a hora colada no pedido ("avisa o Kevin amanha 9h de subir os pedidos"): "avisa a galera que
     // amanha nao tem expediente" e "avisa o Bruno que eu saio as 17h" sao recado pra agora, e o bot nao marca nada.
-    if (/^avis/.test(verbo) && (tb.erro || tb.onde !== 'ini')) return null;
+    if (/^avis/.test(verbo) && (tb.erro || tb.onde !== 'ini' || /^\s*que(?![\p{L}\d])/iu.test(resto))) return null;
     if (tb.erro) return { erro: tb.erro };
     // o tempo esta no meio ou no fim da frase e pertence a ela ("que ficou de pagar amanha"): nao da pra saber a hora do lembrete
     if (tb.onde !== 'ini' && BOT_LEMBRE_DA_FRASE.has(tb.antes)) return { erro: 'quando' };
@@ -19448,13 +19690,17 @@ function _botLembreLe(texto, agoraMs, equipe) {
   // Longe demais ("em 999 dias", "dia 10/10" que so cai no ano que vem): o bot diz o limite em vez de marcar calado
   if (t.quando - agoraMs > BOT_LEMBRE_LONGE_MS) return { erro: 'longe' };
   txt = String(txt || '').replace(/(?<![\p{L}\d])alguemmarcado(?![\p{L}\d])/giu, ' ').replace(/\s+/g, ' ').trim();
-  for (let i = 0; i < 3; i++) txt = txt.replace(/^[\s,:;.!\-–]+/u, '').replace(/^(?:de|do|da|dos|das|que|pra|para|sobre)\s+(?=\S)/iu, '');
-  txt = txt.replace(/[\s,;:\-–]+$/u, '').replace(/\s+(?:[àa]s|pra|para|em|no|na|l[áa]|de|pelas)$/iu, '').trim();
+  txt = txt.replace(/\(\s*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  // o "pfv" antes ou depois do assunto ("me lembra amanha as 9h pfv de ligar", "... de ligar pro cliente por favor") nao e assunto
+  for (let i = 0; i < 3; i++) txt = txt.replace(/^[\s,:;.!)\-–]+/u, '').replace(/^(?:pfv|pfvr|pf|por\s+favor|por\s+gentileza|mais\s+ou\s+menos|por\s+a[ií])(?![\p{L}\d])[\s,]*/iu, '').replace(/^(?:de|do|da|dos|das|que|pra|para|sobre)\s+(?=\S)/iu, '');
+  txt = txt.replace(/[\s,;:\-–]+$/u, '').replace(/[\s,]+(?:pfv|pfvr|pf|por\s+favor|por\s+gentileza)[\s.!?]*$/iu, '').replace(/[\s,;:\-–]+$/u, '').replace(/\s+(?:[àa]s|pra|para|em|no|na|l[áa]|de|pelas)$/iu, '').trim();
+  // artigo que sobrou sozinho na frente ("lembra o dia 20 as 9h de pagar" deixava "o de pagar")
+  txt = txt.replace(/^(?:o|a|os|as)\s+(?=(?:de|do|da|que|pra|para)\s)/iu, '').replace(/^(?:de|do|da|dos|das|que|pra|para|sobre)\s+(?=\S)/iu, '').replace(/[\s?]+$/u, '').trim();   // e a interrogacao de "pode me lembrar as 15h de ligar?"
   if (txt.replace(/[^\p{L}\p{N}]/gu, '').length < 2) return { erro: 'vazio' };
   return { quando: Math.floor(t.quando / 1000), texto: txt.slice(0, 300), alvo, todos, virou: !!t.virou };
 }
 const BOT_LEMBRE_LONGE_MS = 62 * 86400000;
-const BOT_LEMBRE_ERRO = { turno: 'é de manhã ou de tarde? manda de novo assim: me lembra amanhã às 6 da manhã de ... (ou às 18h)', repete: 'lembrete que repete eu ainda não marco. marco um de cada vez: me lembra amanhã às 9h de ...', dois: 'um horário por lembrete. manda um de cada vez: me lembra hoje às 15h de ...', quem: 'não sei quem é a pessoa que vc marcou. manda o primeiro nome dela: lembra o Kevin amanhã às 9h de ...', um: 'uma pessoa por lembrete. manda um pra cada, ou pro grupo todo: lembra o grupo às 17h de ...', data: 'essa data já passou. manda de novo com o dia certo', passou: 'esse horário já passou hoje. manda de novo com a hora certa ou com "amanhã"', hora: 'não entendi a hora. manda assim: me lembra às 15h de ligar pro cliente', dia: 'não entendi o dia. manda assim: me lembra dia 20 às 9h de ...', longe: 'lembrete eu marco pra até 2 meses', vazio: 'lembrar do quê? manda de novo com o assunto: me lembra às 15h de ligar pro cliente', quando: 'pra quando é esse lembrete? manda a hora logo no começo, assim: me lembra amanhã às 9h de ligar pro cliente' };
+const BOT_LEMBRE_ERRO = { turno: 'é de manhã ou de tarde? manda de novo assim: me lembra amanhã às 6 da manhã de ... (ou às 18h)', repete: 'lembrete que repete eu ainda não marco. marco um de cada vez: me lembra amanhã às 9h de ...', dois: 'um horário por lembrete. manda um de cada vez: me lembra hoje às 15h de ...', quem: 'não sei pra quem é esse lembrete. manda o primeiro nome da pessoa: lembra o Kevin amanhã às 9h de ...', grupo: 'lembrete eu marco no grupo em que vc pede. esse é do outro grupo: pede lá que eu marco', um: 'uma pessoa por lembrete. manda um pra cada, ou pro grupo todo: lembra o grupo às 17h de ...', data: 'essa data já passou. manda de novo com o dia certo', passou: 'esse horário já passou hoje. manda de novo com a hora certa ou com "amanhã"', hora: 'não entendi a hora. manda assim: me lembra às 15h de ligar pro cliente', dia: 'não entendi o dia. manda assim: me lembra dia 20 às 9h de ...', longe: 'lembrete eu marco pra até 2 meses', vazio: 'lembrar do quê? manda de novo com o assunto: me lembra às 15h de ligar pro cliente', quando: 'pra quando é esse lembrete? manda a hora logo no começo, assim: me lembra amanhã às 9h de ligar pro cliente', confuso: 'não peguei direito o dia e a hora desse lembrete. manda assim: me lembra amanhã às 9h de ligar pro cliente (ou dia 20 às 15h)' };
 async function _botLembreFaz(env, cfg, b, x) {
   const out = { acao: 'respondeu', responder: true, quem_id: x.quem.id || '', resposta: '', motivo: '' };
   const agora = Math.floor(Date.now() / 1000);
@@ -19555,6 +19801,11 @@ async function _botResolveSemIa(env, cfg, b, c) {
   if (lCancela || lLista) {
     const quem = await c.pegaQuem();
     if (!quem.id) return null;
+    // PERGUNTA SE DA ("tem como cancelar lembrete?") nao cancela: diz como pedir (ver BOT_CAPACIDADE_RE)
+    if (lCancela && BOT_CAPACIDADE_RE.test(tnc) && BOT_PERGUNTA_FIM_RE.test(cru.trim())) {
+      const nL = !lCancela[2] ? (Number(lCancela[1]) || 0) : 0;
+      return { acao: 'respondeu', responder: true, quem_id: quem.id, resposta: 'dá sim. manda: cancela o lembrete ' + (nL || 'e o número (pra ver os seus: meus lembretes)'), motivo: 'lembrete: perguntou se dá pra cancelar, não cancelei' };
+    }
     return _botLembreFaz(env, cfg, b, { quem, grupo: c.grupo, seco, cmd: lCancela ? 'cancela' : 'lista', n: lCancela && !lCancela[2] ? (Number(lCancela[1]) || 0) : 0, duvida: !!(lCancela && lCancela[2]) });
   }
   // 2. MEMORIA ENSINADA
@@ -19567,14 +19818,14 @@ async function _botResolveSemIa(env, cfg, b, c) {
     const porNome = c.o.grupoTeste ? (((quem.equipe || []).find((u) => u.id === por) || {}).nome || quem.nome || '') : quem.nome;
     const pode = !!(_botIaComanda(quem) || c.o.grupoTeste);
     // de quem nao e da direcao, so o pedido explicito ("aprende: ...") ganha o "quem ensina e a direcao"; o resto e conversa
-    if (!(mem.tipo === 'ensina' && mem.suave && !pode)) return _botMemFaz(env, mem, { quem, pode, seco, escopo: reservado ? 'todos' : (c.grupo === 'cob' ? 'cob' : 'vend'), ver: c.grupo === 'cob' ? 'cob' : 'vend', por, porNome: _botIaPrimeiro(porNome) });
+    if (!(mem.tipo === 'ensina' && mem.suave && !pode)) return _botMemFaz(env, mem, { quem, pode, seco, escopo: reservado ? 'todos' : (c.grupo === 'cob' ? 'cob' : 'vend'), ver: c.grupo === 'cob' ? 'cob' : 'vend', por, porNome: _botIaPrimeiro(porNome), original: String(b.texto || '') });
   }
   // 2b. MARCAR LEMBRETE (depois da memoria: "lembra disso: ..." e ensinar, nao lembrete)
   if (/\b(lembr[ae]r?|lembrete|avis[ae]r?)\b/.test(tn)) {
     const quem = await c.pegaQuem();
     if (quem.id) {
       // O texto de busca vem sem as marcacoes; pro lembrete a pessoa marcada importa ("lembra o @Kevin amanha 9h de...").
-      const pedido = _botLembreLe(_botLembreCru(b.texto || cru), Date.now(), quem.equipe || await _botEquipe(env));
+      const pedido = _botLembreLe(_botLembreCru(b.texto || cru), Date.now(), quem.equipe || await _botEquipe(env), c.grupo);
       if (pedido) return _botLembreFaz(env, cfg, b, { quem, grupo: c.grupo, seco, cmd: 'marca', pedido });
     }
   }
@@ -19587,7 +19838,8 @@ async function _botResolveSemIa(env, cfg, b, c) {
     }
   }
   // 4. A FICHA: "como tao meus numeros?", "o app do Borba ta aberto?", "quem ta online?" (o retrato do time, so direcao)
-  const time = BOT_DIAG_TIME_RE.test(tn);
+  // "os numeros da galera tao conectados?", "o app do pessoal ta aberto?" tambem e o retrato do time (so a direcao ve)
+  const time = BOT_DIAG_TIME_RE.test(tn) || /\b(?:apps?|aplicativos?|sellwave|numeros?|chips?|whats|whatsapp|zap) (?:d[ao]s?|de) (?:todo mundo|todos|galera|pessoal|time|equipe|grupo|turma|meninos|vendedores|cobradores)\b/.test(tn);
   const temNumero = /\bnumeros?\b/.test(tn);
   const deApp = BOT_DIAG_OQUE_APP_RE.test(tn) || BOT_DIAG_OQUE_ZAP_RE.test(tn) || BOT_DIAG_ONLINE_RE.test(tn);
   // "numero(s)" sozinho tambem e o numero do dia (vendas): so vale com palavra de conexao ("os numeros do Borba tao conectados?")
@@ -19597,20 +19849,76 @@ async function _botResolveSemIa(env, cfg, b, c) {
     const quem = await c.pegaQuem();
     if (!quem.id) return null;
     const equipe = quem.equipe || await _botEquipe(env);
-    const nomeado = equipe.find((u) => u.id !== quem.id && (_botVende(u.role) || u.role === 'cobrador') && (' ' + tn + ' ').includes(' ' + _botIaNorm(u.nome).split(' ')[0] + ' '));
+    // DE QUEM E A FICHA (terceira revisao, 19/12/2026): a pessoa MARCADA ("o app do @Kevin ta aberto?") e o apelido ("os
+    // numeros do kev") nao eram vistos, e o vendedor levava a ficha DELE como se fosse a do colega. O nome escrito vale
+    // sempre; o marcado e o apelido so quando a pergunta nao e do "meu". Marcado que o bot nao conhece e outra pessoa.
+    const meu = /\b(meu|meus|minha|minhas)\b/.test(tn);
+    const ehDaFicha = (u) => !!u && u.id !== quem.id && (_botVende(u.role) || u.role === 'cobrador');
+    const achaNome = (t) => equipe.find((u) => ehDaFicha(u) && (' ' + t + ' ').includes(' ' + _botIaNorm(u.nome).split(' ')[0] + ' ')) || null;
+    let nomeado = achaNome(tn), outroSemFicha = false, marcouQuem = false;
+    if (!nomeado && !meu) {
+      const tnF = _botIaNorm(_botLembreCru(b.texto || cru));
+      const dq = _botDiagDeQuem(tnF, equipe, quem.id);
+      // "gui ta online?", "o kev ta conectado?": a pessoa e o sujeito, pelo nome ou pelo apelido (de UMA pessoa so)
+      let suj = null;
+      const msj = tnF.match(/(?:^| )(?:o |a )?(\w{3,}) (?:ta|esta|tava|ficou|continua|segue) (?:online|on|off|offline|abert[oa]|conectad[oa]|logad[oa]|desconectad[oa])\b/);
+      if (msj && !BOT_DQ_COISA.has(msj[1])) {
+        const cand = equipe.filter((u) => u && u.id !== quem.id && _botIaNorm(u.nome).split(' ')[0].startsWith(msj[1]));
+        if (cand.length === 1) suj = cand[0];
+      }
+      const outro = dq.outro || suj;
+      nomeado = achaNome(tnF) || (ehDaFicha(outro) ? outro : null);
+      outroSemFicha = !nomeado && !!outro;                                     // da direcao, gestor...: nao tem ficha
+      marcouQuem = !nomeado && (' ' + tnF + ' ').includes(' alguemmarcado ');   // marcou alguem que o bot nao conhece
+    }
     const st = await c.pegaSt();
     const manda = _botIaComanda(quem);
-    if (manda && (time || (!nomeado && !/\b(meu|meus|minha|minhas)\b/.test(tn)))) {
+    if (manda && (time || (!nomeado && !marcouQuem && !meu))) {
       return { acao: 'respondeu', responder: true, quem_id: quem.id, resposta: await _botDiagTimeTexto(env, st, equipe), motivo: 'ficha: o retrato do time, sem IA' };
     }
     if (time) return null;
-    if (nomeado && !manda) return { acao: 'respondeu', responder: true, quem_id: quem.id, resposta: 'os números de ' + _botIaPrimeiro(nomeado.nome) + ' são com ele. os seus eu te mostro: me pergunta "como tão meus números?"', motivo: 'ficha de outra pessoa: só a direção vê' };
+    if (nomeado && !manda) return { acao: 'respondeu', responder: true, quem_id: quem.id, resposta: 'os números de ' + _botIaPrimeiro(nomeado.nome) + ' são com ' + (_botIaLimpoCom(nomeado.nome) ? 'ela' : 'ele') + '. os seus eu te mostro: me pergunta "como tão meus números?"', motivo: 'ficha de outra pessoa: só a direção vê' };
+    if ((outroSemFicha || marcouQuem) && !manda) return { acao: 'respondeu', responder: true, quem_id: quem.id, resposta: 'os números de outra pessoa eu só mostro pra direção. os seus eu te mostro: me pergunta "como tão meus números?"', motivo: 'ficha de outra pessoa: só a direção vê' };
+    if (marcouQuem) return { acao: 'respondeu', responder: true, quem_id: quem.id, resposta: 'de quem? manda o primeiro nome, assim: como tá o app do Kevin?', motivo: 'ficha: marcou alguém que eu não conheço' };
     const alvo = nomeado || quem;
     if (!_botVende(alvo.role) && alvo.role !== 'cobrador' && !(Array.isArray(st && st.chips) ? st.chips : []).some((ch) => ch && String(ch.at || '') === alvo.id)) return null;
     const d = await _botDiag(env, st, alvo, { leads: true });
     return { acao: 'respondeu', responder: true, quem_id: quem.id, resposta: _botDiagFichaTexto(d, ''), motivo: 'ficha de ' + _botIaPrimeiro(alvo.nome) + ', sem IA' };
   }
   return null;
+}
+
+// A IA DIZ QUE MARCOU OU QUE GUARDOU (terceira revisao, 19/12/2026). Lembrete e regra so existem pelo caminho sem IA: se a
+// mensagem chegou na IA, nada foi marcado nem guardado, e "pode deixar que eu te lembro" e promessa que o bot nao cumpre. A
+// instrucao vai nos DADOS, mas o modelo gratis as vezes ignora: a FRASE que promete sai da resposta (o resto fica, pode ter o
+// dado do pedido) e entra a frase certa. Quem ja tem lembrete marcado no grupo fica de fora (a IA recebe os horarios dele e
+// pode confirmar "ta marcado pra amanha as 9h"). Palavra solta ("marcado", "anotado") so conta abrindo a frase e quando a
+// mensagem pediu isso: "tem 3 com retorno marcado pra hoje" e resposta de verdade.
+const BOT_IA_DIZ_LEMBRETE_RE = /\b(?:te lembro|vou te lembrar|vou lembrar (?:vc|voce|tu|vcs|voces|ele|ela|eles|o grupo|a galera|o time|todo mundo)|lembrete (?:ta |esta |foi |ficou |ja ta |ja esta )?(?:marcado|anotado|criado|agendado|salvo|feito|registrado)|(?:marquei|anotei|agendei|criei|salvei|coloquei|botei|registrei|deixei) (?:aqui )?(?:o |um |teu |seu |esse |este |o teu |o seu )?(?:lembrete|alarme|despertador)|pode deixar que (?:eu )?(?:te )?(?:lembro|cutuco|chamo|acordo)|deixa (?:comigo )?que eu (?:te )?(?:lembro|cutuco|chamo|acordo)|te (?:aviso|cutuco|chamo|acordo|dou um toque) (?:as \d|amanha|hoje as|daqui a|em \d|la pelas|pelas \d)|vou te (?:cutucar|acordar)|alarme (?:ta |esta |foi |ficou )?(?:marcado|ligado|programado|ajustado|criado))\b/;
+const BOT_IA_DIZ_REGRA_RE = /\b(?:aprendido|regra (?:nova )?(?:guardada|anotada|aprendida|salva|gravada|registrada)|(?:guardei|anotei|gravei|salvei|aprendi|registrei) (?:a |essa |essa nova |a nova |a sua |a tua )?regra|(?:guardei|gravei|salvei|anotei|guardado|anotado|gravado) na (?:minha )?memoria)\b/;
+const BOT_IA_DIZ_FRACO_RE = /^(?:(?:ta|esta|ja ta|ok|blz|beleza|fechado|show|pronto|feito|certo|combinado|boa|pode deixar|deixa comigo) )*(?:anotado|anotei|marquei|marcado|agendei|agendado|registrei|registrado|guardei|guardado|gravei|gravado)\b/;
+const BOT_IA_PEDE_LEMBRETE_RE = /\b(?:lembr[ae]r?|lembrete|cutuc\w*|alarme|despertador)\b|\bme avis[ae]r?\b/;
+const BOT_IA_PEDE_REGRA_RE = /\b(?:aprend[ea]r?|memoriz\w+|regra nova|fica sabendo|decor[ae])\b/;
+const BOT_IA_NAO_MARQUEI = 'lembrete eu não marquei: pra marcar, manda com dia e hora, assim: me lembra amanhã às 9h de ligar pro cliente';
+const BOT_IA_NAO_GUARDEI = 'regra eu não guardei: quem me ensina é a direção';
+const BOT_IA_NAO_GUARDEI_DIR = 'regra eu não guardei: pra eu guardar, manda assim: aprende: e a regra';
+// A IA DIZ "JA AVISEI O BRUNO" (terceira revisao, 19/12/2026). So vale com o aviso entregue: disse sem preencher o
+// avisar_direcao = o aviso sai na hora; nao chegou em ninguem (ninguem da direcao com a dash no celular) = a frase sai e entra
+// "marca o Bruno aqui". Pra quem e da direcao a frase so sai (nunca "ja avisei a direcao" pra direcao).
+const BOT_IA_DIZ_AVISOU_QUEM = '(?:o |a |os |as |pro |pra |com o |com a )?(?:bruno|heynan|direcao|chefe|chefia|patrao|diretoria|socios?)';
+const BOT_IA_DIZ_AVISOU_RE = new RegExp('\\b(?:avisei|acionei|comuniquei|notifiquei|vou avisar|to avisando|estou avisando|passei (?:isso |o caso |o problema |a info |a informacao )?(?:pro|pra)|mandei (?:isso |o caso |o problema |a mensagem |mensagem |msg |um aviso |aviso )?(?:pro|pra)) ' + BOT_IA_DIZ_AVISOU_QUEM + '\\b|\\b(?:bruno|heynan|direcao|chefe|chefia|patrao|diretoria)(?: e (?:o |a )?(?:bruno|heynan))? (?:ja )?(?:foi|foram|ta|esta|estao|fica|ficou) (?:avisad[oa]s?|sabendo|ciente|por dentro)\\b');
+function _botIaTiraPromessa(resposta, tnMsg, o) {
+  const pedeL = BOT_IA_PEDE_LEMBRETE_RE.test(tnMsg), pedeR = BOT_IA_PEDE_REGRA_RE.test(tnMsg);
+  let tipo = '';
+  const fica = String(resposta || '').split(/(?<=[.!?\n])\s+/).filter((frase) => {
+    const r = _botIaNorm(frase);
+    let k = '';
+    if (!(o && o.temLembrete) && (BOT_IA_DIZ_LEMBRETE_RE.test(r) || (pedeL && BOT_IA_DIZ_FRACO_RE.test(r)))) k = 'lembrete';
+    else if (pedeR && (BOT_IA_DIZ_REGRA_RE.test(r) || BOT_IA_DIZ_FRACO_RE.test(r))) k = 'regra';
+    if (k) { tipo = tipo || k; return false; }
+    return true;
+  });
+  return tipo ? { tipo, texto: fica.join(' ').trim() } : null;
 }
 
 // ─── O CAMINHO INTEIRO de uma mensagem (tambem e o do "Pergunte ao bot") ───
@@ -19699,7 +20007,10 @@ async function _botIaResponder(env, cfg, b, opts) {
   // Bruno de 09/11 e a de cima: problema que ninguem perguntou pra ele fica de fora. Nao repor a entrada sem chamar.
   // Pedido de lembrete ou de regra com essas palavras ("me lembra de ver pq o app nao abre") nao e socorro.
   const tnDiag = _botIaNorm(textoBusca);
-  const diagTipo = (queda.caiu || /\b(?:lembr[ae]r?|lembrete|aprend[ea]r?|memoriz\w+)\b/.test(tnDiag)) ? '' : _botDiagTipo(tnDiag);
+  // Quem MARCOU outra pessoa junto com o bot: o texto com a marcacao virando o nome ("o @Kevin ta sem lead" -> "o kevin ta sem
+  // lead"), pra queixa e a pessoa nao sumirem junto com a marcacao (19/12/2026: a direcao perguntava e a IA respondia no escuro).
+  const tnDiagM = BOT_IA_MARCA_OUTRO_RE.test(texto) ? _botIaNorm(_botLembreCru(texto)) : '';
+  const diagTipo = (queda.caiu || /\b(?:lembr[ae]r?|lembrete|aprend[ea]r?|memoriz\w+)\b/.test(tnDiag)) ? '' : (_botDiagTipo(tnDiag) || (tnDiagM ? _botDiagTipo(tnDiagM) : ''));
   // A mensagem E a queixa de quem escreve, de agora (_botDiagSozinho)? So ela leva a resposta pronta e o aviso pra direcao.
   const diagQueixa = !!diagTipo && _botDiagSozinho(tnDiag, diagTipo, pergunta);
   if (!modo) { res.acao = 'visto'; res.motivo = 'não era pra mim'; return res; }
@@ -19734,6 +20045,22 @@ async function _botIaResponder(env, cfg, b, opts) {
     else if (/\b(?:lembr[ae]r?|lembrete)\b/.test(tnDiag)) {
       const pl = _botLembreLe(_botLembreCru(b.texto || textoBusca), Date.now(), await _botEquipe(env));
       if (pl && !pl.erro) { const ql = await pegaQuem(); ehComando = !(pl.todos || (pl.alvo && pl.alvo.id !== ql.id)) || _botIaComanda(ql); }
+    }
+  }
+  // A QUEDA DENTRO DE UM COMANDO (terceira revisao, 19/12/2026): "me lembra as 15h de reconectar, meu numero caiu" marcava o
+  // lembrete e o numero caido ficava sem aviso nenhum. O comando segue o caminho dele, e a direcao e avisada do numero do
+  // mesmo jeito. Fica de fora: quem e da direcao (e quem resolve), o Pergunte ao bot e a queda que e so hipotese ("aprende:
+  // quando o numero caiu e pra mandar o final").
+  let quedaNoComando = '';
+  if (queda.caiu && ehComando && !o.teste) {
+    const qm = await pegaQuem();
+    const hip = /\b(?:quando|se|caso|sempre que|toda vez que|cada vez que)\b[^.!?\n]{0,40}\b(?:caiu|cairam|caindo|cair|desconect\w+|deslog\w+|banid[oa]s?|ban|banir|baniu|baniram|qr)\b/.test(tnDiag);
+    if (qm.id && !qm.chefe && !hip) {
+      const qual = queda.fim ? ' (final ' + queda.fim + ')' : '';
+      let av = { entregues: 0, repetido: false };
+      try { av = (await _botIaAvisar(env, grupo, qm, b.de_nome, texto, 'número' + qual + ' caiu', cfg, o.grupoTeste ? (String((cfg.ia && cfg.ia.teste && cfg.ia.teste.por) || '') || '-') : '', 'numero' + queda.fim)) || av; } catch (_) {}
+      if (Number(av.entregues) > 0) quedaNoComando = 'e já avisei a direção do número que caiu';
+      if (!o.grupoTeste && !av.repetido) await _botCasoGrava(env, { grupo, quem_id: qm.id, quem_nome: qm.nome, tipo: 'caiu', fim: queda.fim, achado: '', texto });
     }
   }
   if (queda.caiu && !ehComando && !(marcado && pergunta)) {
@@ -19798,7 +20125,8 @@ async function _botIaResponder(env, cfg, b, opts) {
     let dqm = qm.id ? _botDiagDeQuem(tnDiag, eqD, qm.id) : { outro: null, generico: false };
     // MARCOU outra pessoa ("@Barbadinho o @Kevin nao ta recebendo lead"): a marcacao some do texto dos detectores, e sem
     // isto saia o diagnostico de quem ESCREVEU (terceira revisao, 18/12/2026)
-    if (!dqm.outro && BOT_IA_MARCA_OUTRO_RE.test(texto)) dqm = { outro: null, generico: true };
+    // Com o nome no lugar da marcacao da pra saber quem e: a direcao leva o diagnostico da pessoa marcada; os outros, nao.
+    if (!dqm.outro && tnDiagM) { const dm = qm.id ? _botDiagDeQuem(tnDiagM, eqD, qm.id) : null; dqm = dm && dm.outro ? dm : { outro: null, generico: true }; }
     let alvo = null, fora = '';
     if (!qm.id) fora = 'pessoa não identificada';
     else if (dqm.outro) { if (_botIaComanda(qm)) alvo = dqm.outro; else fora = 'fala de outra pessoa (' + _botIaPrimeiro(dqm.outro.nome) + ')'; }
@@ -19883,7 +20211,11 @@ async function _botIaResponder(env, cfg, b, opts) {
   // uma mensagem dele ou esta conversando com ele).
   if (modo === 'chamado' || modo === 'conversa' || marcado) {
     const feito = await _botIaSemIa(env, cfg, b, { textoBusca, grupo, o, pegaSt, pegaQuem });
-    if (feito) return Object.assign(res, feito);
+    if (feito) {
+      Object.assign(res, feito);
+      if (quedaNoComando) { res.alerta = 1; if (res.responder && res.resposta && !res.reacao) res.resposta += '\n' + quedaNoComando; res.motivo = String((res.motivo || '') + ' · número caiu: avisei a direção').slice(0, 200); }
+      return res;
+    }
   }
   // 3. Freios e cota
   const quotaAte = await _botIaQuotaAte(env);
@@ -20101,13 +20433,15 @@ async function _botIaResponder(env, cfg, b, opts) {
   if (diagFora) D.push('A mensagem fala do app, do número ou dos leads de OUTRA pessoa: você NÃO conferiu nada no servidor. Não diga que olhou nem o que está acontecendo com ela. Diga curto que cada um te pede o seu ("meu app não abre") e que a direção pode te pedir a ficha de quem quiser pelo primeiro nome ("como tá o app do Kevin?").');
   // Chegou aqui com "me lembra" ou "aprende" na mensagem = o pedido NAO foi feito (faltou a hora, nao ficou claro, quem pediu
   // nao pode): a IA nao pode dizer que marcou nem que guardou.
-  if (/\b(?:lembr[ae]r?|lembrete)\b/.test(tnDiag)) {
+  let temLembrete = false;
+  if (BOT_IA_PEDE_LEMBRETE_RE.test(tnDiag)) {
     // O que essa pessoa JA TEM marcado neste grupo (18/12/2026: em "vc esqueceu meu lembrete?" a IA dizia "pode deixar" no
     // escuro). Vai so o numero e a hora: o texto do lembrete foi escrito pela pessoa e pode ter nome de cliente.
     let jaTem = '';
     if (quem.id) {
       try {
         const rl = ((await env.DB.prepare("SELECT id, quando FROM bot_lembretes WHERE status='pendente' AND jid=? AND quem_id=? ORDER BY quando LIMIT 5").bind(String(b.jid || ''), String(quem.id)).all()).results) || [];
+        temLembrete = rl.length > 0;
         jaTem = rl.length
           ? ' Lembretes que essa pessoa JÁ TEM marcados aqui, de antes: ' + rl.map((x) => 'o ' + x.id + ', ' + _botLembreRot(Number(x.quando), agora)).join('; ') + '. Se ela perguntar do lembrete dela, confirme a hora que está marcada. Pra tirar um: "cancela o lembrete" e o número.'
           : ' Essa pessoa NÃO tem lembrete nenhum marcado aqui: se ela perguntar do lembrete dela, diga que não tem nenhum marcado.';
@@ -20231,6 +20565,15 @@ async function _botIaResponder(env, cfg, b, opts) {
     res.acao = 'calado'; res.motivo = comLeitura('fora do tom (' + tirouTom + ')'); return res;
   }
   const limpo = _botIaLimpa(ps.restaura(bruto), idsOk, raioX ? 1200 : 0);
+  // A IA DIZ QUE MARCOU OU QUE GUARDOU (ver _botIaTiraPromessa): a frase que promete sai, e entra a frase certa.
+  let semPromessa = false;
+  if (limpo.texto && !limpo.barrou) {
+    const tpr = _botIaTiraPromessa(limpo.texto, tnDiag, { temLembrete });
+    if (tpr) {
+      limpo.texto = (tpr.texto ? tpr.texto + '\n' : '') + (tpr.tipo === 'lembrete' ? BOT_IA_NAO_MARQUEI : (_botIaComanda(quem) ? BOT_IA_NAO_GUARDEI_DIR : BOT_IA_NAO_GUARDEI));
+      semPromessa = true; viu.push('a IA disse que ' + (tpr.tipo === 'lembrete' ? 'marcou lembrete' : 'guardou regra') + ': saiu a frase certa');
+    }
+  }
   // A IA calou ou escreveu dado pessoal, mas tem pedido na mao e chamaram o bot: a resposta pronta do pedido (10/11/2026).
   if ((!quer || !limpo.texto || limpo.barrou) && (marcado || modo === 'chamado') && (pronta || anexos.length)) {
     res.resposta = [pronta, ...anexos].filter(Boolean).join('\n\n'); res.responder = true; res.acao = 'respondeu';
@@ -20249,17 +20592,28 @@ async function _botIaResponder(env, cfg, b, opts) {
   // fica so se a ultima resposta pra essa pessoa nao usou ("falta so 1, Guilherme, bora" pode, uma vez).
   if (nomeQuem && (!assuntoNumero || nomeNaUltima)) { const sv = _botIaSemVocativo(limpo.texto, nomeQuem); if (sv.length >= 2 && sv !== limpo.texto) { limpo.texto = sv; viu.push('tirou o nome'); } }
   // O TEMPERO (ver _botIaTempero): risada e emoji nao em toda resposta.
-  if (!serio) { const tp = _botIaTempero(limpo.texto, { festa: festaTom, hist: histBot, msg: texto, sorte }); if (tp && tp !== limpo.texto) { limpo.texto = tp; viu.push('temperou'); } }
+  if (!serio && !semPromessa) { const tp = _botIaTempero(limpo.texto, { festa: festaTom, hist: histBot, msg: texto, sorte }); if (tp && tp !== limpo.texto) { limpo.texto = tp; viu.push('temperou'); } }
   res.resposta = limpo.texto + (anexos.length ? '\n\n' + anexos.join('\n\n') : ''); res.responder = true; res.acao = 'respondeu';
   if (modo === 'festa') res.motivo = 'festa espontânea';
   res.motivo = comLeitura(res.motivo);
   // 6. Aviso a direcao
   const avisar = ps.restaura(String(j.avisar_direcao || '')).trim();
+  // "JA AVISEI O BRUNO" escrito pela IA so vale com aviso entregue (ver BOT_IA_DIZ_AVISOU_RE)
+  const disseAvisou = !o.teste && BOT_IA_DIZ_AVISOU_RE.test(_botIaNorm(limpo.texto));
+  let avIa = null;
   if (avisar && quem.chefe && raioX) { /* a direcao perguntando ou contestando um numero: nao e problema pra avisar ninguem */ }
-  else if (avisar && !o.teste) {
+  else if ((avisar || (disseAvisou && !quem.chefe)) && !o.teste) {
     res.alerta = 1;
-    try { await _botIaAvisar(env, grupo, quem, b.de_nome, texto, avisar, cfg, o.grupoTeste ? (String((cfg.ia && cfg.ia.teste && cfg.ia.teste.por) || '') || '-') : ''); } catch (_) {}
+    try { avIa = await _botIaAvisar(env, grupo, quem, b.de_nome, texto, avisar || 'pediu ajuda no grupo', cfg, o.grupoTeste ? (String((cfg.ia && cfg.ia.teste && cfg.ia.teste.por) || '') || '-') : ''); } catch (_) { avIa = null; }
   } else if (avisar) res.alerta = 1;
+  if (disseAvisou && !(avIa && (Number(avIa.entregues) > 0 || (avIa.repetido && !avIa.semEntrega)))) {
+    const fica = String(limpo.texto).split(/(?<=[.!?\n])\s+/).filter((f) => !BOT_IA_DIZ_AVISOU_RE.test(_botIaNorm(f))).join(' ').trim();
+    const novo = quem.chefe ? fica : ((fica ? fica + '\n' : '') + BOT_IA_CAIU_SEM_AVISO[0]);
+    if (novo) {
+      res.resposta = novo + (anexos.length ? '\n\n' + anexos.join('\n\n') : '');
+      res.motivo = String((res.motivo ? res.motivo + ' · ' : '') + 'a IA disse que avisou e o aviso não chegou em ninguém: troquei a frase').slice(0, 200);
+    }
+  }
   return await fecha();
 }
 
