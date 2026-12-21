@@ -2591,12 +2591,25 @@ async function _plAvisaNaoLiberados(env, itens, nomes, agoraS) {
   try {
     await _ensurePushTables(env);
     // reserva separada por motivo: o pedido que sai de Cadastrado e cai na Correcao avisa de novo
-    const novos = [];
+    const chaveDe = (it) => (it.motivo === 'endereco' ? 'plend:' : 'plnaolib:') + it.code;
+    const reservados = [];
     for (const it of itens) {
-      const chave = (it.motivo === 'endereco' ? 'plend:' : 'plnaolib:') + it.code;
       const res = await env.DB.prepare('INSERT OR IGNORE INTO push_avisos (chave, ts) VALUES (?, ?)')
-        .bind(chave, agoraS).run().catch(() => null);
-      if (res && res.meta && res.meta.changes > 0) novos.push(it);
+        .bind(chaveDe(it), agoraS).run().catch((e) => { console.error('[push] reserva do aviso da PayLog falhou (' + chaveDe(it) + '): ' + String((e && e.message) || e)); return null; });
+      if (res && res.meta && res.meta.changes > 0) reservados.push(it);
+    }
+    if (!reservados.length) return;
+    // MANDADO PRA PAYLOG NO GRUPO HA MENOS DE 3 DIAS (21/12/2026, ver _plMandaEnderecoNoGrupo): a PayLog
+    // tem o mesmo prazo de qualquer pedido pra atualizar e liberar, e o "corrija o endereco" pro vendedor
+    // seria falso (ja foi corrigido e mandado). A reserva VOLTA: passado o prazo, avisa como os outros.
+    // Os pedidos da dash so sao lidos quando ha aviso novo (a vigia roda de meia em meia hora).
+    const leadsTodos = await _plLeadsDosPedidos(env, reservados.map((x) => 'PL-' + x.code));
+    const esperaPayLog = (it) => { const t = Number((leadsTodos.get('PL-' + it.code) || {}).ecpl) || 0; return t > 0 && agoraS * 1000 - t < _PL_NAO_LIB_ESPERA_S * 1000; };
+    const novos = [];
+    for (const it of reservados) {
+      if (!esperaPayLog(it)) { novos.push(it); continue; }
+      try { await env.DB.prepare('DELETE FROM push_avisos WHERE chave = ?').bind(chaveDe(it)).run(); }
+      catch (e) { console.error('[push] reserva do aviso da PayLog nao voltou (' + chaveDe(it) + '): ' + String((e && e.message) || e)); }
     }
     if (!novos.length) return;
     if (!(await _wpChaves(env))) return;
@@ -2633,7 +2646,7 @@ async function _plAvisaNaoLiberados(env, itens, nomes, agoraS) {
     // Vai pro DONO da cobranca (lead.cob); pedido sem dono (a divisao ainda nao passou) ou com dono que
     // saiu vai pra todos os cobradores; dono da direcao ou do gerente nao chama cobrador (ja recebeu
     // acima); pedido de afiliado e pedido que a dash nao achou ficam de fora.
-    const leadsEnd = end.length ? await _plLeadsDosPedidos(env, end.map((x) => 'PL-' + x.code)) : new Map();
+    const leadsEnd = leadsTodos;
     // O VENDEDOR DO PEDIDO TAMBEM (21/12/2026, pedido do Bruno: "sao eles que vao fazer a correcao, para
     // que eles corrijam o endereco"). Ele corrige no proprio pedido (o Editar da ficha); a dash marca e
     // avisa a direcao pra trocar na AfterPayLog (ver _avisaEnderecoCorrigido). Quem ja recebeu acima
@@ -2696,20 +2709,21 @@ async function _plAvisaNaoLiberados(env, itens, nomes, agoraS) {
 async function _plLeadsDosPedidos(env, fids) {
   const out = new Map();
   if (!fids || !fids.length) return out;
-  const guarda = (r) => { for (const x of ((r && r.results) || [])) if (x && x.fid && !out.has(String(x.fid))) out.set(String(x.fid), { id: String(x.id || ''), cob: x.cob || '', afl: x.afl || '', at: x.at || '' }); };
+  const guarda = (r) => { for (const x of ((r && r.results) || [])) if (x && x.fid && !out.has(String(x.fid))) out.set(String(x.fid), { id: String(x.id || ''), cob: x.cob || '', afl: x.afl || '', at: x.at || '', ecpl: Number(x.ecpl) || 0 }); };
+  const falhou = (onde) => (e) => { console.error('[paylog] pedidos da dash pelo codigo (' + onde + ') falhou: ' + String((e && e.message) || e)); return null; };
   guarda(await env.DB.prepare("SELECT CAST(json_extract(j.value, '$.id') AS TEXT) AS id, CAST(json_extract(j.value, '$.five_id') AS TEXT) AS fid,"
     + " CAST(json_extract(j.value, '$.cob') AS TEXT) AS cob, CAST(json_extract(j.value, '$.afl') AS TEXT) AS afl,"
-    + " CAST(json_extract(j.value, '$.at') AS TEXT) AS at"
+    + " CAST(json_extract(j.value, '$.at') AS TEXT) AS at, json_extract(j.value, '$.end_corr.pl') AS ecpl"
     + " FROM dashboard_state s, json_each(json_extract(s.data, '$.leads')) j"
     + " WHERE s.id = 1 AND json_extract(j.value, '$.five_id') IN (SELECT value FROM json_each(?))")
-    .bind(JSON.stringify(fids)).all().catch(() => null));
+    .bind(JSON.stringify(fids)).all().catch(falhou('estado')));
   const faltam = fids.filter((f) => !out.has(String(f)));
   if (faltam.length) {
     guarda(await env.DB.prepare("SELECT CAST(id AS TEXT) AS id, CAST(json_extract(json, '$.five_id') AS TEXT) AS fid,"
       + " CAST(json_extract(json, '$.cob') AS TEXT) AS cob, CAST(json_extract(json, '$.afl') AS TEXT) AS afl,"
-      + " CAST(json_extract(json, '$.at') AS TEXT) AS at"
+      + " CAST(json_extract(json, '$.at') AS TEXT) AS at, json_extract(json, '$.end_corr.pl') AS ecpl"
       + " FROM leads_arquivo WHERE json_extract(json, '$.five_id') IN (SELECT value FROM json_each(?))")
-      .bind(JSON.stringify(faltam)).all().catch(() => null));
+      .bind(JSON.stringify(faltam)).all().catch(falhou('arquivo')));
   }
   return out;
 }
@@ -8427,6 +8441,19 @@ function _plRetiradaSemCep(l) {
   if (c.length !== 8 || _PL_RETIRADA_FINAIS.includes(c.slice(5))) return false;
   return o.transp === 'correios_retirada' || _plFalaDeAgencia(o);
 }
+// O QUE FALTA NO ENDERECO pra PayLog aceitar. Usado no aceite (_plPedidoDoLead) e no "Aprovar e mandar
+// pra PayLog" do endereco corrigido (_plMandaEnderecoNoGrupo): a mesma regra nos dois.
+function _plProblemasEndereco(l) {
+  const problemas = [];
+  const cep = String((l && l.cep) == null ? '' : l.cep).replace(/\D/g, '');
+  if (cep.length !== 8) problemas.push('CEP inválido');
+  if (!String((l && l.end) || '').trim()) problemas.push('Falta a rua');
+  if (!String((l && l.bairro) || '').trim()) problemas.push('Falta o bairro');
+  if (!String((l && l.cidade) || '').trim()) problemas.push('Falta a cidade');
+  if (!_UFS_BR.has(String((l && l.uf) || '').trim().toUpperCase())) problemas.push('Estado (UF) inválido');
+  if (_plRetiradaSemCep(l)) problemas.push(_PL_RETIRADA_TEXTO);
+  return problemas;
+}
 function _plPedidoDoLead(l) {
   const dig = (v) => String(v == null ? '' : v).replace(/\D/g, '');
   const reais = (n) => Number(n || 0).toFixed(2).replace('.', ',');
@@ -8444,14 +8471,9 @@ function _plPedidoDoLead(l) {
   if (tel.length >= 12 && tel.startsWith('55')) tel = tel.slice(2);
   if (tel.length < 10 || tel.length > 11) problemas.push('Telefone inválido');
   const cep = dig(l && l.cep);
-  if (cep.length !== 8) problemas.push('CEP inválido');
   const rua = String((l && l.end) || '').trim(), bairro = String((l && l.bairro) || '').trim(), cidade = String((l && l.cidade) || '').trim();
-  if (!rua) problemas.push('Falta a rua');
-  if (!bairro) problemas.push('Falta o bairro');
-  if (!cidade) problemas.push('Falta a cidade');
   const uf = String((l && l.uf) || '').trim().toUpperCase();
-  if (!_UFS_BR.has(uf)) problemas.push('Estado (UF) inválido');
-  if (_plRetiradaSemCep(l)) problemas.push(_PL_RETIRADA_TEXTO);
+  problemas.push(..._plProblemasEndereco(l));
   const meses = _mesesDoTitulo((l && l.trat) || '') || _mesesDoTitulo((l && l.prod) || '');
   const preco = _PL_KITS_PRECO[meses];
   if (!preco) problemas.push(meses ? ('Não existe kit de ' + meses + ' meses na PayLog') : 'Kit não informado');
@@ -9270,8 +9292,8 @@ async function _avisaEnderecoCorrigido(env, u, lead) {
     if (!(res && res.meta && res.meta.changes > 0)) return;
     const quem = String((u && u.name) || 'Alguém').trim().split(/\s+/).slice(0, 2).join(' ');
     const cliente = String(lead.nome || 'Cliente').trim().slice(0, 60);
-    const titulo = 'Endereço corrigido: falta trocar na PayLog';
-    const corpo = quem + ' corrigiu o endereço de ' + cliente + ' (' + [lead.cidade, lead.uf].filter(Boolean).join('/') + '). Troque na AfterPayLog: o endereço novo está no pedido.';
+    const titulo = 'Endereço corrigido: falta mandar pra PayLog';
+    const corpo = quem + ' corrigiu o endereço de ' + cliente + ' (' + [lead.cidade, lead.uf].filter(Boolean).join('/') + '). Confira no pedido e clique em Aprovar e mandar pra PayLog.';
     const link = '/apps/projects/kanban?pedido=' + encodeURIComponent(String(lead.id));
     const r = await env.DB.prepare("SELECT id, name, role FROM users WHERE COALESCE(archived,0)=0 AND (afiliado_id IS NULL OR afiliado_id='')").all();
     const alvos = ((r && r.results) || []).filter((x) => (isDirector(x) || isGerente(x)) && String(x.id) !== String(u.id)).map((x) => String(x.id));
@@ -9290,6 +9312,72 @@ async function _avisaEnderecoCorrigido(env, u, lead) {
     const tag = 'endcorr' + _wpTopico(String(lead.id));
     for (const id of alvos) await _wpParaPessoa(env, id, { title: titulo, body: corpo, tag, icon: '/icons/venda-192.png?v=2', url: link, aviso: true }, tag);
   } catch (e) { console.error('[aviso endereco] falhou no lead ' + String(lead && lead.id) + ': ' + String((e && e.stack) || e)); }
+}
+// ══ APROVAR E MANDAR PRA PAYLOG (21/12/2026) ═════════════════════════════════════════════════════
+// Pedido do Bruno: "assim que ele salvar, eu gostaria que fosse feito novamente um reenvio la para a
+// PayLog, para ver se eles enviam dessa vez (...) um botao ali para ele aprovar a correcao e enviar
+// novamente para a PayLog fazer o envio". A API do AfterPayLog nao troca endereco (ver _END_PL_CAMPOS)
+// e criar outro pedido mandaria em dobro. Entao o "reenvio" e a MENSAGEM no grupo da PayLog (o mesmo do
+// aviso do Ceara, pela fila do bot do PC) com o codigo, o nome e o CPF que ELES tem e o endereco novo,
+// pedindo pra atualizarem e liberarem. Quem clica e a direcao ou o gerente (patch end_corr_pl).
+// UMA MENSAGEM POR CORRECAO: a reserva leva o `ts` da correcao, entao o segundo clique, a volta do laco
+// de CAS ou o clique depois de um 409 nao repetem; corrigir de novo e mandar de novo, sim. Tipo proprio
+// na fila (logistica_end): o aviso do Ceara olha so 'logistica' pra saber se ja deu o "Ola" do dia.
+const _plCepFmt = (v) => { const c = String(v == null ? '' : v).replace(/\D/g, ''); return c.length === 8 ? c.slice(0, 5) + '-' + c.slice(5) : c; };
+function _plTextoEnderecoNovo(p, l) {
+  const o = l || {};
+  const num = String(o.num || '').trim();
+  const rua = String(o.end || '').trim() + ', ' + (num && num !== '0' ? num : 'S/N');
+  const linha = [rua, String(o.comp || '').trim(), String(o.bairro || '').trim(),
+    [String(o.cidade || '').trim(), String(o.uf || '').trim().toUpperCase()].filter(Boolean).join('/'), 'CEP ' + _plCepFmt(o.cep)].filter(Boolean).join(', ');
+  const retirada = _PL_RETIRADA_FINAIS.includes(String(o.cep == null ? '' : o.cep).replace(/\D/g, '').slice(5));
+  return [
+    'Olá! Corrigimos o endereço deste pedido. Podem atualizar e liberar o envio, por favor?',
+    'Pedido: ' + p.code,
+    'Cliente: ' + p.nome,
+    'CPF: ' + _botLogCpf(p.cpf),
+    'Endereço novo: ' + linha,
+    ...(retirada ? ['Entrega: retirada na agência dos Correios'] : []),
+  ].join('\n');
+}
+// { ok: true, id, msg } | { ok: true, ja: true } | { ok: false, st, erro }
+async function _plMandaEnderecoNoGrupo(env, u, lead) {
+  const code = String(lead.five_id || '').replace(/^PL-/i, '').trim().toUpperCase();
+  if (!/^ORD[A-Z0-9]{3,20}$/.test(code)) return { ok: false, st: 422, erro: 'Esse pedido não tem o código da PayLog.' };
+  if (lead.afl || _colCanon(lead.col) !== 'A Enviar' || String(lead.track || '').trim()) return { ok: false, st: 422, erro: 'Esse pedido já saiu ou não está esperando a PayLog.' };
+  const probs = _plProblemasEndereco(lead);
+  if (probs.length) return { ok: false, st: 422, erro: 'Corrija antes de mandar: ' + probs.join('; ') + '.' };
+  const cfg = await _botCfgLer(env, true);
+  const L = cfg.logistica || _botLogPadrao();
+  if (!L.grupo || !L.grupo.id) return { ok: false, st: 422, erro: 'O grupo da PayLog não está escolhido no bot (Ferramentas > Bot de WhatsApp > Logística).' };
+  // O nome e o CPF que a PayLog tem (o pedido deles); sem a linha, os do pedido da dash.
+  let fo = null;
+  try { fo = await env.DB.prepare('SELECT customer_name, customer_doc FROM five_orders WHERE order_id = ?').bind('PL-' + code).first(); }
+  catch (e) { console.error('PAYLOG endereco novo: five_orders ilegivel pra ' + code + ': ' + String((e && e.message) || e)); }
+  const nome = String((fo && fo.customer_name) || lead.nome || '').replace(/\s+/g, ' ').trim();
+  const cpf = String((fo && fo.customer_doc) || lead.cpf || '').replace(/\D/g, '');
+  if (!nome || !_cpfValido(cpf)) return { ok: false, st: 422, erro: 'Falta o nome ou o CPF do cliente no pedido.' };
+  const agoraS = Math.floor(Date.now() / 1000);
+  await _ensurePushTables(env);
+  const chave = 'plgrupo:' + String(lead.id) + ':' + String(Number(lead.end_corr && lead.end_corr.ts) || 0);
+  const res = await env.DB.prepare('INSERT OR IGNORE INTO push_avisos (chave, ts) VALUES (?, ?)').bind(chave, agoraS).run();
+  if (!(res && res.meta && res.meta.changes > 0)) return { ok: true, ja: true, id: 0, msg: 'Já estava na fila do bot.' };
+  let id = 0;
+  try {
+    await _botEnsureTables(env);
+    const r = await env.DB.prepare("INSERT INTO bot_outbox (ts, dia, tipo, jid, nome, texto, status, tent) VALUES (?, ?, 'logistica_end', ?, ?, ?, 'pend', 0) RETURNING id")
+      .bind(agoraS, _brDay(), String(L.grupo.id), String(L.grupo.nome || ''), _plTextoEnderecoNovo({ code, nome, cpf }, lead).slice(0, 4000)).first();
+    id = Number(r && r.id) || 0;
+    if (!id) throw new Error('a fila do bot nao devolveu o id');
+  } catch (e) {
+    console.error('PAYLOG endereco novo no grupo falhou ' + code + ' (lead ' + lead.id + '): ' + String((e && e.message) || e));
+    try { await env.DB.prepare('DELETE FROM push_avisos WHERE chave = ?').bind(chave).run(); }
+    catch (e2) { console.error('PAYLOG endereco novo: reserva presa ' + chave + ': ' + String((e2 && e2.message) || e2)); }
+    return { ok: false, st: 503, erro: 'Não consegui pôr na fila do bot. Tente de novo em instantes.' };
+  }
+  console.log('PAYLOG endereco novo no grupo ' + code + ' (item ' + id + ', por ' + u.id + ')');
+  const ag = await _botAgenteEstado(env);
+  return { ok: true, id, msg: !ag.vivo ? 'Na fila. O bot do PC está desligado; sai quando ele ligar.' : ag.estado === 'open' ? 'O Barbadinho manda no grupo em instantes.' : 'Na fila. O bot do PC está reconectando.' };
 }
 
 async function _avisaSaidaDeEtapa(env, u, lead, saiu, deCol) {
@@ -9400,6 +9488,7 @@ async function handleUpdateLead(req, env, leadId, ctx) {
   let _tentaRapido = !('col' in patch) || !_COLS_VENDA_CANCELADA.includes(String(patch.col || ''));
   let _errosRapido = 0;   // 3 recusas seguidas no caminho curto = volta pro de sempre (nunca vira "Conflito" por causa dele)
   const _t0 = Date.now();   // teto de 6 s do laco longo, igual ao handleMoveLead (ver o 409 no fim)
+  let _plGrupo = null;   // "Aprovar e mandar pra PayLog": a mensagem entra na fila UMA vez, fora das voltas do laco
   for (let attempt = 0; attempt < 10; attempt++) {
     const _rap = _tentaRapido ? await _leadRapidoLe(env, leadId, u) : null;
     if (_tentaRapido && !_rap) _tentaRapido = false;
@@ -9500,6 +9589,21 @@ async function handleUpdateLead(req, env, leadId, ctx) {
         lead.end_corr = { ...lead.end_corr, ok: Date.now(), ok_por: String(u.id) };
         if (!Array.isArray(lead.hist)) lead.hist = [];
         lead.hist.push({ from: lead.col, to: lead.col, who: 'kanban:' + String(u.id), time: now14(), note: 'endereço trocado na PayLog' });
+      }
+    }
+    // APROVAR E MANDAR PRA PAYLOG (21/12/2026, ver _plMandaEnderecoNoGrupo): a mensagem entra na fila
+    // ANTES de gravar. Se a gravacao perder a corrida, o proximo clique acha a reserva e so fecha a marca;
+    // o contrario (marca fechada e nada no grupo) deixaria o pedido fora de Parados sem ninguem ter pedido.
+    // Nao vai: nada e gravado e a tela mostra o motivo (endereco incompleto, grupo nao escolhido...).
+    if (patch.end_corr_pl === true) {
+      if (!dir) negados.push('end_corr_pl');
+      else if (lead.end_corr && typeof lead.end_corr === 'object' && !lead.end_corr.ok) {
+        if (!_plGrupo) _plGrupo = await _plMandaEnderecoNoGrupo(env, u, lead);
+        if (!_plGrupo.ok) return json({ ok: false, error: _plGrupo.erro }, _plGrupo.st || 422);
+        const _agora = Date.now();
+        lead.end_corr = { ...lead.end_corr, ok: _agora, ok_por: String(u.id), pl: _agora, ...(_plGrupo.id ? { pl_item: _plGrupo.id } : {}) };
+        if (!Array.isArray(lead.hist)) lead.hist = [];
+        lead.hist.push({ from: lead.col, to: lead.col, who: 'kanban:' + String(u.id), time: now14(), note: 'endereço novo mandado pra PayLog no grupo (' + String(lead.five_id).replace(/^PL-/i, '') + ')' });
       }
     }
     // QUEM CONFIRMOU SAI DE QUEM ESTA LOGADO, nao do corpo do pedido. Se viesse do navegador, o campo
@@ -9885,7 +9989,9 @@ async function handleUpdateLead(req, env, leadId, ctx) {
         ...(patch.pagamento_add ? { parcelas: Array.isArray(lead.pagamentos) ? lead.pagamentos.length : 0 } : {}),
         // A MARCA DO ENDERECO CORRIGIDO (21/12/2026): a tela nao rele o quadro depois da propria gravacao,
         // entao recebe a marca aqui pra o card trocar na hora ("falta trocar na PayLog" / saiu de Parados).
-        ...((_endCorr || patch.end_corr_ok === true) && lead.end_corr ? { end_corr: lead.end_corr } : {}),
+        ...((_endCorr || patch.end_corr_ok === true || patch.end_corr_pl === true) && lead.end_corr ? { end_corr: lead.end_corr } : {}),
+        // O que o botao "Aprovar e mandar pra PayLog" fez (a tela diz no aviso se o bot do PC esta de pe).
+        ...(_plGrupo && _plGrupo.ok ? { pl_grupo: { msg: String(_plGrupo.msg || ''), ja: !!_plGrupo.ja } } : {}),
       });
     }
     if (attempt < 9 && Date.now() - _t0 < 6000) { await _casEspera(attempt); continue; }   // perdeu a corrida de versao: espera o intervalo quieto e tenta de novo
