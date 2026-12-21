@@ -2516,7 +2516,13 @@ async function _cronPaylogAbertos(env) {
         if (gravados) console.log('PAYLOG varredura ' + (mundo || 'casa') + ': ' + gravados + ' pedido(s) atualizados');
       } catch (e) { console.log('PAYLOG varredura ' + (mundo || 'casa') + ' erro: ' + String((e && e.message) || e)); }
     }
-    try { await _plVigiaNaoLiberados(env); } catch (e) { console.log('PAYLOG nao liberados erro: ' + String((e && e.message) || e)); }
+    // A VIGIA QUE NAO ATUALIZA NAO PODE FICAR CALADA (21/12/2026). Uma consulta que falha mantem a lista
+    // velha de proposito (lista pela metade apagaria aviso de verdade), mas o retorno era ignorado: a
+    // coluna Parados do Kanban e as Aceitacoes seguiam com a lista de horas atras e ninguem sabia.
+    try {
+      const rv = await _plVigiaNaoLiberados(env);
+      if (rv && !rv.ok && !rv.normal) console.log('PAYLOG nao liberados: lista nao atualizada (' + String(rv.erro || 'falhou') + ')');
+    } catch (e) { console.log('PAYLOG nao liberados erro: ' + String((e && e.message) || e)); }
   } catch (e) { console.log('PAYLOG varredura erro: ' + String((e && e.message) || e)); }
 }
 
@@ -2559,7 +2565,7 @@ async function _plVigiaNaoLiberados(env, opts) {
   for (const code of codigos) {
     const r = await _plApi(env, '/api/v1/orders?per_page=5&search=' + encodeURIComponent(code), '');
     // Uma consulta falhou: a lista velha fica como esta. Lista pela metade apagaria aviso de verdade.
-    if (!r || !r.ok) return { ok: false, erro: String((r && r.erro) || 'falhou'), normal: !!(r && r.normal) };
+    if (!r || !r.ok) return { ok: false, erro: code + ': ' + String((r && r.erro) || 'falhou'), normal: !!(r && r.normal) };
     const o = (((r.dados && r.dados.data) || []).find((x) => x && String(x.code) === code)) || null;
     if (!o) continue;
     const st = String((o.platform_status && o.platform_status.value) || '').toLowerCase();
