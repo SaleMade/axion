@@ -2621,9 +2621,34 @@ async function _plAvisaNaoLiberados(env, itens, nomes, agoraS) {
     // Vai pro DONO da cobranca (lead.cob); pedido sem dono (a divisao ainda nao passou) ou com dono que
     // saiu vai pra todos os cobradores; dono da direcao ou do gerente nao chama cobrador (ja recebeu
     // acima); pedido de afiliado e pedido que a dash nao achou ficam de fora.
+    const leadsEnd = end.length ? await _plLeadsDosPedidos(env, end.map((x) => 'PL-' + x.code)) : new Map();
+    // O VENDEDOR DO PEDIDO TAMBEM (21/12/2026, pedido do Bruno: "sao eles que vao fazer a correcao, para
+    // que eles corrijam o endereco"). Ele corrige no proprio pedido (o Editar da ficha); a dash marca e
+    // avisa a direcao pra trocar na AfterPayLog (ver _avisaEnderecoCorrigido). Quem ja recebeu acima
+    // (direcao, gerente) nao recebe de novo; cobrador recebe o dele logo abaixo.
+    const jaAvisados = new Set([...operacao, ...(apoio.cobradoresDaCasa || [])]);
+    const porVend = new Map();
+    for (const it of end) {
+      const l = leadsEnd.get('PL-' + it.code);
+      const v = l && !l.afl ? String(l.at || '') : '';
+      if (!v || jaAvisados.has(v)) continue;
+      if (!porVend.has(v)) porVend.set(v, []);
+      porVend.get(v).push({ ...it, lead: String(l.id) });
+    }
+    for (const [id, lista] of porVend) {
+      const um = lista.length === 1;
+      await _wpParaPessoa(env, id, {
+        title: um ? 'PayLog pede o endereço certo' : 'PayLog pede o endereço certo de ' + lista.length + ' pedidos',
+        body: (um ? (nomes[lista[0].code] || 'Cliente') + ': a' : 'A') + ' PayLog não aceitou o endereço, quase sempre o CEP geral da cidade.'
+          + ' Fale com o cliente, pegue o CEP da rua e corrija o endereço no pedido.',
+        tag: 'pl-endereco', icon: '/icons/venda-192.png?v=2',
+        url: '/apps/projects/kanban' + (um ? '?pedido=' + encodeURIComponent(lista[0].lead) : ''),
+        aviso: true,
+      }, 'pl-endereco');
+    }
     if (end.length && (apoio.cobradoresDaCasa || []).length) {
       const cobs = new Set(apoio.cobradoresDaCasa);
-      const leads = await _plLeadsDosPedidos(env, end.map((x) => 'PL-' + x.code));
+      const leads = leadsEnd;
       const porCob = new Map();
       for (const it of end) {
         const l = leads.get('PL-' + it.code);
@@ -2659,16 +2684,18 @@ async function _plAvisaNaoLiberados(env, itens, nomes, agoraS) {
 async function _plLeadsDosPedidos(env, fids) {
   const out = new Map();
   if (!fids || !fids.length) return out;
-  const guarda = (r) => { for (const x of ((r && r.results) || [])) if (x && x.fid && !out.has(String(x.fid))) out.set(String(x.fid), { id: String(x.id || ''), cob: x.cob || '', afl: x.afl || '' }); };
+  const guarda = (r) => { for (const x of ((r && r.results) || [])) if (x && x.fid && !out.has(String(x.fid))) out.set(String(x.fid), { id: String(x.id || ''), cob: x.cob || '', afl: x.afl || '', at: x.at || '' }); };
   guarda(await env.DB.prepare("SELECT CAST(json_extract(j.value, '$.id') AS TEXT) AS id, CAST(json_extract(j.value, '$.five_id') AS TEXT) AS fid,"
-    + " CAST(json_extract(j.value, '$.cob') AS TEXT) AS cob, CAST(json_extract(j.value, '$.afl') AS TEXT) AS afl"
+    + " CAST(json_extract(j.value, '$.cob') AS TEXT) AS cob, CAST(json_extract(j.value, '$.afl') AS TEXT) AS afl,"
+    + " CAST(json_extract(j.value, '$.at') AS TEXT) AS at"
     + " FROM dashboard_state s, json_each(json_extract(s.data, '$.leads')) j"
     + " WHERE s.id = 1 AND json_extract(j.value, '$.five_id') IN (SELECT value FROM json_each(?))")
     .bind(JSON.stringify(fids)).all().catch(() => null));
   const faltam = fids.filter((f) => !out.has(String(f)));
   if (faltam.length) {
     guarda(await env.DB.prepare("SELECT CAST(id AS TEXT) AS id, CAST(json_extract(json, '$.five_id') AS TEXT) AS fid,"
-      + " CAST(json_extract(json, '$.cob') AS TEXT) AS cob, CAST(json_extract(json, '$.afl') AS TEXT) AS afl"
+      + " CAST(json_extract(json, '$.cob') AS TEXT) AS cob, CAST(json_extract(json, '$.afl') AS TEXT) AS afl,"
+      + " CAST(json_extract(json, '$.at') AS TEXT) AS at"
       + " FROM leads_arquivo WHERE json_extract(json, '$.five_id') IN (SELECT value FROM json_each(?))")
       .bind(JSON.stringify(faltam)).all().catch(() => null));
   }
@@ -9206,6 +9233,53 @@ async function _leadMoveRapido(env, u, leadId, col) {
 // Pedido de afiliado avisa o dono daquele mundo, nunca a casa. Nunca derruba a gravacao: o pedido ja mudou.
 const _ETAPA_LBL = { 'Cobrança': 'Cobrança', 'Enviado': 'Enviado', 'Rota de Entrega': 'Saiu para Entrega', 'Retirada': 'Retirar nos Correios', 'A Enviar': 'A enviar', 'Pago': 'Pagos' };
 const _etapaLbl = (c) => _ETAPA_LBL[_colCanon(c)] || _colCanon(c) || 'sem etapa';
+// ══ ENDERECO CORRIGIDO DEPOIS DE IR PRA PAYLOG (21/12/2026) ═════════════════════════════════════
+// Pedido do Bruno: "gostaria que ficasse disponivel essa coluna para os meus vendedores, porque sao eles
+// que vao fazer a correcao (...) eles fazendo essa correcao, o pedido e recadastrado la na Paylog".
+// A API do AfterPayLog so cria e lista pedido (conferido no OpenAPI de 21/12: /me, GET e POST /orders,
+// /tracking): nao troca endereco, nao aprova e nao cancela. Criar OUTRO pedido com o endereco novo
+// mandaria em dobro: o pedido parado la continua vivo e e aprovado depois (foi o que aconteceu em
+// 21/12, quando a AfterPayLog voltou do ar e aprovou 67 parados de uma vez). Entao a correcao do
+// vendedor fica no pedido da dash e a direcao e avisada pra trocar no painel deles, com o endereco
+// novo na ficha. Vale pra todo pedido da PayLog que ainda nao saiu (A Enviar, sem rastreio): mudar o
+// endereco depois do aceite sempre deixa a PayLog com o antigo, parado ou nao.
+const _END_PL_CAMPOS = ['cep', 'end', 'num', 'comp', 'bairro', 'cidade', 'uf', 'transp'];
+function _endCorrigidoNaDash(lead, antes) {
+  if (!lead || lead.afl || !/^PL-/i.test(String(lead.five_id || ''))) return false;
+  if (_colCanon(lead.col) !== 'A Enviar' || String(lead.track || '').trim()) return false;
+  return _END_PL_CAMPOS.some((k, i) => String(lead[k] == null ? '' : lead[k]) !== antes[i]);
+}
+async function _avisaEnderecoCorrigido(env, u, lead) {
+  try {
+    // um aviso por pedido por hora: quem corrige o CEP e depois o numero nao dispara dois
+    await _ensurePushTables(env);
+    const chave = 'endcorr:' + String(lead.id) + ':' + Math.floor(Date.now() / 3600000);
+    const res = await env.DB.prepare('INSERT OR IGNORE INTO push_avisos (chave, ts) VALUES (?, ?)').bind(chave, Math.floor(Date.now() / 1000)).run();
+    if (!(res && res.meta && res.meta.changes > 0)) return;
+    const quem = String((u && u.name) || 'Alguém').trim().split(/\s+/).slice(0, 2).join(' ');
+    const cliente = String(lead.nome || 'Cliente').trim().slice(0, 60);
+    const titulo = 'Endereço corrigido: falta trocar na PayLog';
+    const corpo = quem + ' corrigiu o endereço de ' + cliente + ' (' + [lead.cidade, lead.uf].filter(Boolean).join('/') + '). Troque na AfterPayLog: o endereço novo está no pedido.';
+    const link = '/apps/projects/kanban?pedido=' + encodeURIComponent(String(lead.id));
+    const r = await env.DB.prepare("SELECT id, name, role FROM users WHERE COALESCE(archived,0)=0 AND (afiliado_id IS NULL OR afiliado_id='')").all();
+    const alvos = ((r && r.results) || []).filter((x) => (isDirector(x) || isGerente(x)) && String(x.id) !== String(u.id)).map((x) => String(x.id));
+    let gravou = false;
+    for (let t = 0; t < 8 && !gravou; t++) {
+      const lido = await _estadoLe(env, ['notifs']);
+      if (!lido) break;
+      const ns = Array.isArray(lido.data.notifs) ? lido.data.notifs : [];
+      const nid = ns.reduce((m, n) => Math.max(m, Number(n && n.id) || 0), 0) + 1;
+      const novo = { id: nid, type: 'endereco', title: titulo, description: corpo, to: 'diretor', from_id: String(u.id), unread: true, ts: Math.floor(Date.now() / 1000), ref: 'lead:' + String(lead.id), link };
+      gravou = !!(await _estadoGrava(env, lido, { notifs: [novo, ...ns].slice(0, 200) }, 'aviso-endereco:' + String(u.id)));
+      if (!gravou) await _casEspera(t);
+    }
+    if (!gravou) console.error('[aviso endereco] nao entrou no sino: lead ' + lead.id);
+    if (!alvos.length || !(await _wpChaves(env))) return;
+    const tag = 'endcorr' + _wpTopico(String(lead.id));
+    for (const id of alvos) await _wpParaPessoa(env, id, { title: titulo, body: corpo, tag, icon: '/icons/venda-192.png?v=2', url: link, aviso: true }, tag);
+  } catch (e) { console.error('[aviso endereco] falhou no lead ' + String(lead && lead.id) + ': ' + String((e && e.stack) || e)); }
+}
+
 async function _avisaSaidaDeEtapa(env, u, lead, saiu, deCol) {
   try {
     const quem = String((u && u.name) || 'O cobrador').trim().split(/\s+/).slice(0, 2).join(' ');
@@ -9396,8 +9470,26 @@ async function handleUpdateLead(req, env, leadId, ctx) {
       && Math.abs(_precoDoKit(patch.trat) - (Number(patch.vl) || 0)) < 0.01;
     const _podeVl = dir || (owns && _vlDeCatalogo);
     const _tratAntes = String(lead.trat || '');   // guardado antes do SCALAR sobrescrever (ver link de cobranca abaixo)
+    const _endAntes = _END_PL_CAMPOS.map((k) => String(lead[k] == null ? '' : lead[k]));
     if (canManage || owns) { for (const k of SCALAR) { if (k in patch) lead[k] = patch[k]; } }
     else nega(false, ...SCALAR);
+    // O ENDERECO MUDOU DEPOIS DE IR PRA PAYLOG (21/12/2026, ver _endCorrigidoNaDash). A PayLog continua
+    // com o endereco antigo: a marca poe o pedido na coluna Parados ("falta trocar na PayLog") e avisa
+    // a direcao depois de gravar. "Ja troquei na PayLog" (end_corr_ok) e da direcao e do gerente.
+    const _endCorr = (canManage || owns) && _endCorrigidoNaDash(lead, _endAntes);
+    if (_endCorr) {
+      lead.end_corr = { ts: Date.now(), por: String(u.id) };
+      if (!Array.isArray(lead.hist)) lead.hist = [];
+      lead.hist.push({ from: lead.col, to: lead.col, who: 'kanban:' + String(u.id), time: now14(), note: 'endereço corrigido na dash: falta trocar na PayLog (' + String(lead.five_id).replace(/^PL-/i, '') + ')' });
+    }
+    if (patch.end_corr_ok === true) {
+      if (!dir) negados.push('end_corr_ok');
+      else if (lead.end_corr && typeof lead.end_corr === 'object' && !lead.end_corr.ok) {
+        lead.end_corr = { ...lead.end_corr, ok: Date.now(), ok_por: String(u.id) };
+        if (!Array.isArray(lead.hist)) lead.hist = [];
+        lead.hist.push({ from: lead.col, to: lead.col, who: 'kanban:' + String(u.id), time: now14(), note: 'endereço trocado na PayLog' });
+      }
+    }
     // QUEM CONFIRMOU SAI DE QUEM ESTA LOGADO, nao do corpo do pedido. Se viesse do navegador, o campo
     // nao serviria de prova: qualquer um poderia gravar o nome de outra pessoa. Desmarcar limpa os
     // dois, senao ficaria "ninguem confirmou, mas fulano confirmou" na mesma linha.
@@ -9753,6 +9845,10 @@ async function handleUpdateLead(req, env, leadId, ctx) {
       // uma vez por gravacao. Vai no fundo (waitUntil) pra nao segurar a tela dele.
       // O GERENTE TAMBEM AVISA (12/12/2026): ele pode desfazer pagamento como a direcao, e o dinheiro
       // continua sendo assunto da direcao. Mesmo aviso do cobrador, com o nome dele no titulo.
+      if (_endCorr) {
+        const _ae = _avisaEnderecoCorrigido(env, u, lead);
+        if (ctx && ctx.waitUntil) ctx.waitUntil(_ae); else await _ae;
+      }
       const _saiu = (_souCobrador || isGerente(u)) ? _saidaAvisada(_antesEtapa, lead) : '';
       if (_saiu) {
         const _av = _avisaSaidaDeEtapa(env, u, lead, _saiu, _antesEtapa.col);
@@ -9775,6 +9871,9 @@ async function handleUpdateLead(req, env, leadId, ctx) {
         // A PROVA DA PARCELA (05/11/2026): quantas parcelas o pedido ficou tendo. Servidor que nao
         // conhece pagamento_add responde ok sem isto, e a ficha do app sabe que NAO registrou.
         ...(patch.pagamento_add ? { parcelas: Array.isArray(lead.pagamentos) ? lead.pagamentos.length : 0 } : {}),
+        // A MARCA DO ENDERECO CORRIGIDO (21/12/2026): a tela nao rele o quadro depois da propria gravacao,
+        // entao recebe a marca aqui pra o card trocar na hora ("falta trocar na PayLog" / saiu de Parados).
+        ...((_endCorr || patch.end_corr_ok === true) && lead.end_corr ? { end_corr: lead.end_corr } : {}),
       });
     }
     if (attempt < 9 && Date.now() - _t0 < 6000) { await _casEspera(attempt); continue; }   // perdeu a corrida de versao: espera o intervalo quieto e tenta de novo
