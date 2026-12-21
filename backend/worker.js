@@ -43361,7 +43361,8 @@ function _wpAvisoVenda(papel, o, cfg) {
     // MESMO TITULO PRA TODO MUNDO (23/09/2026, pedido do Bruno). Era "Sua venda foi paga", fixo no
     // codigo, entao o titulo que ele escolhe em Configuracoes > Aplicativo valia pra ele e pro
     // afiliado mas nao pro vendedor. O que muda por cargo e o NUMERO, nao a manchete.
-    return Object.assign({}, base, { title: c.titulo, body: _wpBRL(o.comissao) + ' de comissão' + extra, url: '/app/comissoes' });
+    // `quitou` (21/12/2026): o pedido teve parte paga ja avisada, e o numero e so o do resto.
+    return Object.assign({}, base, { title: c.titulo, body: _wpBRL(o.comissao) + ' de comissão' + (o.quitou ? ' · o cliente quitou' : '') + extra, url: '/app/comissoes' });
   }
   if (papel === 'afiliado') {
     return Object.assign({}, base, {
@@ -43375,6 +43376,106 @@ function _wpAvisoVenda(papel, o, cfg) {
 // O valor da venda pelo mesmo criterio que o resto do worker usa (valor_neg so vale quando > 0:
 // zero ali quer dizer "sem desconto registrado", nao "pagou zero").
 const _wpValor = (l) => (Number(l && l.valor_neg) > 0 ? Number(l.valor_neg) : Number((l && l.vl) || 0)) || 0;
+
+// ── O AVISO DA PARTE PAGA (21/12/2026) ────────────────────────────────────────────────────────
+// Pedido do Bruno: "se o cliente pagou so metade (...) o vendedor e meu cobrador ja conseguem ver esse
+// valor (...) eles vao recebendo notificacoes e a parte dele referente ao que o cliente ja pagou". A
+// comissao da parte ja contava desde 27/11 (telas e saque); faltava o aviso no celular. Cada parcela
+// nova de pedido ainda nao quitado vira UM aviso: o vendedor ve a comissao dele sobre a parcela e o
+// dono da cobranca ve quanto entrou e a comissao dele. Quando o cliente quita, o aviso de venda diz so
+// o que ainda nao tinha sido avisado: sem isso a soma dos avisos passaria da comissao do pedido.
+//
+// A MARCA DE "JA AVISEI" e a mesma tabela dos outros avisos (push_avisos), uma chave por parcela:
+// 'parte:<pedido>:<ts da parcela>:<valor em centavos>'. Ela vive 120 dias, nao os 4 das outras (a faxina
+// do _cronPush pula essas): entre a primeira parte e a quitacao passa um mes, e o aviso final precisa
+// saber o que ja foi dito. O valor mora na chave pra o aviso final somar sem ler o estado.
+const _WP_PARTE = 'parte:';
+const _WP_PARTE_VIDA_S = 120 * 86400;
+// Parcela do pagamento_add vem em segundos; a antiga da Payt, em ms (ver _primeiraParteMs).
+const _wpTsParcela = (p) => { const t = Number(p && p.ts) || 0; return t > 1e12 ? Math.floor(t / 1000) : t; };
+const _wpCentavos = (v) => Math.round((Number(v) || 0) * 100);
+const _wpChaveParte = (l, p) => _WP_PARTE + String(l && l.id) + ':' + _wpTsParcela(p) + ':' + _wpCentavos(p && p.valor);
+// As chaves de UM pedido numa faixa do indice da chave primaria (LIKE nao usa esse indice): ';' vem
+// logo depois de ':' na tabela de caracteres.
+const _wpFaixaParte = (l) => [_WP_PARTE + String(l && l.id) + ':', _WP_PARTE + String(l && l.id) + ';'];
+// As parcelas que ainda podem virar aviso: pedido NAO pago (o pago e do aviso de venda), parcela com
+// valor e paga desde `desde` (segundos).
+function _wpPartesNovas(l, desde) {
+  if (!l || _ehPago(l)) return [];
+  return (Array.isArray(l.pagamentos) ? l.pagamentos : []).filter((p) => p && Number(p.valor) > 0 && _wpTsParcela(p) >= desde);
+}
+// O texto do aviso da parte. O cliente so aparece no do vendedor se a direcao ligou (igual ao de venda);
+// o do cobrador sempre diz de quem e, como o "Cobranca recebida".
+function _wpAvisoParte(papel, o, cfg) {
+  const c = cfg || { cliente: false, produto: false };
+  const base = { tag: o.tag, icon: '/icons/venda-192.png?v=2', url: '/app/comissoes' };
+  if (papel === 'vendedor') {
+    const extra = (c.produto && o.prod ? ' · ' + o.prod : '') + (c.cliente && o.cliente ? ' · ' + o.cliente : '');
+    return Object.assign({}, base, { title: 'Pagamento parcial', body: _wpBRL(o.comissao) + ' de comissão' + extra });
+  }
+  return Object.assign({}, base, {
+    title: 'Parte recebida',
+    body: _wpBRL(o.valor) + ' de ' + o.quem + (Number(o.comissao) > 0 ? ' · ' + _wpBRL(o.comissao) + ' de comissão' : ''),
+  });
+}
+// A taxa do dono da cobranca neste pedido: a congelada (cob_pct) ou, antes do carimbo da varredura, a do
+// cadastro dele. So cobrador da casa em pedido da casa (o do afiliado nao paga cobranca da casa).
+function _wpTaxaCobrador(l, uc) {
+  if (!l || l.afl || !uc || uc.afiliado_id || String(uc.role || '').toLowerCase() !== 'cobrador') return null;
+  return Number(l.cob_pct) || Number(uc.com_pct) || 0;
+}
+// O que as partes deste pedido ja avisaram, em reais. Erro de leitura = 0: o aviso final sai com a
+// comissao inteira (repetir um numero e menos grave do que esconder um).
+async function _wpParteJaAvisada(env, l) {
+  if (!(Array.isArray(l && l.pagamentos) && l.pagamentos.some((p) => p && Number(p.valor) > 0))) return 0;
+  const [de, ate] = _wpFaixaParte(l);
+  const r = await env.DB.prepare('SELECT chave FROM push_avisos WHERE chave >= ? AND chave < ?').bind(de, ate).all()
+    .catch((e) => { console.error('[push] nao li as partes ja avisadas do pedido ' + String(l.id) + ': ' + String((e && e.message) || e)); return null; });
+  let centavos = 0;
+  for (const x of ((r && r.results) || [])) centavos += Number(String(x.chave).split(':').pop()) || 0;
+  return centavos / 100;
+}
+// O corte das partes: so parcela paga DEPOIS de este aviso existir vira aviso. Sem isso a primeira
+// batida avisaria de uma vez as partes dos ultimos 2 dias. Primeira vez: marca a hora e devolve 0.
+async function _wpCorteParte(env, agora) {
+  const c = Number(await _readConfig(env, 'push_corte_parte')) || 0;
+  if (c) return c;
+  await _writeConfig(env, 'push_corte_parte', String(agora))
+    .catch((e) => console.error('[push] nao gravei o corte das partes: ' + String((e && e.message) || e)));
+  return 0;
+}
+// UMA PARCELA VIRA AVISO. Mesma trava do aviso de venda: reserva antes de mandar e so desfaz quando da
+// pra afirmar que ninguem recebeu (_wpDeveDesfazer). Devolve 1 quando reservou (conta no teto da rodada).
+async function _wpAvisarParte(env, l, p, apoio) {
+  const chave = _wpChaveParte(l, p);
+  const res = await env.DB.prepare('INSERT OR IGNORE INTO push_avisos (chave, ts) VALUES (?, ?)')
+    .bind(chave, Math.floor(Date.now() / 1000)).run()
+    .catch((e) => { console.error('[push] nao reservei a parte ' + chave + ': ' + String((e && e.message) || e)); return null; });
+  if (!res || !res.meta || !(res.meta.changes > 0)) return 0;
+  const valor = _wpCentavos(p.valor) / 100;
+  // Cada parte e um aviso proprio no celular (a etiqueta do aviso de venda trocaria um pelo outro).
+  const topico = _wpTopico('p' + String(l.id) + '_' + _wpTsParcela(p));
+  const cliente = String(l.nome || '').trim().split(/\s+/).slice(0, 2).join(' ');
+  const prod = String(l.prod || '').trim();
+  const placar = { tentados: 0, entregues: 0, recusados: 0, incertos: 0, mortos: 0 };
+  const at = String(l.at || '');
+  const dono = at ? apoio.porId[at] : null;
+  if (dono && !isDirector(dono)) {
+    const c = _wpComissaoVendedor(valor, l, dono, apoio.pctPorAfl[String(l.afl || '')]);
+    if (c.comissao > 0) await _wpParaPessoa(env, at, _wpAvisoParte('vendedor', { valor, comissao: c.comissao, cliente, prod, tag: topico }, apoio.cfgAviso), topico, placar);
+  }
+  const cob = String(l.cob || '');
+  const pctCob = cob ? _wpTaxaCobrador(l, apoio.porId[cob]) : null;
+  if (pctCob != null) {
+    await _wpParaPessoa(env, cob, _wpAvisoParte('cobrador', { valor, comissao: valor * pctCob / 100, quem: _wpQuemCobrar(l), tag: topico }, apoio.cfgAviso), topico, placar);
+  }
+  if (_wpDeveDesfazer(placar)) {
+    await env.DB.prepare('DELETE FROM push_avisos WHERE chave = ?').bind(chave).run()
+      .catch((e) => console.error('[push] nao desfiz a reserva da parte ' + chave + ': ' + String((e && e.message) || e)));
+    return 0;
+  }
+  return 1;
+}
 
 // ── OS DADOS DE APOIO DO AVISO ────────────────────────────────────────────────────────────────
 // Quem e diretor da casa, a taxa de cada afiliado e o texto escolhido em Configuracoes. A varredura
@@ -43606,14 +43707,26 @@ async function _wpAvisarLead(env, l, apoio) {
     }
   }
 
-  // O COBRADOR RECEBE QUE A COBRANCA DELE ENTROU. Nao e o aviso de venda com outro rotulo: nao fala
-  // em comissao (ele tem salario fixo) nem em faturamento, e so sai pro pedido que passou pela fila.
-  // E so da CASA (item 30): a cobranca do mundo do afiliado nao e do nosso cobrador.
-  if (!doAfiliado && apoio.cobradoresDaCasa && apoio.cobradoresDaCasa.length && _wpEraCobranca(l)) {
+  // O QUE ENTROU AGORA (21/12/2026). Se o pedido teve parte paga ja avisada (ver O AVISO DA PARTE PAGA),
+  // vendedor e cobrador ja receberam aquela parte: aqui vai so o resto, e a soma dos avisos fecha com a
+  // comissao do pedido. Sem parte avisada e o valor do pedido, como sempre foi. A direcao, acima, segue
+  // vendo o valor inteiro da venda. A base e a do saldo do saque (_saldoComissao): a ficha, se houver.
+  const jaAvisado = await _wpParteJaAvisada(env, l);
+  const quitou = jaAvisado > 0;
+  const ficha = (Array.isArray(l.pagamentos) ? l.pagamentos : []).reduce((s, p) => s + (Number(p && p.valor) || 0), 0);
+  const agoraEntrou = quitou ? Math.max(0, _wpCentavos((ficha > 0 ? ficha : valor) - jaAvisado) / 100) : valor;
+
+  // O COBRADOR RECEBE QUE A COBRANCA DELE ENTROU. Nao e o aviso de venda com outro rotulo: nao fala em
+  // faturamento, e so sai pro pedido que passou pela fila. E so da CASA (item 30): a cobranca do mundo do
+  // afiliado nao e do nosso cobrador. O DONO da cobranca ve tambem a comissao dele (21/12/2026: o cobrador
+  // ganha comissao desde 29/10; a parte paga ja avisava, o resto tem que avisar igual).
+  if (!doAfiliado && apoio.cobradoresDaCasa && apoio.cobradoresDaCasa.length && _wpEraCobranca(l) && agoraEntrou > 0) {
+    const pctDono = l.cob ? _wpTaxaCobrador(l, apoio.porId[String(l.cob)]) : null;
     for (const id of apoio.cobradoresDaCasa) {
+      const com = id === String(l.cob || '') && pctDono ? agoraEntrou * pctDono / 100 : 0;
       await _wpParaPessoa(env, id, {
         title: 'Cobrança recebida',
-        body: _wpBRL(valor) + ' de ' + _wpQuemCobrar(l),
+        body: _wpBRL(agoraEntrou) + ' de ' + _wpQuemCobrar(l) + (quitou ? ' · quitou' : '') + (com > 0 ? ' · ' + _wpBRL(com) + ' de comissão' : ''),
         tag: topico, icon: '/icons/venda-192.png?v=2', url: '/app/agenda',
       }, topico, placar);
     }
@@ -43622,10 +43735,10 @@ async function _wpAvisarLead(env, l, apoio) {
   // O VENDEDOR recebe a COMISSAO DELE.
   const at = String(l.at || '');
   const dono = at ? apoio.porId[at] : null;
-  if (dono && !isDirector(dono)) {
-    const c = _wpComissaoVendedor(valor, l, dono, apoio.pctPorAfl[String(l.afl || '')]);
+  if (dono && !isDirector(dono) && agoraEntrou > 0) {
+    const c = _wpComissaoVendedor(agoraEntrou, l, dono, apoio.pctPorAfl[String(l.afl || '')]);
     if (c.comissao > 0) {
-      await _wpParaPessoa(env, at, _wpAvisoVenda('vendedor', { valor, comissao: c.comissao, cliente, prod, tag: topico }, apoio.cfgAviso), topico, placar);
+      await _wpParaPessoa(env, at, _wpAvisoVenda('vendedor', { valor, comissao: c.comissao, cliente, prod, tag: topico, quitou }, apoio.cfgAviso), topico, placar);
     }
   }
 
@@ -43784,7 +43897,10 @@ async function _cronPush(env) {
   // seguinte, em vez de ser pulada em silencio.
   // A faxina da trava vem ANTES do atalho: presa depois dele, ela nao rodaria justamente nas horas
   // paradas (madrugada, fim de semana), que sao as unicas em que sobra folga pra fazer faxina.
-  await env.DB.prepare('DELETE FROM push_avisos WHERE ts < ?').bind(agora - _WP_JANELA_S * 2).run().catch(() => {});
+  // A marca da PARTE PAGA fica 120 dias (ver O AVISO DA PARTE PAGA): o aviso final le ela pra dizer so o resto.
+  await env.DB.prepare("DELETE FROM push_avisos WHERE ts < ? AND NOT (chave >= 'parte:' AND chave < 'parte;')").bind(agora - _WP_JANELA_S * 2).run().catch(() => {});
+  await env.DB.prepare("DELETE FROM push_avisos WHERE chave >= 'parte:' AND chave < 'parte;' AND ts < ?").bind(agora - _WP_PARTE_VIDA_S).run()
+    .catch((e) => console.error('[push] faxina das partes falhou: ' + String((e && e.message) || e)));
 
   const vRow = await env.DB.prepare('SELECT version FROM dashboard_state WHERE id = 1').first().catch(() => null);
   const vAgora = Number(vRow && vRow.version) || 0;
@@ -43802,6 +43918,20 @@ async function _cronPush(env) {
     if (!(_wpQuandoPagou(l) >= desde)) continue;
 
     feitos += await _wpAvisarLead(env, l, apoio);
+  }
+
+  // AS PARTES PAGAS (21/12/2026, ver O AVISO DA PARTE PAGA). Depois das vendas e no mesmo teto da rodada:
+  // a parte de quem pagou e quitou no mesmo minuto ja saiu acima, inteira, no aviso de venda.
+  const corteParte = feitos < _WP_POR_RODADA ? await _wpCorteParte(env, agora) : 0;
+  if (corteParte) {
+    const desdeParte = Math.max(corteParte, agora - _WP_JANELA_S);
+    for (const l of leads) {
+      if (feitos >= _WP_POR_RODADA) break;
+      for (const p of _wpPartesNovas(l, desdeParte)) {
+        if (feitos >= _WP_POR_RODADA) break;
+        feitos += await _wpAvisarParte(env, l, p, apoio);
+      }
+    }
   }
 
   // SO MARCA A VERSAO COMO VISTA SE A VARREDURA CHEGOU AO FIM. Batendo no teto por rodada existe
