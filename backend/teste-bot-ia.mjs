@@ -233,6 +233,7 @@ function monta(mundo) {
     if (/FROM push_subs/.test(sql)) return { results: [{ n: ('pushSubs' in mundo ? mundo.pushSubs : mundo.push) ? 1 : 0 }], meta: {} };
     // users: equipe inteira, so vendedores, so cobradores, e o mapa id -> nome
     if (/SELECT id, name, role FROM users/.test(sql)) return { results: users.slice().sort((p, q) => ((ordem[p.role] ?? 4) - (ordem[q.role] ?? 4)) || porNome(p, q)).map((u) => ({ id: u.id, name: u.name, role: u.role })), meta: {} };
+    if (/FROM users/.test(sql) && /lower\(role\) IN \('atendente','gerente'\)/.test(sql)) return { results: users.filter((u) => u.role === 'atendente' || u.role === 'gerente').sort(porNome).map((u) => ({ id: u.id, name: u.name })), meta: {} };
     if (/FROM users/.test(sql) && /lower\(role\)='atendente'/.test(sql)) return { results: users.filter((u) => u.role === 'atendente').sort(porNome).map((u) => ({ id: u.id, name: u.name })), meta: {} };
     if (/FROM users/.test(sql) && /lower\(role\)='cobrador'/.test(sql)) return { results: users.filter((u) => u.role === 'cobrador').sort(porNome).map((u) => ({ id: u.id, name: u.name })), meta: {} };
     if (/SELECT id, name FROM users/.test(sql)) return { results: (mundo.users || USERS).map((u) => ({ id: u.id, name: u.name })), meta: {} };

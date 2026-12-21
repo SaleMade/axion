@@ -14044,7 +14044,7 @@ async function _botEquipe(env) {
   const r = await env.DB.prepare("SELECT id, name, role FROM users WHERE COALESCE(archived,0)=0 AND (afiliado_id IS NULL OR afiliado_id='') ORDER BY CASE lower(role) WHEN 'atendente' THEN 0 WHEN 'cobrador' THEN 1 WHEN 'diretor' THEN 2 WHEN 'socio' THEN 3 ELSE 4 END, name").all().catch(() => null);
   // O GERENTE, PRO BOT, E VENDEDOR (19/12/2026): ele continua vendendo ate 31/12 e o bot conta os pedidos
   // dele, responde os numeros dele e avisa a direcao quando o numero dele cai, como de qualquer vendedor.
-  return ((r && r.results) || []).map((u) => { const role = String(u.role || '').toLowerCase(); return { id: String(u.id), nome: String(u.name || u.id), role: role === 'gerente' ? 'atendente' : role }; });
+  return ((r && r.results) || []).map((u) => { const role = String(u.role || '').toLowerCase(); return { id: String(u.id), nome: String(u.name || u.id), role: role === 'gerente' ? 'atendente' : role, gerente: role === 'gerente' }; });
 }
 const _botZero = () => ({ pedidos: 0, valor: 0, entrega: 0, antecipados: 0, futuras: 0, leads: 0, conversao: 0, pagos: 0, pagos_antigos: 0, aguardando: 0 });
 // OS NUMEROS DO PERIODO, por vendedor e o geral. `tipo` 'diario' (o dia) ou 'semanal' (a semana que
@@ -15927,15 +15927,17 @@ async function _botIaQuem(env, cfg, st, deJid, deFone) {
   }
   const u = achou ? porId.get(String(achou.id)) : null;
   if (!u) return { id: '', nome: '', role: '', chefe: false, equipe };
-  return { id: u.id, nome: u.nome, role: u.role, chefe: u.role === 'diretor' || u.role === 'socio', equipe };
+  return { id: u.id, nome: u.nome, role: u.role, gerente: !!u.gerente, chefe: u.role === 'diretor' || u.role === 'socio', equipe };
 }
 // Quem COMANDA a operacao pro bot: a direcao e o gerente (cargo de 12/12/2026). `chefe` continua sendo so diretor e socio
 // (valor em reais, sala da direcao, "quem contou e da direcao"); o gerente ensina regra, marca lembrete pros outros e ve a
 // ficha e o historico de problemas do time.
 // Quem VENDE (numero em roleta de pressel): o vendedor e o gerente, que segue vendendo. Sem isso o gerente perdia o
 // diagnostico de lead e de queda no dia em que mudasse de cargo (segunda revisao, 18/12/2026).
+// Desde 19/12/2026 o `_botEquipe` ja entrega o gerente com role 'atendente' (pro podio, a meta e os numeros dele)
+// e a marca `gerente: true`: e ela que diz quem comanda. O `role === 'gerente'` fica pra lista que nao passou por la.
 const _botVende = (role) => role === 'atendente' || role === 'gerente';
-const _botIaComanda = (q) => !!(q && (q.chefe || q.role === 'gerente'));
+const _botIaComanda = (q) => !!(q && (q.chefe || q.gerente || q.role === 'gerente'));
 
 // ─── Freios: contam CHAMADAS a IA, por grupo e por pessoa, mais a pausa de cota ───
 async function _botIaQuotaAte(env) {
@@ -20660,7 +20662,7 @@ async function _botIaMensagem(env, cfg, b, extra) {
     // Quem escreve no grupo de teste conta como a pessoa escolhida; sem ninguem escolhido, como quem ligou o teste.
     const equipe = await _botEquipe(env);
     const u = equipe.find((e) => e.id === String(ia.teste.quem_id || ia.teste.por || ''));
-    quemTeste = u ? { id: u.id, nome: u.nome, role: u.role, chefe: u.role === 'diretor' || u.role === 'socio', equipe } : { id: '', nome: '', role: '', chefe: false, equipe };
+    quemTeste = u ? { id: u.id, nome: u.nome, role: u.role, gerente: !!u.gerente, chefe: u.role === 'diretor' || u.role === 'socio', equipe } : { id: '', nome: '', role: '', chefe: false, equipe };
   }
   const r = await _botIaResponder(env, cfg, { ...b, texto: textoMsg, citado: citadoMsg, grupo: sala ? 'cob' : grupo, de_jid: deJid, de_fone: deFone, de_nome: deNome }, grupoTeste ? { grupoTeste: true, quem: quemTeste, reage } : sala ? { sala: true, reage } : { reage });
   if (r.acao === 'visto') {
@@ -26113,7 +26115,7 @@ async function handleBotIaTeste(req, env) {
   const cfg = await _botCfgLer(env, true);
   const equipe = await _botEquipe(env);
   const quemU = equipe.find((e) => e.id === String(b.quem_id || '')) || null;
-  const quem = quemU ? { id: quemU.id, nome: quemU.nome, role: quemU.role, chefe: quemU.role === 'diretor' || quemU.role === 'socio', equipe } : { id: '', nome: '', role: '', chefe: false, equipe };
+  const quem = quemU ? { id: quemU.id, nome: quemU.nome, role: quemU.role, gerente: !!quemU.gerente, chefe: quemU.role === 'diretor' || quemU.role === 'socio', equipe } : { id: '', nome: '', role: '', chefe: false, equipe };
   const r = await _botIaResponder(env, cfg, { grupo, jid: _botIaGrupoCfg(cfg, grupo).id || '', msg_id: '', de_jid: '', de_fone: '', de_nome: quem.nome || 'Teste', texto, tipo: 'texto', menciona: true, responde: false, citado: '', ts: Math.floor(Date.now() / 1000) }, { teste: true, quem });
   try {
     await env.DB.prepare('INSERT INTO bot_chat (ts, dia, grupo, jid, msg_id, de_jid, de_fone, de_nome, quem_id, texto, acao, resposta, motivo, modelo, ms, chamadas, alerta) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
