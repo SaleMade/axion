@@ -248,7 +248,7 @@ function monta(mundo) {
     if (/FROM swweb_conn WHERE ts > \?/.test(sql)) return { results: (mundo.conn || []).filter((x) => Number(x.ts) > Number(a[0])), meta: {} };
     if (/INSERT INTO bot_casos/.test(sql)) { casos.push({ id: casos.length + 1, ts: a[0], dia: a[1], grupo: a[2], quem_id: a[3], quem_nome: a[4], tipo: a[5], fim: a[6], achado: a[7], texto: a[8] }); return um; }
     if (/FROM bot_casos WHERE quem_id = \?/.test(sql)) return { results: casos.filter((x) => x.quem_id === a[0] && Number(x.ts) > Number(a[1])).sort(desc).slice(0, 40), meta: {} };
-    if (/FROM bot_casos WHERE ts >= \?/.test(sql)) return { results: casos.filter((x) => Number(x.ts) >= Number(a[0]) && Number(x.ts) < Number(a[1])).sort(desc), meta: {} };
+    if (/FROM bot_casos WHERE ts >= \?/.test(sql)) { if (mundo.casosFalha) throw new Error('D1_ERROR: banco fora do ar (teste)'); return { results: casos.filter((x) => Number(x.ts) >= Number(a[0]) && Number(x.ts) < Number(a[1])).sort(desc), meta: {} }; }
     if (/INSERT INTO bot_mem/.test(sql)) { const id = mems.length + 1; mems.push({ id, ts: a[0], por: a[1], por_nome: a[2], escopo: a[3], texto: a[4], ativo: 1 }); return { results: [], meta: { changes: 1, last_row_id: id } }; }
     if (/FROM bot_mem WHERE ativo = 1/.test(sql)) return { results: mems.filter((x) => x.ativo === 1), meta: {} };
     if (/UPDATE bot_mem SET ativo = 0/.test(sql)) { const x = mems.find((r) => r.id === Number(a[0]) && r.ativo === 1); if (!x) return vazio; x.ativo = 0; return um; }
@@ -3198,6 +3198,11 @@ titulo('46. O Barbadinho resolve: diagnostico do app e do lead, o complemento do
     conf(r.acao === 'respondeu' && m.chamadas.length === 0 && /^\*Problemas relatados nos grupos\*/.test(r.resposta) && /Guilherme: 2 quedas de número \(final 2248, 0026\)\nKevin: 1 problema no app/.test(r.resposta) && !/sem lead/.test(r.resposta), 'a direcao pede o historico de problemas: por pessoa, do periodo, sem IA');
     r = await m.api._botIaResponder(m.env, cfgDe(m.api), marcado('quem mais teve problema essa semana?'));
     conf(m.chamadas.length === 1, 'vendedor pedindo o historico vai pra IA (so a direcao ve)');
+    // BANCO FORA DO AR NAO VIRA "nenhum problema relatado" (ronda de 21/12/2026): a falha de leitura
+    // respondia como se a semana tivesse sido limpa, sem log. Agora o bot admite que nao conseguiu ler.
+    const mF = monta({ ...MUNDO, casosFalha: true, casos: [{ id: 1, ts: A - 3600, quem_id: GUI, quem_nome: 'Guilherme', tipo: 'caiu', fim: '2248' }] });
+    r = await mF.api._botIaResponder(mF.env, cfgDe(mF.api), marcado('quem mais teve problema essa semana?', BRUNO));
+    conf(r.acao === 'respondeu' && /não consegui ler o histórico/.test(r.resposta) && !/nenhum problema relatado/.test(r.resposta) && !/Problemas relatados/.test(r.resposta), 'banco fora do ar: o bot admite que nao leu, em vez de "nenhum problema relatado"');
   }
 
   // ── o manual sabe das funcoes novas ──

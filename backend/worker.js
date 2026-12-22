@@ -18996,7 +18996,7 @@ async function _botDiag(env, st, alvo, o) {
   const papelDe = (wid) => { const t = (Array.isArray(st && st.wa_statuses) ? st.wa_statuses : []).find((x) => x && String(x.id).toLowerCase() === wid); return t ? _papelSt(t) : wid; };
   const n8s = chips.map((c) => _bot8(c.num)).filter(Boolean);
   const lista = JSON.stringify(n8s);
-  const todos = async (sql, ...a) => { try { const r = await env.DB.prepare(sql).bind(...a).all(); return (r && r.results) || []; } catch (_) { return []; } };
+  const todos = async (sql, ...a) => { try { const r = await env.DB.prepare(sql).bind(...a).all(); return (r && r.results) || []; } catch (e) { console.error('[bot] consulta do diagnostico falhou (' + String(sql).slice(0, 60) + '...):', e && e.message || e); return []; } };
   const [rConn, rQueda, rUso, rLog, rVisto, rVivos, pubTxt, rCasos, leads, pubMacTxt] = await Promise.all([
     n8s.length ? todos('SELECT nk, st, ts, queda FROM swweb_conn WHERE substr(nk,-8) IN (SELECT value FROM json_each(?))', lista) : [],
     n8s.length ? todos('SELECT nk, em, motivo, feito, pronto_ts FROM swweb_queda WHERE substr(nk,-8) IN (SELECT value FROM json_each(?))', lista) : [],
@@ -19305,7 +19305,7 @@ function _botDiagFichaTexto(d, achado) {
 // O RETRATO DO TIME (so a direcao): quem esta com o app falando, quantos numeros em uso e conectados, leads de hoje.
 async function _botDiagTimeTexto(env, st, equipe) {
   const agora = Math.floor(Date.now() / 1000);
-  const todos = async (sql, ...a) => { try { const r = await env.DB.prepare(sql).bind(...a).all(); return (r && r.results) || []; } catch (_) { return []; } };
+  const todos = async (sql, ...a) => { try { const r = await env.DB.prepare(sql).bind(...a).all(); return (r && r.results) || []; } catch (e) { console.error('[bot] consulta do diagnostico falhou (' + String(sql).slice(0, 60) + '...):', e && e.message || e); return []; } };
   const [rVisto, rVivos, rConn, ld] = await Promise.all([
     todos('SELECT user_id, maquina, versao, ts, ini, antes FROM swweb_visto WHERE ts > ?', agora - 7 * 86400),
     todos('SELECT user_id, nk, maquina, ate FROM swweb_uso WHERE ate > ?', agora),
@@ -19336,7 +19336,7 @@ async function _botCasoGrava(env, o) {
     await _botResolveTabelas(env);
     await env.DB.prepare('INSERT INTO bot_casos (ts, dia, grupo, quem_id, quem_nome, tipo, fim, achado, texto) VALUES (?,?,?,?,?,?,?,?,?)')
       .bind(Math.floor(Date.now() / 1000), _brDay(), String(o.grupo || ''), String(o.quem_id || ''), String(o.quem_nome || ''), String(o.tipo || ''), String(o.fim || ''), _botTexto300(o.achado, 300), _botTexto300(o.texto, 200)).run();
-  } catch (_) {}
+  } catch (e) { console.error('[bot_casos] falhou ao gravar o caso (tipo=' + String(o.tipo || '?') + ', quem=' + String(o.quem_id || '?') + '):', e && e.message || e); }
 }
 const BOT_CASOS_RE = /\b(?:historico de problemas?|problemas? (?:da|dessa|desta|do|de|desse|deste|dos) (?:semana|mes|hoje|hj|ontem|time|equipe|grupo|dia|ultimos)|ocorrencias|quem (?:mais )?(?:teve|deu|ta tendo|tem tido|esta tendo) problema|resumo (?:dos|de) problemas?|quem (?:mais )?(?:caiu|teve queda))\b/;
 async function _botCasosTexto(env, equipe, p) {
@@ -19344,7 +19344,12 @@ async function _botCasosTexto(env, equipe, p) {
   const ini = p ? Math.floor(Number(p.ini) / 1000) : agora - 7 * 86400;
   const fim = p ? Math.floor(Number(p.fim) / 1000) : agora + 60;
   let rows = [];
-  try { rows = ((await env.DB.prepare('SELECT quem_id, quem_nome, tipo, fim, ts FROM bot_casos WHERE ts >= ? AND ts < ? ORDER BY id DESC LIMIT 500').bind(ini, fim).all()).results) || []; } catch (_) { rows = []; }
+  try { rows = ((await env.DB.prepare('SELECT quem_id, quem_nome, tipo, fim, ts FROM bot_casos WHERE ts >= ? AND ts < ? ORDER BY id DESC LIMIT 500').bind(ini, fim).all()).results) || []; }
+  catch (e) {
+    // Sem isto a falha de banco virava "nenhum problema relatado": resposta errada e sem rastro.
+    console.error('[bot_casos] falhou ao ler o historico:', e && e.message || e);
+    return 'não consegui ler o histórico de problemas agora (deu erro no banco); tenta de novo daqui a pouco';
+  }
   const rot = p ? p.rot : 'últimos 7 dias';
   if (!rows.length) return 'nenhum problema relatado aqui nos grupos · ' + rot;
   const por = new Map();
@@ -19924,7 +19929,7 @@ async function _botLembreFaz(env, cfg, b, x) {
   const out = { acao: 'respondeu', responder: true, quem_id: x.quem.id || '', resposta: '', motivo: '' };
   const agora = Math.floor(Date.now() / 1000);
   const jid = String(b.jid || '');
-  const todosDe = async (sql, ...a) => { try { const r = await env.DB.prepare(sql).bind(...a).all(); return (r && r.results) || []; } catch (_) { return []; } };
+  const todosDe = async (sql, ...a) => { try { const r = await env.DB.prepare(sql).bind(...a).all(); return (r && r.results) || []; } catch (e) { console.error('[bot] consulta do lembrete falhou (' + String(sql).slice(0, 60) + '...):', e && e.message || e); return []; } };
   const linha = (r) => r.id + ' · ' + _botLembreRot(Number(r.quando), agora) + ' · ' + String(r.texto || '').slice(0, 80) + (r.alvo_nome ? ' (pra ' + r.alvo_nome + ')' : '');
   const manda = _botIaComanda(x.quem);
   const meus = async () => (manda
@@ -19987,7 +19992,7 @@ async function _botLembreFaz(env, cfg, b, x) {
 async function _botLembretesTick(env, cfg) {
   const agora = Math.floor(Date.now() / 1000);
   let rows = [];
-  try { rows = ((await env.DB.prepare("SELECT id, quando, jid, quem_nome, alvo_nome, marca, texto FROM bot_lembretes WHERE status='pendente' AND quando <= ? ORDER BY quando LIMIT 10").bind(agora).all()).results) || []; } catch (_) { return 0; }
+  try { rows = ((await env.DB.prepare("SELECT id, quando, jid, quem_nome, alvo_nome, marca, texto FROM bot_lembretes WHERE status='pendente' AND quando <= ? ORDER BY quando LIMIT 10").bind(agora).all()).results) || []; } catch (e) { console.error('[bot] falhou ao ler os lembretes pendentes (o tick tenta de novo no proximo minuto):', e && e.message || e); return 0; }
   let n = 0;
   for (const r of rows) {
     const velho = agora - Number(r.quando) > 86400;
